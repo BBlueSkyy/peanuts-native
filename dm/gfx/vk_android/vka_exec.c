@@ -1204,6 +1204,84 @@ static int t2t_depth_draw(vka_img *s, vka_img *d, VkImageSubresourceLayers ss, V
                                                             (unsigned long long)s->serial, ss.mipLevel, (unsigned long long)d->serial, ds.mipLevel, dr.extent.width, dr.extent.height);
     return 1;
 }
+// Depth/stencil formats need not support blits. Vulkan buffer-image copies use separate
+// raw aspect planes (D24 is X8_D24, stencil is S8). Transfer each plane through same-size
+// unsigned integer color texels, nearest blit, then transfer back. No stencil export,
+// shader sampling or dynamic rendering required. Both aspects are preserved exactly.
+typedef struct { VkImageAspectFlags aspect; VkImage src, dst; uint32_t bytes; } ds_plane;
+static int ds_plane_prepare(ds_plane *p, VkImageAspectFlags aspect, VkFormat fmt, uint32_t sw, uint32_t sh, uint32_t dw, uint32_t dh) {
+    VkFormat raw;
+    uint32_t bytes;
+    if (aspect == VK_IMAGE_ASPECT_STENCIL_BIT) { raw = VK_FORMAT_R8_UINT; bytes = 1; }
+    else if (fmt == VK_FORMAT_D16_UNORM || fmt == VK_FORMAT_D16_UNORM_S8_UINT) { raw = VK_FORMAT_R16_UINT; bytes = 2; }
+    else if (fmt == VK_FORMAT_X8_D24_UNORM_PACK32 || fmt == VK_FORMAT_D24_UNORM_S8_UINT ||
+             fmt == VK_FORMAT_D32_SFLOAT || fmt == VK_FORMAT_D32_SFLOAT_S8_UINT) { raw = VK_FORMAT_R32_UINT; bytes = 4; }
+    else return 0;
+    VkFormatProperties fp;
+    vk.vkGetPhysicalDeviceFormatProperties(V.pd, raw, &fp);
+    const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT |
+                                      VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+    if ((fp.optimalTilingFeatures & need) != need) {
+        VRED_ONCE("depth/stencil plane copy: raw format %d lacks transfer/blit support", raw); return 0;
+    }
+    VkImage si = sconv_image(raw, sw, sh), di = si ? sconv_image_not(raw, dw, dh, si) : VK_NULL_HANDLE;
+    if (!si || !di) return 0;
+    *p = (ds_plane){aspect, si, di, bytes}; return 1;
+}
+static int t2t_ds_planes(const p_copy_t2t *c, vka_img *s, vka_img *d, VkImageSubresourceLayers ss, VkImageSubresourceLayers ds) {
+    if (s->f.vk != d->f.vk || s->samples != 1 || d->samples != 1 || s->depth > 1 || d->depth > 1 ||
+        !(s->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !(d->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) ||
+        !ss.layerCount || ss.layerCount != ds.layerCount || (c->flags & NVN_COPY_FLAGS_MIRROR_Z_BIT) ||
+        (s->img == d->img && ss.mipLevel == ds.mipLevel)) return 0;
+    uint32_t sw, sh, dw, dh; level_size(s, ss.mipLevel, &sw, &sh); level_size(d, ds.mipLevel, &dw, &dh);
+    if (!t2t_plane_rect(c->sr.xoffset, c->sr.yoffset, c->sr.width, c->sr.height, sw, sh) ||
+        !t2t_plane_rect(c->dr.xoffset, c->dr.yoffset, c->dr.width, c->dr.height, dw, dh)) return 0;
+    sw = c->sr.width; sh = c->sr.height; dw = c->dr.width; dh = c->dr.height;
+    ds_plane planes[2]; unsigned n = 0;
+    VkDeviceSize pixels = (uint64_t)sw * sh, dst_pixels = (uint64_t)dw * dh;
+    if (dst_pixels > pixels) pixels = dst_pixels;
+    // Bound temporary memory and avoid partial destination updates on preparation failure.
+    if (pixels > (64ull << 20) / 4) return 0;
+    VkDeviceSize bytes = 0;
+    const VkImageAspectFlags aspects[] = {VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_ASPECT_STENCIL_BIT};
+    for (unsigned i = 0; i < 2; i++) if (ss.aspectMask & aspects[i]) {
+        if (!ds_plane_prepare(&planes[n], aspects[i], s->f.vk, sw, sh, dw, dh)) return 0;
+        VkDeviceSize b = pixels * planes[n++].bytes; if (b > bytes) bytes = b;
+    }
+    vka_span tmp;
+    if (!n || !vka_scratch(bytes, 16, &tmp)) return 0;
+    // Reuse the same fenced scratch span for both planes and every layer, ordered with
+    // full barriers between reads/writes; scratch images are likewise reused in queue order.
+    vka_barrier(g_cb);
+    for (uint32_t layer = 0; layer < ss.layerCount; layer++) for (unsigned i = 0; i < n; i++) {
+        ds_plane *p = &planes[i];
+        VkImageSubresourceLayers src = {p->aspect, ss.mipLevel, ss.baseArrayLayer + layer, 1};
+        VkImageSubresourceLayers dst = {p->aspect, ds.mipLevel, ds.baseArrayLayer + layer, 1};
+        VkImageSubresourceLayers col = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        VkBufferImageCopy a = {.bufferOffset = tmp.off, .imageSubresource = src,
+            .imageOffset = {c->sr.xoffset, c->sr.yoffset, 0}, .imageExtent = {sw, sh, 1}};
+        VkBufferImageCopy b = {.bufferOffset = tmp.off, .imageSubresource = col, .imageExtent = {sw, sh, 1}};
+        vk.vkCmdCopyImageToBuffer(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, tmp.buf, 1, &a);
+        vka_barrier(g_cb);
+        vk.vkCmdCopyBufferToImage(g_cb, tmp.buf, p->src, VK_IMAGE_LAYOUT_GENERAL, 1, &b);
+        vka_barrier(g_cb);
+        int mx = !!(c->flags & NVN_COPY_FLAGS_MIRROR_X_BIT), my = !!(c->flags & NVN_COPY_FLAGS_MIRROR_Y_BIT);
+        VkImageBlit bl = {col, {{mx ? (int32_t)sw : 0, my ? (int32_t)sh : 0, 0},
+                                {mx ? 0 : (int32_t)sw, my ? 0 : (int32_t)sh, 1}},
+                          col, {{0, 0, 0}, {(int32_t)dw, (int32_t)dh, 1}}};
+        vk.vkCmdBlitImage(g_cb, p->src, VK_IMAGE_LAYOUT_GENERAL, p->dst, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, VK_FILTER_NEAREST);
+        vka_barrier(g_cb);
+        b.imageExtent = (VkExtent3D){dw, dh, 1};
+        vk.vkCmdCopyImageToBuffer(g_cb, p->dst, VK_IMAGE_LAYOUT_GENERAL, tmp.buf, 1, &b);
+        vka_barrier(g_cb);
+        a.imageSubresource = dst; a.imageOffset = (VkOffset3D){c->dr.xoffset, c->dr.yoffset, 0}; a.imageExtent = b.imageExtent;
+        vk.vkCmdCopyBufferToImage(g_cb, tmp.buf, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &a);
+        vka_barrier(g_cb);
+    }
+    static _Atomic unsigned logged;
+    if (atomic_fetch_add(&logged, 1) < 4) VLOG("depth/stencil plane copy: format %d aspects %#x %ux%u -> %ux%u, layers %u", s->f.vk, ss.aspectMask, sw, sh, dw, dh, ss.layerCount);
+    return 1;
+}
 static void copy_t2t(const p_copy_t2t *c) {
     if (!c->src || !c->dst) return;
     vka_img *s = vka_tex_get_src(c->src, g_cb), *d = vka_tex_get(c->dst, g_cb);   // PEANUTS: the source is read (vka_tex_get_src)
@@ -1288,6 +1366,17 @@ static void copy_t2t(const p_copy_t2t *c) {
         if (sa == VK_IMAGE_ASPECT_COLOR_BIT && !s3 && !d3 && nz == 1 && (fd || (tsf.srgb != tdf.srgb && tdf.srgb))) bdf = tdf.srgb ? tdf.view : tdf.vk;
         VkFormatProperties dp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, bdf, &dp);   // PEANUTS: bdf (upstream: d->f.vk)
         int path = t2t_path(0, tsf.kind, tdf.kind, tsf.bw > 1 || tdf.bw > 1, s->samples > 1 || d->samples > 1, (dp.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0);   // PEANUTS: tsf / tdf (above), the textures' formats where upstream asks the images'
+        // A depth/stencil blit requires support on both images. Keep the native color
+        // path unchanged; route unsupported same-format DS copies to the raw planes.
+        if (sa & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) {
+            VkFormatProperties sp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, s->f.vk, &sp);
+            if (!(sp.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) && path == T2T_BLIT)
+                path = t2t_path(0, tsf.kind, tdf.kind, 0, s->samples > 1 || d->samples > 1, 0);
+        }
+        if (path == T2T_DS_PLANES) {
+            if (!t2t_ds_planes(c, s, d, ss, ds)) { VRED_ONCE("depth/stencil plane copy unavailable (format %d, aspects %#x, %dx%d -> %dx%d)", s->f.vk, sa, c->sr.width, c->sr.height, c->dr.width, c->dr.height); return; }
+            vka_img_written(d); g_stat_ops++; return;
+        }
         if (path == T2T_NONE) {
             VRED_ONCE("texture copy %#x → %#x needs a draw (integer, compressed, multisampled, stencil, or into a format that is no blit destination, VkFormat %d)", c->src->d.format, c->dst->d.format, bdf); return; }   // PEANUTS: bdf
         int x0 = c->sr.xoffset, x1 = x0 + c->sr.width, y0 = c->sr.yoffset, y1 = y0 + c->sr.height, t;
