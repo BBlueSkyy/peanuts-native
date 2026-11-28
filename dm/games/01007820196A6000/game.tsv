@@ -17,7 +17,7 @@ build	v262144	1.0.4	main=37531419da7654ec3f5b586693f7f331	sdk=8618895246b420329b
 # 1.0.7 changes the RomFS only: its main and sdk are 1.0.4's
 build	v458752	1.0.7	main=37531419da7654ec3f5b586693f7f331	sdk=8618895246b420329b77746b960a66ab
 package	v458752
-shader_versions	v0 v458752
+shader_versions	v458752
 
 # ---- Files ----
 # every module main imports from
