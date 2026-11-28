@@ -167,7 +167,7 @@ void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot) {
     { void vka_mem_rec_thread(void); vka_mem_rec_thread(); }   // the address lookups' cache outside TLS for the recording thread (vka_mem.c)
     drv_memo_reset();   // the last submission's scratch spans go with its fence
     tbc_reset();   // PEANUTS: so do the copies of read-only texel buffers (tbuf_view)
-    g_prof_all = VKA_ENV("DM_VK_PROF", 0) != 0; g_prof = g_prof_all; g_prof_every = VKA_ENV("DM_VK_PACE_LOG", 5000) > 0 ? VKA_ENV("DM_VK_PACE_PROF", 16) : 0; g_dyn_filter = VKA_ENV("DM_VK_DYN_FILTER", !V.qcom_old && !V.legacy_rp); g_pass_keep = VKA_ENV("DM_VK_PASS_KEEP", 1); g_vb_filter = VKA_ENV("DM_VK_VB_FILTER", !V.legacy_rp); g_inst_on = VKA_ENV("DM_VK_INSTANCE", 0);   // live: from this submission; PEANUTS(upstream-candidate): !V.qcom_old
+    g_prof_all = VKA_ENV("DM_VK_PROF", 0) != 0; g_prof = g_prof_all; g_prof_every = VKA_ENV("DM_VK_PACE_LOG", 5000) > 0 ? VKA_ENV("DM_VK_PACE_PROF", 16) : 0; g_dyn_filter = VKA_ENV("DM_VK_DYN_FILTER", !V.qcom_old); g_pass_keep = VKA_ENV("DM_VK_PASS_KEEP", 1); g_vb_filter = VKA_ENV("DM_VK_VB_FILTER", 1); g_inst_on = VKA_ENV("DM_VK_INSTANCE", 0);   // live: from this submission; PEANUTS(upstream-candidate): !V.qcom_old
     g_vin_skip = VKA_ENV("DM_VK_VIN_SKIP", 1);
     g_vattr_clear = VKA_ENV("DM_VK_VATTR_CLEAR", 1);
     for (int i = 0; i < g_ndp[g_slot]; i++) vk.vkResetDescriptorPool(V.dev, g_dp[g_slot][i], 0);   // the slot's last submission is done (mtl_sub_begin waited for it)
@@ -336,11 +336,11 @@ static int rt_same(const p_set_rt *a, int ha, const p_set_rt *b, int hb) {
 // pass of the same formats (vka_rp_compat: Vulkan's compatibility ignores loads and clears); graphics pipeline libraries take the same render pass (vka_pso.c gpl_link). Restart only
 int vka_classic_rp(void) {   // decided once, after the device is made (V.imageless): pipelines and passes must agree for the whole run
     static int on = -1;
-    if (on < 0 && V.dev) { const char *e = getenv("DM_VK_CLASSIC_RP"); int want = V.legacy_rp || (e && atoi(e) != 0); on = want && V.imageless;
+    if (on < 0 && V.dev) { const char *e = getenv("DM_VK_CLASSIC_RP"); int want = e && atoi(e) != 0; on = want && V.imageless;
         if (on) VLOG("classic render passes (DM_VK_CLASSIC_RP)"); else if (want) VRED("classic render passes (DM_VK_CLASSIC_RP) need imagelessFramebuffer, which this device lacks: dynamic rendering"); }
     return on > 0;
 }
-typedef struct { VkFormat cf[8]; uint32_t n; VkFormat ds; uint32_t d, s, samples, clear, layout; } rpkey;   // clear: bit i colour i, bit 8 depth, bit 9 stencil
+typedef struct { VkFormat cf[8]; uint32_t n; VkFormat ds; uint32_t d, s, samples, clear; } rpkey;   // clear: bit i colour i, bit 8 depth, bit 9 stencil
 // Every shape's render pass is kept for the run (the pipelines made against it hold no reference, but each pass begun with it does until its fence): the list grows, so a
 // shape past any cap never makes a new VkRenderPass per pass (the 256-entry array this was did, and leaked one at each)
 typedef struct { rpkey k; VkRenderPass rp; } rpent;
@@ -348,19 +348,18 @@ static rpent *g_rpc; static int g_nrpc, g_rpcap; static pthread_mutex_t g_rpmu =
 static VkRenderPass rp_obtain(const rpkey *k) {
     pthread_mutex_lock(&g_rpmu);
     for (int i = 0; i < g_nrpc; i++) if (!memcmp(&g_rpc[i].k, k, sizeof *k)) { VkRenderPass r = g_rpc[i].rp; pthread_mutex_unlock(&g_rpmu); return r; }
-    VkImageLayout layout = k->layout ? (VkImageLayout)k->layout : VK_IMAGE_LAYOUT_GENERAL;
     VkAttachmentDescription at[9]; VkAttachmentReference cr[8], dr; uint32_t na = 0;
     VkSampleCountFlagBits sc = (VkSampleCountFlagBits)(k->samples ? k->samples : 1);
     for (uint32_t i = 0; i < k->n; i++) {
-        if (k->cf[i] == VK_FORMAT_UNDEFINED) { cr[i] = (VkAttachmentReference){VK_ATTACHMENT_UNUSED, layout}; continue; }
+        if (k->cf[i] == VK_FORMAT_UNDEFINED) { cr[i] = (VkAttachmentReference){VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_GENERAL}; continue; }
         at[na] = (VkAttachmentDescription){0, k->cf[i], sc, k->clear >> i & 1 ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
-                                           VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, layout, layout};
-        cr[i] = (VkAttachmentReference){na++, layout};
+                                           VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL};
+        cr[i] = (VkAttachmentReference){na++, VK_IMAGE_LAYOUT_GENERAL};
     }
     if (k->ds) {
         at[na] = (VkAttachmentDescription){0, k->ds, sc, k->d && (k->clear >> 8 & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
-                                           k->s && (k->clear >> 9 & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, layout, layout};
-        dr = (VkAttachmentReference){na++, layout};
+                                           k->s && (k->clear >> 9 & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL};
+        dr = (VkAttachmentReference){na++, VK_IMAGE_LAYOUT_GENERAL};
     }
     VkSubpassDescription sd = {0, VK_PIPELINE_BIND_POINT_GRAPHICS, 0, NULL, k->n, cr, NULL, k->ds ? &dr : NULL, 0, NULL};
     VkRenderPassCreateInfo ci = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = na, .pAttachments = at, .subpassCount = 1, .pSubpasses = &sd};
@@ -376,7 +375,7 @@ static VkRenderPass rp_obtain(const rpkey *k) {
 }
 VkRenderPass vka_rp_compat(const VkFormat *cf, uint32_t n, VkFormat df, VkFormat sf, uint32_t samples) {
     rpkey k; memset(&k, 0, sizeof k);
-    if (n > 8) n = 8; if (n) memcpy(k.cf, cf, n * sizeof *cf); k.n = n; k.ds = df ? df : sf; k.d = df != 0; k.s = sf != 0; k.samples = samples ? samples : 1;
+    if (n > 8) n = 8; memcpy(k.cf, cf, n * sizeof *cf); k.n = n; k.ds = df ? df : sf; k.d = df != 0; k.s = sf != 0; k.samples = samples ? samples : 1;
     return rp_obtain(&k);
 }
 typedef struct { VkImageCreateFlags fl; VkImageUsageFlags u; uint32_t w, h, nl, nvf; VkFormat vf[6]; } fbatt;
@@ -395,7 +394,7 @@ static int fb_grow(void) {
     if (nc > 1024) VLOG("classic render passes: framebuffer table %u entries", nc);
     return 1;
 }
-static VkFramebuffer fb_obtain_unlocked(const fbkey *k) {
+static VkFramebuffer fb_obtain(const fbkey *k) {   // (the recording thread only)
     if (2 * (g_fbn + 1) > g_fbcap && !fb_grow()) { VRED_ONCE("framebuffer table: out of memory"); return VK_NULL_HANDLE; }
     uint64_t h = fb_hash(k); uint32_t i = (uint32_t)h & (g_fbcap - 1);
     for (; g_fbc[i].used; i = (i + 1) & (g_fbcap - 1)) if (g_fbc[i].h == h && !memcmp(&g_fbc[i].k, k, sizeof *k)) return g_fbc[i].fb;
@@ -409,40 +408,12 @@ static VkFramebuffer fb_obtain_unlocked(const fbkey *k) {
     g_fbc[i].k = *k; g_fbc[i].h = h; g_fbc[i].fb = fb; g_fbc[i].used = 1; g_fbn++;
     return fb;
 }
-static pthread_mutex_t g_fbmu = PTHREAD_MUTEX_INITIALIZER;
-static VkFramebuffer fb_obtain(const fbkey *k) {
-    pthread_mutex_lock(&g_fbmu); VkFramebuffer fb = fb_obtain_unlocked(k); pthread_mutex_unlock(&g_fbmu); return fb;
-}
 static fbatt fb_att(const vka_img *im, uint32_t lv, uint32_t nl, VkFormat view) {
     fbatt a; memset(&a, 0, sizeof a);
     a.fl = im->cflags; a.u = im->usage; if (view != im->f.vk && (a.u & VK_IMAGE_USAGE_STORAGE_BIT)) a.u &= ~(VkImageUsageFlags)VK_IMAGE_USAGE_STORAGE_BIT;   // (as vka_view restricts an sRGB view)
     a.w = im->w >> lv ? im->w >> lv : 1; a.h = im->h >> lv ? im->h >> lv : 1; a.nl = nl;
     if (im->nvf) { a.nvf = im->nvf; memcpy(a.vf, im->vf, sizeof a.vf); } else { a.nvf = 1; a.vf[0] = view; }
     return a;
-}
-// Auxiliary passes (presentation, partial clears and depth copies). Imageless FBs do not
-// retain the view; the existing image/view retirement rules cover the submitted commands.
-int vka_aux_begin(VkCommandBuffer cb, const VkRenderingInfo *ri, VkFormat fmt, VkImageAspectFlags aspect, uint32_t samples, const vka_img *im, uint32_t level, VkExtent2D extent, VkImageUsageFlags usage) {
-    if (!V.legacy_rp) { vk.vkCmdBeginRendering(cb, ri); return 1; }
-    const int color = aspect == VK_IMAGE_ASPECT_COLOR_BIT;
-    const VkRenderingAttachmentInfo *a = color ? ri->pColorAttachments : ri->pDepthAttachment ? ri->pDepthAttachment : ri->pStencilAttachment;
-    if (!a || !a->imageView) return 0;
-    rpkey k = {0}; k.samples = samples ? samples : 1; k.layout = a->imageLayout;
-    if (color) { k.n = 1; k.cf[0] = fmt; if (a->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) k.clear = 1; }
-    else { k.ds = fmt; k.d = ri->pDepthAttachment != NULL; k.s = ri->pStencilAttachment != NULL;
-        if (k.d && ri->pDepthAttachment->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) k.clear |= 1u << 8;
-        if (k.s && ri->pStencilAttachment->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) k.clear |= 1u << 9; }
-    fbkey fk = {0}; fk.rp = rp_obtain(&k); if (!fk.rp) return 0;
-    fk.w = extent.width; fk.h = extent.height; fk.layers = ri->layerCount; fk.na = 1;
-    if (im) fk.a[0] = fb_att(im, level, ri->layerCount, fmt);
-    else { fk.a[0].u = usage; fk.a[0].w = extent.width; fk.a[0].h = extent.height; fk.a[0].nl = ri->layerCount; fk.a[0].nvf = 1; fk.a[0].vf[0] = fmt; }
-    VkFramebuffer fb = fb_obtain(&fk); if (!fb) return 0;
-    VkRenderPassAttachmentBeginInfo ab = {VK_STRUCTURE_TYPE_RENDER_PASS_ATTACHMENT_BEGIN_INFO, NULL, 1, &a->imageView};
-    VkRenderPassBeginInfo rb = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, &ab, fk.rp, fb, ri->renderArea, 1, &a->clearValue};
-    vk.vkCmdBeginRenderPass(cb, &rb, VK_SUBPASS_CONTENTS_INLINE); return 1;
-}
-void vka_aux_end(VkCommandBuffer cb) {
-    if (V.legacy_rp) vk.vkCmdEndRenderPass(cb); else vk.vkCmdEndRendering(cb);
 }
 static void bcrt_flush(void);   // block-compressed render targets (below)
 // DM_VK_PARTLOG: the depth state of the draws into a depth target in the part in progress, logged with the part's end (vka_rp_zstats); DM_VK_ZLOG=1 also logs each draw of a
@@ -496,8 +467,7 @@ void vka_rp_end(void) {
     VkAccessFlags acc = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     if (R.df || R.sf) { src |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT; acc |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; }
     if (R.swrite) { src |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT; acc |= VK_ACCESS_SHADER_WRITE_BIT; }
-    if (V.legacy_rp && VKA_ENV("DM_VK_LEGACY_FULL_BARRIER", 1)) vka_barrier(g_cb);
-    else vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+    vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     // PEANUTS end
     vka_xp_ts(g_cb, 1);
     bcrt_flush();        // block-compressed targets drawn through shadows: their blocks back (bcrt_attach)
@@ -770,11 +740,8 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         if ((!(sel & 1) || cur != last) && (!(sel & 2) || dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) && (!(sel & 4) || lastw >= 8192)) vka_xp_ts(g_cb, 4);
         last = cur; lastw = w;
     }
-    if (!R.classic) {
-        if (V.legacy_rp) { VRED_ONCE("legacy render pass creation failed; draw skipped"); pc_flush(); return 0; }
-        vk.vkCmdBeginRendering(g_cb, &ri);
-    }
-    R.on = 1; vka_n_rp++; if (V.legacy_rp || g_dyn_filter == 2) vka_dyn_invalidate();   // DM_VK_DYN_FILTER=2: the dynamic state set again at each pass (bisect)
+    if (!R.classic) vk.vkCmdBeginRendering(g_cb, &ri);
+    R.on = 1; vka_n_rp++; if (g_dyn_filter == 2) vka_dyn_invalidate();   // DM_VK_DYN_FILTER=2: the dynamic state set again at each pass (bisect)
     else if (VKA_ENV("DM_VK_DS_PASS", 1)) ds_forget();   // PEANUTS(upstream-candidate): the depth / stencil state set again in each pass (ds_forget)
     g_zdir = 0;
     if (dp) { g_zs.npb++; if (dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) g_zs.nlc++; for (int k = 0; k < nlate; k++) if (late[k]->asp & VK_IMAGE_ASPECT_DEPTH_BIT) g_zs.ncl++; }
@@ -815,7 +782,7 @@ int vka_rp_game_barrier(uint32_t bits) {
     (void)bits;
     if (!R.on) return 0;
     g_bar_in++;
-    if (R.swrite || !VKA_ENV("DM_VK_BAR_KEEP", !V.legacy_rp)) return 0;
+    if (R.swrite || !VKA_ENV("DM_VK_BAR_KEEP", 1)) return 0;
     R.bar_pending = 1; g_bar_kept++;
     if (R.df) g_zs.nbk++;
     if (g_zlog_pass && zlog_room()) VLOG("zlog game barrier %#x kept inside pass %llu", bits, (unsigned long long)vka_n_rp);
@@ -1844,12 +1811,12 @@ static int push_same(VkPipelineBindPoint bp, VkPipelineLayout layout) {
         else { buf[k++] = 1; buf[k++] = 1; buf[k++] = 1; }
     }
     int c = bp == VK_PIPELINE_BIND_POINT_COMPUTE;
-    if (VKA_ENV("DM_VK_PUSH_DEDUP", !V.legacy_rp) && g_pd[c].n == k && !memcmp(g_pd[c].w, buf, k * sizeof *buf)) { g_pd_skip++; g_pd_skip_all++; return 1; }
+    if (VKA_ENV("DM_VK_PUSH_DEDUP", 1) && g_pd[c].n == k && !memcmp(g_pd[c].w, buf, k * sizeof *buf)) { g_pd_skip++; g_pd_skip_all++; return 1; }
     // DM_VK_PUSH_DELTA=0 (live, default 1 on Turnip and Qualcomm, 0 elsewhere): the same layout and the same writes in the same order as the last push, some of them with other descriptors:   // PEANUTS: #503 #505 #562 #563
     // only those are pushed. Vulkan lets push descriptors be updated incrementally; the others stay as the last push left them (until the set is disturbed: a new command
     // buffer or part, a set bound in its place, which forget g_pd)
     g_dwn = 0;
-    if (VKA_ENV("DM_VK_PUSH_DELTA", !V.legacy_rp && (V.driver_id == VK_DRIVER_ID_MESA_TURNIP || V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY)) && g_pd[c].n == k && g_pd[c].w[0] == buf[0] && g_pd[c].w[1] == buf[1]) {   // PEANUTS: #503 #505 #562 #563
+    if (VKA_ENV("DM_VK_PUSH_DELTA", V.driver_id == VK_DRIVER_ID_MESA_TURNIP || V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY) && g_pd[c].n == k && g_pd[c].w[0] == buf[0] && g_pd[c].w[1] == buf[1]) {   // PEANUTS: #503 #505 #562 #563
         int ok = 1;
         for (uint32_t i = 0; i < g_w.n && ok; i++) {
             const uint64_t *a = g_pd[c].w + 2 + 4 * (size_t)i, *b = buf + 2 + 4 * (size_t)i;
@@ -2888,17 +2855,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     k.ncolor = (uint8_t)R.ncolor; k.samples = (uint8_t)R.samples; k.dfmt = R.df; k.sfmt = R.sf;   // PEANUTS: buffer-texture classes resolved before make_images (k and tex_masks moved above)
     if (g_fs_sub) { int rg = vka_shader_tex_range(g_fs_sub);   // a texture retype starts from the library's module, not the moved inputs: not drawn (the colour draw then tests LEQUAL)
                     if (rg >= 0 && rg < 5 && (k.tex_u[rg] | k.tex_s[rg])) { VRED_ONCE("mesh_prepass_cut: the prepass's pixel shader %016llx reads integer textures: its depth not drawn", (unsigned long long)g_fs_sub->key); return; } }
-    int bias_bit = d->poly.mode == NVN_POLYGON_MODE_POINT ? NVN_POLYGON_OFFSET_ENABLE_POINT : d->poly.mode == NVN_POLYGON_MODE_LINE ? NVN_POLYGON_OFFSET_ENABLE_LINE : NVN_POLYGON_OFFSET_ENABLE_FILL;
-    int bias = (d->poly.offset_en & bias_bit) != 0;
-    int restart = di && d->restart.on;
-    k.topo = mesh ? 0 : (uint8_t)(V.static_eds2 ? topo : topo_class(topo));
-    if (V.static_eds2) {
-        // With static primitive restart, topology must be the actual topology (not its class).
-        // Never issue an invalid list/patch restart on older Vulkan.
-        if (!mesh && restart && !vka_static_restart_topology(topo))
-            SKIP("static primitive restart for topology %d needs list restart support: draw skipped", topo);
-        k.static_eds2 = vka_static_eds2_key(bias, d->rast_discard, !mesh && restart);
-    }
+    k.topo = mesh ? 0 : (uint8_t)topo_class(topo);
     k.patch_cp = topo == VK_PRIMITIVE_TOPOLOGY_PATCH_LIST ? (uint8_t)d->patch : 0;   // PEANUTS(upstream-candidate): the pipeline's patchControlPoints
     k.poly_mode = (uint8_t)(d->poly.mode == NVN_POLYGON_MODE_LINE && V.fill_lines ? VK_POLYGON_MODE_LINE : d->poly.mode == NVN_POLYGON_MODE_POINT && V.fill_lines ? VK_POLYGON_MODE_POINT : VK_POLYGON_MODE_FILL);
     k.depth_clamp = d->depth_clamp && V.depth_clamp; k.a2c = d->ms.a2c != 0;
@@ -3060,7 +3017,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     // A mesh pipeline has no input assembly: the topology and primitive restart are not set for it, and set again at the next draw that has them (its pipeline bind may
     // have left them undefined)
     if (mesh) DY.topo = DY.pr = ~0u;
-    else if (!V.static_eds2) DY_SET1(topo, (uint32_t)(topo), vk.vkCmdSetPrimitiveTopology(g_cb, DY.topo));
+    else DY_SET1(topo, (uint32_t)(topo), vk.vkCmdSetPrimitiveTopology(g_cb, DY.topo));
     int hd = R.df != VK_FORMAT_UNDEFINED, hs = R.sf != VK_FORMAT_UNDEFINED;
     DY_SET1(dt, (uint32_t)(hd && d->ds.dt), vk.vkCmdSetDepthTestEnable(g_cb, DY.dt));
     DY_SET1(dw, (uint32_t)(hd && d->ds.dt && d->ds.dw), vk.vkCmdSetDepthWriteEnable(g_cb, DY.dw));
@@ -3078,13 +3035,16 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
       DY_SET(smask, sm, (vk.vkCmdSetStencilCompareMask(g_cb, VK_STENCIL_FACE_FRONT_BIT, sm[0]), vk.vkCmdSetStencilCompareMask(g_cb, VK_STENCIL_FACE_BACK_BIT, sm[1]),
                          vk.vkCmdSetStencilWriteMask(g_cb, VK_STENCIL_FACE_FRONT_BIT, sm[2]), vk.vkCmdSetStencilWriteMask(g_cb, VK_STENCIL_FACE_BACK_BIT, sm[3]),
                          vk.vkCmdSetStencilReference(g_cb, VK_STENCIL_FACE_FRONT_BIT, sm[4]), vk.vkCmdSetStencilReference(g_cb, VK_STENCIL_FACE_BACK_BIT, sm[5]))); }
-    if (!V.static_eds2) DY_SET1(dbe, (uint32_t)(bias), vk.vkCmdSetDepthBiasEnable(g_cb, DY.dbe));
+    int bias_bit = d->poly.mode == NVN_POLYGON_MODE_POINT ? NVN_POLYGON_OFFSET_ENABLE_POINT : d->poly.mode == NVN_POLYGON_MODE_LINE ? NVN_POLYGON_OFFSET_ENABLE_LINE : NVN_POLYGON_OFFSET_ENABLE_FILL;
+    int bias = (d->poly.offset_en & bias_bit) != 0;
+    DY_SET1(dbe, (uint32_t)(bias), vk.vkCmdSetDepthBiasEnable(g_cb, DY.dbe));
     { float db[3] = {bias ? d->po.units : 0, bias && V.depth_bias_clamp ? d->po.clamp : 0, bias ? d->po.factor : 0}; DY_SET(db, db, vk.vkCmdSetDepthBias(g_cb, db[0], db[1], db[2])); }
-    if (!V.static_eds2) DY_SET1(rd, (uint32_t)(d->rast_discard != 0), vk.vkCmdSetRasterizerDiscardEnable(g_cb, DY.rd));
+    DY_SET1(rd, (uint32_t)(d->rast_discard != 0), vk.vkCmdSetRasterizerDiscardEnable(g_cb, DY.rd));
     DY_SET(bc, d->blend_color, vk.vkCmdSetBlendConstants(g_cb, d->blend_color));
     if (!DY.valid) vk.vkCmdSetLineWidth(g_cb, 1.0f);
+    int restart = di && d->restart.on;
     if (restart) { uint32_t all = di->itype == 0 ? 0xff : di->itype == 1 ? 0xffff : 0xffffffffu; if (d->restart.index != all) VRED_ONCE("primitive restart index %#x is not the all-ones index Vulkan restarts at", d->restart.index); }
-    if (!mesh && !V.static_eds2) DY_SET1(pr, (uint32_t)(restart), vk.vkCmdSetPrimitiveRestartEnable(g_cb, DY.pr));
+    if (!mesh) DY_SET1(pr, (uint32_t)(restart), vk.vkCmdSetPrimitiveRestartEnable(g_cb, DY.pr));
     // PEANUTS: a draw that samples a level its own pass draws into (decals reading the G-buffer they write, soft particles reading the depth they test against while writing
     // it) announces the feedback loop (VK_EXT_attachment_feedback_loop_dynamic_state): the colour aspect whenever a colour attachment is sampled, depth only when the draw writes
     // depth. A tiling driver (Turnip) then renders that pass in system memory, where the reads see the pass's own writes, and flushes between overlapping primitives; in tile

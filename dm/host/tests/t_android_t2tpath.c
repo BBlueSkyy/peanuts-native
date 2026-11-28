@@ -14,12 +14,8 @@ int main(void) {
     CHECK(t2t_path(0, COLOR, COLOR, 0, 0, 1) == T2T_BLIT, "a scaled colour copy into a blit destination was not a blit");
     CHECK(t2t_path(0, DEPTH, DEPTH, 0, 0, 1) == T2T_BLIT, "a scaled depth copy into a format that is a blit destination was not a blit");
     CHECK(t2t_path(0, DEPTH, DEPTH, 0, 0, 0) == T2T_DEPTH_DRAW, "a scaled depth copy into a format that is no blit destination was not drawn (the shadow map's level 1 stays unwritten)");
-    CHECK(t2t_path(0, DS, DS, 0, 0, 0) == T2T_DS_PLANES, "combined depth/stencil uses both raw planes");
-    CHECK(t2t_path(0, STENCIL, STENCIL, 0, 0, 0) == T2T_DS_PLANES, "stencil uses raw plane");
-    CHECK(t2t_path(0, DS, DS, 0, 1, 0) == T2T_NONE, "no raw planes for multisample");
-    CHECK(t2t_path(0, DS, DS, 0, 0, 1) == T2T_BLIT, "native blit unchanged");
-    CHECK(t2t_plane_rect(2, 3, 6, 5, 8, 8), "valid subrectangle");
-    CHECK(!t2t_plane_rect(-1, 0, 1, 1, 8, 8) && !t2t_plane_rect(7, 0, 2, 1, 8, 8) && !t2t_plane_rect(0, 0, 0, 1, 8, 8), "reject invalid rectangles");
+    CHECK(t2t_path(0, DS, DS, 0, 0, 0) == T2T_NONE, "a scaled depth-stencil copy into no blit destination was blitted (invalid; a draw cannot write stencil)");
+    CHECK(t2t_path(0, STENCIL, STENCIL, 0, 0, 0) == T2T_NONE, "a scaled stencil copy into no blit destination was blitted (invalid)");
     CHECK(t2t_path(0, COLOR, COLOR, 0, 0, 0) == T2T_NONE, "a scaled colour copy into a format that is no blit destination was blitted (invalid)");
     CHECK(t2t_path(0, UINT, UINT, 0, 0, 1) == T2T_NONE, "a scaled integer copy was blitted");
     CHECK(t2t_path(0, COLOR, DEPTH, 0, 0, 1) == T2T_NONE, "a copy between a colour and a depth format was blitted");

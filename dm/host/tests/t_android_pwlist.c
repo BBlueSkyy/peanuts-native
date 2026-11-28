@@ -45,16 +45,6 @@ static void test_records(void) {
     vka_gkey kk = k; kk.ncolor = 200; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&kk), "an impossible colour count");
     kk = k; kk.samples = 3; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&kk), "an impossible sample count");
     kk = k; kk.att[2].op = 9; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&kk), "an impossible blend op");
-    // The mode occupies former padding and keeps the shipped dynamic keys byte-identical.
-    kk = k; kk.static_eds2 = vka_static_eds2_key(0, 0, 0);
-    CHECK(vka_pw_rec_ok(&g, (const uint8_t *)&kk) && vka_pw_hash(&g, &k) != vka_pw_hash(&g, &kk), "static mode has its own key");
-    vka_gkey ks = kk; ks.static_eds2 = vka_static_eds2_key(1, 1, 0);
-    CHECK(vka_pw_rec_ok(&g, (const uint8_t *)&ks) && vka_pw_hash(&g, &ks) != vka_pw_hash(&g, &kk), "static rasterizer states distinguish pipelines");
-    ks.static_eds2 = vka_static_eds2_key(0, 0, 1);
-    CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&ks), "restart in triangle list rejected");
-    ks.topo = 4;
-    CHECK(vka_pw_rec_ok(&g, (const uint8_t *)&ks) && !vka_pw_rec_ok(&m, (const uint8_t *)&ks), "strip restart allowed only for vertex pipeline");
-    ks.static_eds2 = 128; CHECK(!vka_pw_rec_ok(&g, (const uint8_t *)&ks), "invalid static state rejected");
     // The identity ignores the in-memory bad flag and tells kinds apart (a mesh and a vertex record of the same keys are two pipelines)
     pwrec gb = g; gb.bad = 1; CHECK(vka_pw_hash(&g, &k) == vka_pw_hash(&gb, &k), "bad is not part of the identity");
     pwrec gm = g; gm.kind = VKA_PW_MESH; CHECK(vka_pw_hash(&g, &k) != vka_pw_hash(&gm, &k), "kinds differ");
