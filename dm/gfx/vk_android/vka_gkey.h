@@ -4,11 +4,26 @@
 #ifndef VKA_GKEY_H
 #define VKA_GKEY_H
 #include <stdint.h>
+// Values in the formerly zero padding byte. The marker distinguishes static-state keys
+// from the existing portable dynamic-state keys, including when all three states are false.
+enum { VKA_STATIC_EDS2 = 1, VKA_STATIC_BIAS = 2, VKA_STATIC_DISCARD = 4, VKA_STATIC_RESTART = 8 };
+static inline uint8_t vka_static_eds2_key(int bias, int discard, int restart) {
+    return VKA_STATIC_EDS2 | (bias ? VKA_STATIC_BIAS : 0) | (discard ? VKA_STATIC_DISCARD : 0) | (restart ? VKA_STATIC_RESTART : 0);
+}
+// Vulkan 1.1 permits restart in strip/fan topologies (including adjacency), not lists or patches.
+static inline int vka_static_restart_topology(unsigned topo) {
+    return topo == 2 || topo == 4 || topo == 5 || topo == 7 || topo == 9;
+}
+static inline int vka_static_eds2_valid(uint8_t flags, unsigned topo, int mesh) {
+    if (!flags) return 1;
+    if (!(flags & VKA_STATIC_EDS2) || (flags & ~15u)) return 0;
+    return !(flags & VKA_STATIC_RESTART) || (!mesh && vka_static_restart_topology(topo));
+}
 typedef struct {   // what a graphics pipeline is made from beyond its shaders and layout: zero-filled, then compared bytewise
     uint32_t cfmt[8], dfmt, sfmt;     // attachment formats (VK_FORMAT_UNDEFINED = none)
     uint8_t ncolor, samples, topo, poly_mode, depth_clamp, a2c, logic_en, logic_op, gl_depth, fs_variant, alpha_func, gs_fx;   // fs_variant: DMSH_VK_MOD_*; alpha_func: NVN_ALPHA_FUNC_* or 0; gs_fx: 1 = the geometry module with the claim (vka_shader_gs_module)
     uint32_t vin_u, vin_s;            // float vertex inputs fed UINT / SINT formats: retyped in the vertex module (vka_spvpatch.c), by location
-    uint8_t patch_cp, pad_tess[3];    // PEANUTS(upstream-candidate): a patch-list pipeline's control points (0 otherwise), in what was padding before tex_u: no offset moves
+    uint8_t patch_cp, static_eds2, pad_tess[2];    // PEANUTS(upstream-candidate): a patch-list pipeline's control points (0 otherwise), in what was padding before tex_u: no offset moves
     uint64_t tex_u[5], tex_s[5];      // float textures and images bound to UINT / SINT texture views: retyped in their stage's module (vka_shader_tex_module), by binding range
                                       // (DMSH_VK_STAGE_BINDINGS each: vertex or mesh, tess control or task, tess evaluation, geometry, fragment) and binding in it
     struct { uint8_t en, src, dst, op, srca, dsta, opa, mask; } att[8];

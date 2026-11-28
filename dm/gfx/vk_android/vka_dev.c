@@ -286,6 +286,11 @@ static int init_once(void) {
     if (!f12.timelineSemaphore || !f13.dynamicRendering) { VRED("the device lacks timeline semaphores (%d) or dynamic rendering (%d)", f12.timelineSemaphore, f13.dynamicRendering); return 0; }
     fxfb.geometryStreams = VK_FALSE; V.xfb = x_xfb && fxfb.transformFeedback;   // PEANUTS: transform feedback (vka_tf.c): captures of stream 0 only
     V.fb_loop = x_fbl && ffbl.attachmentFeedbackLoopLayout && ffbd.attachmentFeedbackLoopDynamicState;   // PEANUTS: feedback loops (vka_draw.c)
+    // The legacy device path will use this when EDS2 is absent. Allow exercising the fallback
+    // on a supported Vulkan 1.3 device without changing its default path.
+    const char *static_eds2_env = getenv("DM_VK_STATIC_EDS2");
+    V.static_eds2 = static_eds2_env && !strcmp(static_eds2_env, "1");
+    if (V.static_eds2) VLOG("static EDS2 pipeline states: experimental mode");
     V.imageless = f12.imagelessFramebuffer;   // (enabled with the rest of f12)
     V.draw_count = f12.drawIndirectCount;
     V.minmax = f12.samplerFilterMinmax;   // (enabled with the rest of f12)
@@ -309,7 +314,7 @@ static int init_once(void) {
         NEED(vkCmdSetCullMode) NEED(vkCmdSetFrontFace) NEED(vkCmdSetPrimitiveTopology)
         NEED(vkCmdSetDepthTestEnable) NEED(vkCmdSetDepthWriteEnable) NEED(vkCmdSetDepthCompareOp)
         NEED(vkCmdSetDepthBoundsTestEnable) NEED(vkCmdSetStencilTestEnable) NEED(vkCmdSetStencilOp)
-        NEED(vkCmdSetDepthBiasEnable) NEED(vkCmdSetRasterizerDiscardEnable) NEED(vkCmdSetPrimitiveRestartEnable)
+        if (!V.static_eds2) { NEED(vkCmdSetDepthBiasEnable) NEED(vkCmdSetRasterizerDiscardEnable) NEED(vkCmdSetPrimitiveRestartEnable) }
         if (V.bda) { NEED(vkGetBufferDeviceAddress) }
         if (V.draw_count) { NEED(vkCmdDrawIndirectCount) NEED(vkCmdDrawIndexedIndirectCount) }
 #undef NEED
@@ -369,7 +374,7 @@ static int init_once(void) {
         VLOG("GPU timestamps: corrected PurpleVK T30 Adreno 650 period to %.2f ns", V.props.limits.timestampPeriod);
     }
     { const char *e = getenv("DM_VK_GPL"); int want = !(e && !strcmp(e, "0"));   // restart only: the libraries are made with the device's pipelines
-      V.gpl = want && x_gpl && fgpl.graphicsPipelineLibrary && pgpl.graphicsPipelineLibraryFastLinking;
+      V.gpl = !V.static_eds2 && want && x_gpl && fgpl.graphicsPipelineLibrary && pgpl.graphicsPipelineLibraryFastLinking;
       VLOG("graphics pipeline libraries: %s", V.gpl ? "on (a pipeline the cache lacks is linked from stage libraries, the optimized one is made in the background; DM_VK_GPL=0 off)"
            : !x_gpl ? "not on this device" : !fgpl.graphicsPipelineLibrary ? "extension without the feature" : !pgpl.graphicsPipelineLibraryFastLinking ? "no fast linking" : "off (DM_VK_GPL=0)"); }
     V.placed_align = pmp.minPlacedMemoryMapAlignment ? pmp.minPlacedMemoryMapAlignment : 4096; V.max_alloc = pm3.maxMemoryAllocationSize;
