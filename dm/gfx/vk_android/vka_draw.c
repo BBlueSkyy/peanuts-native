@@ -336,11 +336,11 @@ static int rt_same(const p_set_rt *a, int ha, const p_set_rt *b, int hb) {
 // pass of the same formats (vka_rp_compat: Vulkan's compatibility ignores loads and clears); graphics pipeline libraries take the same render pass (vka_pso.c gpl_link). Restart only
 int vka_classic_rp(void) {   // decided once, after the device is made (V.imageless): pipelines and passes must agree for the whole run
     static int on = -1;
-    if (on < 0 && V.dev) { const char *e = getenv("DM_VK_CLASSIC_RP"); int want = e && atoi(e) != 0; on = want && V.imageless;
+    if (on < 0 && V.dev) { const char *e = getenv("DM_VK_CLASSIC_RP"); int want = V.legacy_rp || (e && atoi(e) != 0); on = want && V.imageless;
         if (on) VLOG("classic render passes (DM_VK_CLASSIC_RP)"); else if (want) VRED("classic render passes (DM_VK_CLASSIC_RP) need imagelessFramebuffer, which this device lacks: dynamic rendering"); }
     return on > 0;
 }
-typedef struct { VkFormat cf[8]; uint32_t n; VkFormat ds; uint32_t d, s, samples, clear; } rpkey;   // clear: bit i colour i, bit 8 depth, bit 9 stencil
+typedef struct { VkFormat cf[8]; uint32_t n; VkFormat ds; uint32_t d, s, samples, clear, layout; } rpkey;   // clear: bit i colour i, bit 8 depth, bit 9 stencil
 // Every shape's render pass is kept for the run (the pipelines made against it hold no reference, but each pass begun with it does until its fence): the list grows, so a
 // shape past any cap never makes a new VkRenderPass per pass (the 256-entry array this was did, and leaked one at each)
 typedef struct { rpkey k; VkRenderPass rp; } rpent;
@@ -348,18 +348,19 @@ static rpent *g_rpc; static int g_nrpc, g_rpcap; static pthread_mutex_t g_rpmu =
 static VkRenderPass rp_obtain(const rpkey *k) {
     pthread_mutex_lock(&g_rpmu);
     for (int i = 0; i < g_nrpc; i++) if (!memcmp(&g_rpc[i].k, k, sizeof *k)) { VkRenderPass r = g_rpc[i].rp; pthread_mutex_unlock(&g_rpmu); return r; }
+    VkImageLayout layout = k->layout ? (VkImageLayout)k->layout : VK_IMAGE_LAYOUT_GENERAL;
     VkAttachmentDescription at[9]; VkAttachmentReference cr[8], dr; uint32_t na = 0;
     VkSampleCountFlagBits sc = (VkSampleCountFlagBits)(k->samples ? k->samples : 1);
     for (uint32_t i = 0; i < k->n; i++) {
-        if (k->cf[i] == VK_FORMAT_UNDEFINED) { cr[i] = (VkAttachmentReference){VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_GENERAL}; continue; }
+        if (k->cf[i] == VK_FORMAT_UNDEFINED) { cr[i] = (VkAttachmentReference){VK_ATTACHMENT_UNUSED, layout}; continue; }
         at[na] = (VkAttachmentDescription){0, k->cf[i], sc, k->clear >> i & 1 ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
-                                           VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL};
-        cr[i] = (VkAttachmentReference){na++, VK_IMAGE_LAYOUT_GENERAL};
+                                           VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, layout, layout};
+        cr[i] = (VkAttachmentReference){na++, layout};
     }
     if (k->ds) {
         at[na] = (VkAttachmentDescription){0, k->ds, sc, k->d && (k->clear >> 8 & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
-                                           k->s && (k->clear >> 9 & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL};
-        dr = (VkAttachmentReference){na++, VK_IMAGE_LAYOUT_GENERAL};
+                                           k->s && (k->clear >> 9 & 1) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, layout, layout};
+        dr = (VkAttachmentReference){na++, layout};
     }
     VkSubpassDescription sd = {0, VK_PIPELINE_BIND_POINT_GRAPHICS, 0, NULL, k->n, cr, NULL, k->ds ? &dr : NULL, 0, NULL};
     VkRenderPassCreateInfo ci = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = na, .pAttachments = at, .subpassCount = 1, .pSubpasses = &sd};
@@ -375,7 +376,7 @@ static VkRenderPass rp_obtain(const rpkey *k) {
 }
 VkRenderPass vka_rp_compat(const VkFormat *cf, uint32_t n, VkFormat df, VkFormat sf, uint32_t samples) {
     rpkey k; memset(&k, 0, sizeof k);
-    if (n > 8) n = 8; memcpy(k.cf, cf, n * sizeof *cf); k.n = n; k.ds = df ? df : sf; k.d = df != 0; k.s = sf != 0; k.samples = samples ? samples : 1;
+    if (n > 8) n = 8; if (n) memcpy(k.cf, cf, n * sizeof *cf); k.n = n; k.ds = df ? df : sf; k.d = df != 0; k.s = sf != 0; k.samples = samples ? samples : 1;
     return rp_obtain(&k);
 }
 typedef struct { VkImageCreateFlags fl; VkImageUsageFlags u; uint32_t w, h, nl, nvf; VkFormat vf[6]; } fbatt;
@@ -394,7 +395,7 @@ static int fb_grow(void) {
     if (nc > 1024) VLOG("classic render passes: framebuffer table %u entries", nc);
     return 1;
 }
-static VkFramebuffer fb_obtain(const fbkey *k) {   // (the recording thread only)
+static VkFramebuffer fb_obtain_unlocked(const fbkey *k) {
     if (2 * (g_fbn + 1) > g_fbcap && !fb_grow()) { VRED_ONCE("framebuffer table: out of memory"); return VK_NULL_HANDLE; }
     uint64_t h = fb_hash(k); uint32_t i = (uint32_t)h & (g_fbcap - 1);
     for (; g_fbc[i].used; i = (i + 1) & (g_fbcap - 1)) if (g_fbc[i].h == h && !memcmp(&g_fbc[i].k, k, sizeof *k)) return g_fbc[i].fb;
@@ -408,12 +409,40 @@ static VkFramebuffer fb_obtain(const fbkey *k) {   // (the recording thread only
     g_fbc[i].k = *k; g_fbc[i].h = h; g_fbc[i].fb = fb; g_fbc[i].used = 1; g_fbn++;
     return fb;
 }
+static pthread_mutex_t g_fbmu = PTHREAD_MUTEX_INITIALIZER;
+static VkFramebuffer fb_obtain(const fbkey *k) {
+    pthread_mutex_lock(&g_fbmu); VkFramebuffer fb = fb_obtain_unlocked(k); pthread_mutex_unlock(&g_fbmu); return fb;
+}
 static fbatt fb_att(const vka_img *im, uint32_t lv, uint32_t nl, VkFormat view) {
     fbatt a; memset(&a, 0, sizeof a);
     a.fl = im->cflags; a.u = im->usage; if (view != im->f.vk && (a.u & VK_IMAGE_USAGE_STORAGE_BIT)) a.u &= ~(VkImageUsageFlags)VK_IMAGE_USAGE_STORAGE_BIT;   // (as vka_view restricts an sRGB view)
     a.w = im->w >> lv ? im->w >> lv : 1; a.h = im->h >> lv ? im->h >> lv : 1; a.nl = nl;
     if (im->nvf) { a.nvf = im->nvf; memcpy(a.vf, im->vf, sizeof a.vf); } else { a.nvf = 1; a.vf[0] = view; }
     return a;
+}
+// Auxiliary passes (presentation, partial clears and depth copies). Imageless FBs do not
+// retain the view; the existing image/view retirement rules cover the submitted commands.
+int vka_aux_begin(VkCommandBuffer cb, const VkRenderingInfo *ri, VkFormat fmt, VkImageAspectFlags aspect, uint32_t samples, const vka_img *im, uint32_t level, VkExtent2D extent, VkImageUsageFlags usage) {
+    if (!V.legacy_rp) { vk.vkCmdBeginRendering(cb, ri); return 1; }
+    const int color = aspect == VK_IMAGE_ASPECT_COLOR_BIT;
+    const VkRenderingAttachmentInfo *a = color ? ri->pColorAttachments : ri->pDepthAttachment ? ri->pDepthAttachment : ri->pStencilAttachment;
+    if (!a || !a->imageView) return 0;
+    rpkey k = {0}; k.samples = samples ? samples : 1; k.layout = a->imageLayout;
+    if (color) { k.n = 1; k.cf[0] = fmt; if (a->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) k.clear = 1; }
+    else { k.ds = fmt; k.d = ri->pDepthAttachment != NULL; k.s = ri->pStencilAttachment != NULL;
+        if (k.d && ri->pDepthAttachment->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) k.clear |= 1u << 8;
+        if (k.s && ri->pStencilAttachment->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) k.clear |= 1u << 9; }
+    fbkey fk = {0}; fk.rp = rp_obtain(&k); if (!fk.rp) return 0;
+    fk.w = extent.width; fk.h = extent.height; fk.layers = ri->layerCount; fk.na = 1;
+    if (im) fk.a[0] = fb_att(im, level, ri->layerCount, fmt);
+    else { fk.a[0].u = usage; fk.a[0].w = extent.width; fk.a[0].h = extent.height; fk.a[0].nl = ri->layerCount; fk.a[0].nvf = 1; fk.a[0].vf[0] = fmt; }
+    VkFramebuffer fb = fb_obtain(&fk); if (!fb) return 0;
+    VkRenderPassAttachmentBeginInfo ab = {VK_STRUCTURE_TYPE_RENDER_PASS_ATTACHMENT_BEGIN_INFO, NULL, 1, &a->imageView};
+    VkRenderPassBeginInfo rb = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, &ab, fk.rp, fb, ri->renderArea, 1, &a->clearValue};
+    vk.vkCmdBeginRenderPass(cb, &rb, VK_SUBPASS_CONTENTS_INLINE); return 1;
+}
+void vka_aux_end(VkCommandBuffer cb) {
+    if (V.legacy_rp) vk.vkCmdEndRenderPass(cb); else vk.vkCmdEndRendering(cb);
 }
 static void bcrt_flush(void);   // block-compressed render targets (below)
 // DM_VK_PARTLOG: the depth state of the draws into a depth target in the part in progress, logged with the part's end (vka_rp_zstats); DM_VK_ZLOG=1 also logs each draw of a
@@ -740,7 +769,10 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         if ((!(sel & 1) || cur != last) && (!(sel & 2) || dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) && (!(sel & 4) || lastw >= 8192)) vka_xp_ts(g_cb, 4);
         last = cur; lastw = w;
     }
-    if (!R.classic) vk.vkCmdBeginRendering(g_cb, &ri);
+    if (!R.classic) {
+        if (V.legacy_rp) { VRED_ONCE("legacy render pass creation failed; draw skipped"); pc_flush(); return 0; }
+        vk.vkCmdBeginRendering(g_cb, &ri);
+    }
     R.on = 1; vka_n_rp++; if (g_dyn_filter == 2) vka_dyn_invalidate();   // DM_VK_DYN_FILTER=2: the dynamic state set again at each pass (bisect)
     else if (VKA_ENV("DM_VK_DS_PASS", 1)) ds_forget();   // PEANUTS(upstream-candidate): the depth / stencil state set again in each pass (ds_forget)
     g_zdir = 0;
