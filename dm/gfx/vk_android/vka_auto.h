@@ -16,6 +16,7 @@ enum { VKA_DRV_QCOM = 8, VKA_DRV_TURNIP = 18 };   // VK_DRIVER_ID_QUALCOMM_PROPR
 
 typedef struct {
     int driver_id;          // VkPhysicalDeviceDriverProperties.driverID
+    int legacy_rp;          // extension-based Vulkan 1.1/1.2 classic rendering
     int qcom_old;           // Qualcomm's own driver before 512.800 (V.qcom_old)
     int mesh_ext;           // the device lists VK_EXT_mesh_shader
     int memu;               // NVN2 mesh draws through compute (V.memu)
@@ -32,9 +33,9 @@ static inline int vka_auto_rules(const vka_auto_in *in, vka_auto_rule *o, int ma
     int n = 0, q = in->driver_id == VKA_DRV_QCOM, t = in->driver_id == VKA_DRV_TURNIP;
 #define VKA_AUTO_ADD(c, k, v, w) do { if ((c) && n < max) { o[n].key = (k); o[n].why = (w); snprintf(o[n].val, sizeof o[n].val, "%d", (int)(v)); n++; } } while (0)
     VKA_AUTO_ADD(q && in->mesh_ext, "DM_VK_MESH", 0, "mesh draws through compute");                          // vka_dev.c mesh_qcom
-    VKA_AUTO_ADD(in->qcom_old && in->vin_dyn_ext, "DM_VK_VIN_DYN", 0, "driver version before 512.800");     // vka_dev.c
+    VKA_AUTO_ADD((in->qcom_old || in->legacy_rp) && in->vin_dyn_ext, "DM_VK_VIN_DYN", 0, in->legacy_rp ? "legacy Vulkan" : "driver version before 512.800");     // vka_dev.c
     VKA_AUTO_ADD(in->qcom_old, "DM_VK_PREWARM", 0, "driver version before 512.800");                         // vka_pso.c prewarm
-    VKA_AUTO_ADD(in->qcom_old, "DM_VK_DYN_FILTER", 0, "driver version before 512.800");                      // vka_draw.c; PEANUTS(upstream-candidate)
+    VKA_AUTO_ADD(in->qcom_old || in->legacy_rp, "DM_VK_DYN_FILTER", 0, in->legacy_rp ? "legacy Vulkan" : "driver version before 512.800");                      // vka_draw.c; PEANUTS(upstream-candidate)
     VKA_AUTO_ADD(t, "DM_VK_PSO_SLOTS", vkpg_cap_default(1), NULL);                                           // vka_pso.c gate_cap
     VKA_AUTO_ADD(t, "DM_VK_PRESENT_GATE_WAIT", 30, NULL);                                                    // vka_present.c
     VKA_AUTO_ADD(t, "DM_VK_ZSHARE_MAX_MB", 0, NULL);                                                         // vka_tex.c, vka_zshare.h vkz_max
@@ -43,7 +44,7 @@ static inline int vka_auto_rules(const vka_auto_in *in, vka_auto_rule *o, int ma
     VKA_AUTO_ADD(t, "DM_VK_SHUFFLE_LDS", 1, NULL);                                                           // vka_shader.c shuffle_plan
     VKA_AUTO_ADD(t, "DM_VK_QUAD_SHFL", 1, NULL);                                                             // vka_shader.c quad shuffles (PEANUTS)
     VKA_AUTO_ADD(t, "DM_VK_CS_WARM", 1, NULL);                                                               // vka_pso.c cw_start (PEANUTS)
-    VKA_AUTO_ADD(t || q, "DM_VK_PUSH_DELTA", 1, NULL);                                                    // vka_draw.c partial pushes (PEANUTS: #503)
+    VKA_AUTO_ADD(t || q, "DM_VK_PUSH_DELTA", !in->legacy_rp, in->legacy_rp ? "legacy Vulkan" : NULL);                                                    // vka_draw.c partial pushes (PEANUTS: #503)
     VKA_AUTO_ADD(q && in->prof_one_lane, "DM_VK_ONE_LANE", 1, "the profile's subgroup_one_lane");            // vka_shader.c one_lane_env
     VKA_AUTO_ADD(q, "DM_VK_GS_FILL", 1, NULL);                                                               // vka_shader.c gs_fill
     VKA_AUTO_ADD(q && !in->memu && in->prof_prepass_cut, "DM_VK_MESH_PREPASS_SKIP", 1, "the profile's mesh_prepass_cut, mesh shaders on");   // vka_draw.c mesh_cut

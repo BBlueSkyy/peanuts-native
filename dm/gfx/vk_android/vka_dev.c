@@ -498,10 +498,13 @@ static int init_once(void) {
     int vin_dyn_ext = V.vin_dyn;
     if (V.vin_dyn) {
         const char *e = getenv("DM_VK_VIN_DYN");
-        if (e && *e) V.vin_dyn = strcmp(e, "0") != 0; else if (V.qcom_old) V.vin_dyn = 0;
-        if (!V.vin_dyn) VLOG("vertex input dynamic state: off (%s; DM_VK_VIN_DYN=1: on), the vertex input goes into the pipeline", e && *e ? "DM_VK_VIN_DYN=0" : "Qualcomm driver before 512.800");
+        if (e && *e) V.vin_dyn = strcmp(e, "0") != 0; else if (V.qcom_old || V.legacy_rp) V.vin_dyn = 0;
+        if (!V.vin_dyn) VLOG("vertex input dynamic state: off (%s; DM_VK_VIN_DYN=1: on), the vertex input goes into the pipeline", e && *e ? "DM_VK_VIN_DYN=0" : V.legacy_rp ? "legacy Vulkan" : "Qualcomm driver before 512.800");
     }
-    auto_log(&(vka_auto_in){.driver_id = V.driver_id, .qcom_old = V.qcom_old, .mesh_ext = mesh_ext, .memu = V.memu, .vin_dyn_ext = vin_dyn_ext,
+    if (V.legacy_rp) VLOG("legacy graphics safeguards: dynamicFilter=%d vertexFilter=%d pushDedup=%d pushDelta=%d keepGameBarriers=%d fullPassBarrier=%d",
+        VKA_ENV("DM_VK_DYN_FILTER", 0) != 0, VKA_ENV("DM_VK_VB_FILTER", 0) != 0, VKA_ENV("DM_VK_PUSH_DEDUP", 0) != 0,
+        VKA_ENV("DM_VK_PUSH_DELTA", 0) != 0, VKA_ENV("DM_VK_BAR_KEEP", 0) != 0, VKA_ENV("DM_VK_LEGACY_FULL_BARRIER", 1) != 0);
+    auto_log(&(vka_auto_in){.driver_id = V.driver_id, .qcom_old = V.qcom_old, .legacy_rp = V.legacy_rp, .mesh_ext = mesh_ext, .memu = V.memu, .vin_dyn_ext = vin_dyn_ext,
                             .prof_one_lane = DM_GAME_NSUBGROUP_ONE_LANE, .prof_prepass_cut = DM_GAME_NMESH_PREPASS_CUT, .prof_oq_split = DM_GAME_OCCLUSION_SPLIT_PASS}, pdr.driverName);
     vka_enc_install();
     vka_gbar_install();   // on top of the encoder: sees every work command the replay records (vka_gbar.c)

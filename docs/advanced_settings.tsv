@@ -508,7 +508,7 @@ DM_VK_DRV_MEMO	developer	Memory			text			both
 DM_VK_DRV_STAMP	developer	Graphics			text			both						
 DM_VK_DS_FIRST_HERE	developer	Graphics			text			both						
 DM_VK_DS_PASS	developer	Diagnostics			text			both						
-DM_VK_DYN_FILTER	developer	Diagnostics			text		On; 0 (off) with Qualcomm's driver before 512.800	both						
+DM_VK_DYN_FILTER	developer	Diagnostics			text		On; 0 (off) with Qualcomm's driver before 512.800 or legacy Vulkan	both						
 DM_VK_EAGER_TEX	developer	Diagnostics			text			both						
 DM_VK_ENC	developer	Graphics			text			both						
 DM_VK_ENC_BATCH	developer	Graphics			text			both						
@@ -692,7 +692,7 @@ DM_VK_PSO_PREP_MEM_MB	developer	Memory			text			both
 DM_VK_PSO_PREP_THREADS	developer	Performance			text			both						
 DM_VK_PSO_SLOTS	developer	Performance			text		1 with Turnip, 4 with other drivers	both						
 DM_VK_PUSH_DEDUP	developer	Graphics			text			both						
-DM_VK_PUSH_DELTA	developer	Diagnostics			text		1 on Turnip and Qualcomm, 0 on other drivers	both						
+DM_VK_PUSH_DELTA	developer	Diagnostics			text		1 on Turnip and Qualcomm, 0 on other drivers or legacy Vulkan	both						
 DM_VK_QS_TRACE	developer	Diagnostics			text			both						
 DM_VK_QUAD_SHFL	developer	Graphics			text		1 with Turnip, 0 with other drivers	both						
 DM_VK_RANGE_WATCH	developer	Diagnostics			text			both						
@@ -796,7 +796,7 @@ DM_VK_VATTR_CLEAR	developer	Graphics			text			both
 DM_VK_VB_FILTER	developer	Graphics			text			both						
 DM_VK_VEGETATION	advanced	Graphics	Full vegetation		toggle			game		Game settings > Full vegetation				
 DM_VK_VIEW_LEARN	developer	Graphics			text			both						
-DM_VK_VIN_DYN	developer	Graphics			text		On where the device has it; off with Qualcomm's driver before 512.800	both						
+DM_VK_VIN_DYN	developer	Graphics			text		On where the device has it; off with Qualcomm's driver before 512.800 or legacy Vulkan	both						
 DM_VK_VIN_SKIP	developer	Graphics			text			both						
 DM_VK_WB_FOLLOW	developer	Graphics			text			both						
 DM_VK_WORKER	developer	Graphics			text			both						
