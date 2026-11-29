@@ -1443,6 +1443,28 @@ def viper_zip_member(z, info):
     if zlib.crc32(out) & 0xFFFFFFFF != info.CRC: red(f'{info.filename}: CRC mismatch after the LZ4 chunks')
     return bytes(out)
 
+def cry_zip_member(z, info):
+    """CryEngine PAK local names may use backslashes while the directory uses slashes.
+    Only retry that exact discrepancy; ZipFile still checks lengths, CRC and overlap."""
+    import copy, zipfile
+    try:
+        return z.read(info)
+    except zipfile.BadZipFile as error:
+        if not str(error).startswith('File name in directory '): raise
+        z.fp.seek(info.header_offset)
+        h = z.fp.read(30)
+        if len(h) != 30 or h[:4] != b'PK\x03\x04': raise
+        flags, = struct.unpack_from('<H', h, 6)
+        nlen, = struct.unpack_from('<H', h, 26)
+        raw = z.fp.read(nlen)
+        if len(raw) != nlen: raise
+        local = raw.decode('utf-8' if flags & 0x800 else 'cp437')
+        if local == info.orig_filename or local.replace('\\', '/') != info.orig_filename.replace('\\', '/'): raise
+        fixed = copy.copy(info)
+        fixed.orig_filename = local
+        return z.read(fixed)
+
+
 def zip_member(z, name):
     """A zip member's data: zipfile's, or viper_zip_member's for a member the directory calls stored at another size than its file size (Star Fox)"""
     info = z.getinfo(name)
@@ -1492,7 +1514,8 @@ def zip_shaders(path, rel, names, out):
     import zipfile
     with open(path, 'rb') as source, zipfile.ZipFile(source) as z:
         for nm in names:
-            d = zip_member(z, nm); n = len(out)
+            d = cry_zip_member(z, z.getinfo(nm)) if rel.lower().endswith('.pak') and (rel.lower().startswith('engine/') or rel.lower().startswith('gamec1c/')) else zip_member(z, nm)
+            n = len(out)
             scan_blob(d, f'/{rel}/{nm}', out)
             if len(out) == n and d[:4] != b'MSHD' and b'\x91\x68\x86\x19' in d: out += glslc_shaders(d, f'/{rel}/{nm}', need=False)
 
