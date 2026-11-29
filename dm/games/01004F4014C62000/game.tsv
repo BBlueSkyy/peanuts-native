@@ -1,0 +1,22 @@
+# Provisional Stranded Deep 1.03 profile; not runtime-validated.
+# Unity 2019.4.28f1 IL2CPP, Nintendo SDK 11.4.3, NVN, FMOD.
+# Derived from update ExeFS and NPDM. Shader tables still need extraction.
+title_id	01004F4014C62000
+program_id	01004F4014C62000
+name	Stranded Deep
+ipa	StrandedDeep.ipa
+app_category	public.app-category.games
+pad_layout	full
+build	v196608	1.03	main=76376692ff54184ab7dfecd3d6bb9444	subsdk0=507f19d1240d09d00992248e8a0fd77e	sdk=2d369d9999e3e10e665106f840ffff9b
+package	v196608
+shader_versions	v196608
+modules	main subsdk0 sdk
+romfs_marker	Data/Managed/Metadata/global-metadata.dat
+# Initial memory layout from profile_guess.py; actual heap request is not measured.
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+shader_groups	/Data/=data
+shader_note	Stranded Deep Unity serialized assets (provisional)
