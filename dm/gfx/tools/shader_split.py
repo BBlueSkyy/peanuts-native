@@ -3456,7 +3456,7 @@ def cry_lzss(data, label):
 def cry_cpck_shaders(data, label):
     """CryEngine NX .fxcb CPCK v10: directory records (name CRC, flags:8/size:24, offset).
     0x20 is metadata; 0x0c and 0x8c are compressed shader records in the startup cache.
-    The decoded graphics record holds adjacent Maxwell code and control after a 0x6c header.
+    The decoded graphics record holds adjacent Maxwell code and control after a variable binding table and shader descriptor.
     Require the declared binary span and the NVN control's own sizes to agree; do not guess unknown records.
     """
     if len(data) < 20: red(f'{label}: short CPCK header')
@@ -3470,17 +3470,20 @@ def cry_cpck_shaders(data, label):
         if flags == 0x20: continue
         if flags not in (0x0c, 0x8c): red(f'{where}: unsupported CPCK flags {flags:#x}')
         d = cry_lzss(data[offset:offset + size], where)
-        start = 0x6c
-        if len(d) < start: red(f'{where}: short CryEngine shader record')
-        end = 0x0c + struct.unpack_from('<I', d, 0x1c)[0]
-        if not start < end <= len(d): red(f'{where}: invalid CryEngine binary span')
+        # The binding table before the shader descriptor is variable length.
+        # The descriptor's three lengths and enclosing binary size must all
+        # agree with the NVN control section, not just a magic-byte match.
         candidates = []
-        for m in re.finditer(re.escape(CTL_MAGIC), d[start:end]):
-            c = start + m.start()
-            if c < start + 0x80 or c + 0x708 > end: continue
-            cn, kn = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
-            if cn < 0x760 or c + cn != end or kn != c - start: continue
-            ctl, code = d[c:end], d[start:c]
+        for m in re.finditer(re.escape(b'Shader\0\0'), d):
+            start = m.start() + 24
+            if start < 0x6c or start > len(d): continue
+            kn, cn, code_span = struct.unpack_from('<3I', d, start - 12)
+            end = start + kn + cn
+            if kn < 0x80 or cn < 0x760 or end > len(d): continue
+            if code_span != kn + 0x60 or struct.unpack_from('<I', d, start - 0x50)[0] != kn + cn + 0x60: continue
+            code, ctl = d[start:start + kn], d[start + kn:end]
+            if ctl[:4] != CTL_MAGIC or code[:4] != GFX_MAGIC: continue
+            if struct.unpack_from('<I', ctl, 0x20)[0] != cn or struct.unpack_from('<I', ctl, 0x704)[0] != kn: continue
             st = glslc_stage(ctl, code)
             if st and not check(where, st, ctl, code) and not record_problem(ctl, code): candidates.append((where, st, ctl, code))
         if len(candidates) != 1: red(f'{where}: no unique valid CryEngine NVN shader')
@@ -3569,7 +3572,7 @@ def pixel_input_cover(shaders):
     return cover
 
 # PEANUTS: Diablo III records contain one stage each.
-SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#CPCK@')   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
