@@ -3402,8 +3402,72 @@ def d11_pack_shaders(path, label, out):
         out.extend(found)
 
 
+def cry_lzss(data, label):
+    """CPCK compressed entry: little-endian decoded size and 4 KiB LZSS window."""
+    if len(data) < 5: red(f'{label}: truncated CPCK compressed entry')
+    n = struct.unpack_from('<I', data)[0]
+    if not 0 < n <= min(64 * 1024 * 1024, (len(data) - 4) * 9): red(f'{label}: invalid CPCK decoded size {n}')
+    window = bytearray(4096); window[:4078] = b' ' * 4078
+    pos, at, out = 4, 4078, bytearray()
+    while len(out) < n:
+        if pos >= len(data): red(f'{label}: truncated LZSS flags')
+        flags = data[pos]; pos += 1
+        for bit in range(8):
+            if len(out) == n: break
+            if flags & (1 << bit):
+                if pos >= len(data): red(f'{label}: truncated LZSS literal')
+                value = data[pos]; pos += 1
+                out.append(value); window[at] = value; at = (at + 1) & 4095
+            else:
+                if pos + 2 > len(data): red(f'{label}: truncated LZSS match')
+                a, b = data[pos:pos + 2]; pos += 2
+                source, count = a | ((b & 0xf0) << 4), (b & 15) + 3
+                if len(out) + count > n: red(f'{label}: LZSS match exceeds declared size')
+                for j in range(count):
+                    value = window[(source + j) & 4095]
+                    out.append(value); window[at] = value; at = (at + 1) & 4095
+    if pos != len(data): red(f'{label}: trailing CPCK compressed bytes')
+    return bytes(out)
+
+
+def cry_cpck_shaders(data, label):
+    """CryEngine NX .fxcb CPCK v10: directory records (name CRC, flags:8/size:24, offset).
+    0x20 is metadata; 0x0c and 0x8c are compressed shader records in the startup cache.
+    The decoded graphics record holds adjacent Maxwell code and control after a 0x6c header.
+    Require the declared binary span and the NVN control's own sizes to agree; do not guess unknown records.
+    """
+    if len(data) < 20: red(f'{label}: short CPCK header')
+    version, count, directory, reserved = struct.unpack_from('<4I', data, 4)
+    if version != 10 or reserved or directory < 20 or directory + count * 12 != len(data): red(f'{label}: unsupported CPCK directory')
+    for i in range(count):
+        crc, packed, offset = struct.unpack_from('<3I', data, directory + i * 12)
+        flags, size = packed >> 24, packed & 0xffffff
+        where = f'{label}#CPCK@{offset:#x}:{crc:08x}'
+        if offset < 20 or not size or offset + size > directory: red(f'{where}: invalid CPCK entry range')
+        if flags == 0x20: continue
+        if flags not in (0x0c, 0x8c): red(f'{where}: unsupported CPCK flags {flags:#x}')
+        d = cry_lzss(data[offset:offset + size], where)
+        start = 0x6c
+        if len(d) < start: red(f'{where}: short CryEngine shader record')
+        end = 0x0c + struct.unpack_from('<I', d, 0x1c)[0]
+        if not start < end <= len(d): red(f'{where}: invalid CryEngine binary span')
+        candidates = []
+        for m in re.finditer(re.escape(CTL_MAGIC), d[start:end]):
+            c = start + m.start()
+            if c < start + 0x80 or c + 0x708 > end: continue
+            cn, kn = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
+            if cn < 0x760 or c + cn != end or kn != c - start: continue
+            ctl, code = d[c:end], d[start:c]
+            st = glslc_stage(ctl, code)
+            if st and not check(where, st, ctl, code) and not record_problem(ctl, code): candidates.append((where, st, ctl, code))
+        if len(candidates) != 1: red(f'{where}: no unique valid CryEngine NVN shader')
+        yield candidates[0]
+
+
 def scan_blob(d, label, out, depth=0, left=None):
     if depth > NEST: red(f'{label}: archives nested more than {NEST} deep')
+    if d[:4] == b'CPCK' and label.lower().endswith('.fxcb'):
+        out.extend(cry_cpck_shaders(d, label)); return
     if d[:8] == b'NNDXDHSC': out.append(nndx_shader(d, label)); return   # PEANUTS(upstream-candidate): a Level-5 single-stage object
     if d[:4] == b'SHN!': out.extend(shn_shaders(d, label)); return
     if d[:8] == SUMO_MUX:
