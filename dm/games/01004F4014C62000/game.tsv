@@ -1,6 +1,6 @@
-# Provisional Stranded Deep 1.03 profile; not runtime-validated.
+# Experimental Stranded Deep 1.03 profile; initial Android gameplay verified, longer stability pending.
 # Unity 2019.4.28f1 IL2CPP, Nintendo SDK 11.4.3, NVN, FMOD.
-# Derived from update ExeFS and NPDM. Shader tables still need extraction.
+# Derived from update ExeFS and NPDM; shader reference tables from on-device split.
 title_id	01004F4014C62000
 program_id	01004F4014C62000
 name	Stranded Deep
@@ -12,10 +12,12 @@ package	v196608
 shader_versions	v196608
 modules	main subsdk0 sdk
 romfs_marker	Data/Managed/Metadata/global-metadata.dat
-# Initial memory layout from profile_guess.py; actual heap request is not measured.
-mem_reserve	0x140000000
+# Android gameplay reached the raft; SDK CreateAliasStackUnsafe aborted after about 455 s.
+# Logged 8 MiB stack mappings fragmented the 256 MiB virtual stack region (largest observed hole <8 MiB).
+# Give stacks 1 GiB of virtual address space; preserve alias and heap sizes exactly. Not yet device-tested.
+mem_reserve	0x170000000
 mem_alias	0x118000000
-mem_stack	0x10000000
+mem_stack	0x40000000
 app_pool	0xCD500000
 sys_resource	0x1000000
 shader_groups	/Data/=data
