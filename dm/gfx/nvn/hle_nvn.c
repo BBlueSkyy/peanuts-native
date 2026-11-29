@@ -1383,14 +1383,47 @@ NVN(nvnCommandBufferAddControlMemory, void, NVNcommandBuffer *c, void *m, size_t
     (void)m;
     CB(c)->ctl_size = n;   // The host's recordings contain no control-memory entries; the entire last block remains free.
 }
+// Experimental host overflow: native command budgets may be smaller than host records.
+static int cmd_host_overflow(void) {
+    static _Atomic int mode;
+    int m = atomic_load_explicit(&mode, memory_order_relaxed);
+    if (!m) {
+        const char *e = getenv("DM_NVN_HOST_OVERFLOW");
+        m = e && !strcmp(e, "1") ? 2 : 1;
+        atomic_store_explicit(&mode, m, memory_order_relaxed);
+    }
+    return m == 2;
+}
+static size_t cmd_remaining(const cmd_t *o) {
+    uintptr_t cur = (uintptr_t)o->cur, end = (uintptr_t)o->end;
+    return cur && end >= cur ? (size_t)(end - cur) : 0;
+}
 // Get space for one record and keep `keep` bytes after it (OP_RESERVE, 0 for the END); if not enough, call back into the game per the NVN convention to add command memory
 static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
     size = (size + 7) & ~7u;
-    for (int tries = 0; !o->cur || o->cur + size + keep > o->end; tries++) {
+    for (int tries = 0; !o->cur || cmd_remaining(o) < (size_t)size + keep; tries++) {
+        // Only bypass a registered callback for a recording with an existing guest/host chain
+        // and enough reserved space for its JUMP. Reuse the established segment ownership policy.
+        int host_first = cmd_host_overflow() && o->cb && !o->command_callback_disabled &&
+            o->recording == 1 && o->begin && cmd_remaining(o) >= OP_RESERVE;
+        if (host_first) {
+            static _Atomic uint64_t spills;
+            uint64_t k = atomic_fetch_add_explicit(&spills, 1, memory_order_relaxed) + 1;
+            if (k <= 32 || !(k & (k - 1)))
+                LOG("[nvn] experimental host overflow #%llu cmd=%p remaining=%zu need=%u used=%llu frame=%llu",
+                    (unsigned long long)k, (void *)o, cmd_remaining(o), size + keep,
+                    (unsigned long long)o->used, (unsigned long long)dm_nvn_frame_count());
+        }
+        int use_host = !o->cb || o->command_callback_disabled || tries == 2 || host_first;
         // The game's callback cannot supply enough (newer-SDK games hand out small chunks sized for real-device commands, or disable the callback and manage memory themselves): continue recording in a host segment instead of aborting
-        if ((!o->cb || tries == 2) && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // PEANUTS: #807
-        if (!o->cb || tries == 2) {
-            static int once; if (!once++) LOG("[nvn] command memory: the game's callback did not add enough (cb=%p, need %u bytes), using a host-lent segment", (void *)o->cb, size + keep);
+        if (use_host && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // PEANUTS: #807
+        if (use_host) {
+            if (o->recording == 1 && cmd_remaining(o) < OP_RESERVE)
+                die("NVN command memory: no reserved space for a segment JUMP");
+            static _Atomic int once;
+            if (!atomic_exchange_explicit(&once, 1, memory_order_relaxed))
+                LOG("[nvn] command memory: host-lent segment (cb=%p disabled=%u experimental=%d need=%u)", (void *)o->cb, o->command_callback_disabled, host_first, size + keep);
+            if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.hostseg++; pthread_mutex_unlock(&g_cs_mu); }
             size_t sz = hostseg_size(o, 0, size + keep); cmd_new_segment(o, hostseg_take(o, sz), sz); break;
         }
         if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.cbs++; pthread_mutex_unlock(&g_cs_mu); }
@@ -3099,7 +3132,7 @@ NVN(nvnDeviceSetIntermediateShaderCache, void, NVNdevice *d, int n) { (void)d; (
 NVN_NOPROTO(nvnWindowBuilderSetNumActiveTextures, void, NVNwindowBuilder *b, int n) { (void)b; ONCE_LOG("WindowBuilderSetNumActiveTextures %d (the host rotates through the SetTextures count)", n); }
 NVN_NOPROTO(nvnWindowSetNumActiveTextures, void, NVNwindow *w, int n) { (void)w; ONCE_LOG("WindowSetNumActiveTextures %d (the host rotates through the SetTextures count)", n); }
 
-// Command buffer memory usage: record bytes written in this recording (accumulated across segments; the host does not use control memory, always 0); the memory callback switch is ignored.
+// Command buffer memory usage: record bytes written in this recording (accumulated across segments; the host does not use control memory, always 0); the command-memory callback switch controls whether allocation calls back into the guest.
 // It used to be cur - begin: once a recording overflowed into a host segment, cur is in host memory (an address below the guest begin) and it returned 0. SMBW asks for this value after recording each material setup handle,
 // and on 0 (with control memory also 0) treats the recording as empty and marks the handle invalid (from main+0x4bb6c it clears bit 0 of the material entry +0x50); later draws no longer CALL it and inherit the previous object's vertex buffers / textures:
 // on the iPhone a batch of draws on odd frames of the opening course fetched vertices out of bounds, giving huge triangles and NaN (black band, black-edged glow, grey stripes). Without overflow the accumulated value equals cur - begin.
@@ -3114,7 +3147,11 @@ NVN(nvnCommandBufferGetControlMemorySize, size_t, const NVNcommandBuffer *c) { r
 // Size and free bytes of the command memory the game last added (DRAGON QUEST XI S, Unreal Engine 4.18): as in NVN, size = used + free; free is what is left in the current segment
 NVN(nvnCommandBufferGetCommandMemoryFree, size_t, const NVNcommandBuffer *c) { const cmd_t *m = (const cmd_t *)c; return m->cur && m->end > m->cur ? (size_t)(m->end - m->cur) : 0; }
 NVN(nvnCommandBufferGetCommandMemorySize, size_t, const NVNcommandBuffer *c) { return h_nvnCommandBufferGetCommandMemoryUsed(c) + h_nvnCommandBufferGetCommandMemoryFree(c); }
-NVN_NOPROTO(nvnCommandBufferSetCommandMemoryCallbackEnabled, void, NVNcommandBuffer *c, uint32_t on) { (void)c; (void)on; }
+NVN_NOPROTO(nvnCommandBufferSetCommandMemoryCallbackEnabled, void, NVNcommandBuffer *c, uint32_t on) {
+    CB(c)->command_callback_disabled = !B(on);
+    if (cmd_host_overflow())
+        LOG("[nvn] SetCommandMemoryCallbackEnabled cmd=%p enabled=%u", (void *)c, (unsigned)!!B(on));
+}
 
 // nvnProgramSetShadersExt (NVN 55): each stage is 0x18 bytes = NVNshaderData{data, control} + one 8-byte extension field (filled from SMBW main 0x1074ff0).
 // The host identifies stages by the control section and does not use the extension field: convert to plain NVNshaderData and hand it to SetShaders.
