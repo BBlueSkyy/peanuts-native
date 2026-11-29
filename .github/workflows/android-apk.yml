@@ -2,7 +2,7 @@ name: Android experimental APK
 
 on:
   push:
-    branches: [fix/android12-vulkan-compat]
+    branches: [fix/android12-vulkan-compat, diag/crysis-campaign-20261129]
   workflow_dispatch:
 
 permissions:
