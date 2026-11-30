@@ -1082,6 +1082,7 @@ public final class PackService extends Service {
         // J=1 in env.txt puts the scan back in this process
         String pyLib = engine.simulated() ? null : ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("python3.14");   // PEANUTS: …/base.apk!/lib/arm64-v8a/libpython3.14.so
         PackEngine.setenv("J", s.equals("split") ? String.valueOf(pyLib == null ? 1 : shaderWorkers) : String.valueOf(workers));   // PEANUTS
+        PackEngine.setenv("DM_SPLIT_MAX_PENDING", String.valueOf(BuildMemory.splitPending(pyLib == null ? 1 : shaderWorkers)));   // PEANUTS: bounded disk transport, never the whole RomFS queued
         if (s.equals("split")) Log.i(TAG, "split workers: libpython " + pyLib + ", J " + (pyLib == null ? 1 : shaderWorkers));   // PEANUTS
         PackEngine.setenv("DM_SPLIT_WORKER", pyLib == null ? "" : "/system/bin/linker64 " + new File(PackNative.repo().getParentFile(), "python/bin/nxpack_worker").getPath());   // PEANUTS
         PackEngine.setenv("PN_REWRITE_J", String.valueOf(pyLib == null ? 1 : mem.workers));   // PEANUTS: the rewrite's module in that worker, its x18 and spin phases on this many fast cores (pack_android.py pn_rewrite_worker, issue #120)
@@ -1181,6 +1182,8 @@ public final class PackService extends Service {
         if (checking && code == 3) return null;   // PEANUTS: shader_reuse.py full_check's DIFFER: the check is done (it replaced the library where the pack held it), no tool failure
         if (code != 0) {
             String why = tail.reason();   // the last [RED] line, or a traceback's last line after it (PrepareText.StopReason)
+            // PEANUTS: Python MemoryError leaves committed split inputs intact; Retry uses fewer workers too.
+            if (BuildMemory.splitMemoryFailure(s, why)) j.memLevelUp();
             failure = PrepareText.toolStopped(Job.STEP_TEXT[i], code, why, log.getPath());
             return s + " stopped with code " + code + (why != null ? ": " + why.replaceFirst("^\\[RED\\] ", "") : "") + " (log: " + log + ")";
         }

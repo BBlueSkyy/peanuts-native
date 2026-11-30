@@ -9,7 +9,7 @@ import java.nio.file.Files;
  * 4 translator calls at once), and every worker holds its own copy of the profile's tables (about 100-250 MB, android/SHADERS.md) beside the parent's
  * scan and the translator's own memory; the rewrite alone peaks at about 2.7 GB. On a 16 GB phone that is nothing; on an 8 GB one (the Thor Base,
  * MemTotal about 7.4 GB) Android's low-memory killer ends the build's process at a random point. So the counts follow the phone's total memory, then
- * what is free now, then how many times Android already ended this job's process (Job mem_level: each time halves them).
+ * what is free now, then earlier kills or split allocation failures (Job mem_level: each time halves them).
  *
  * <pre>
  *   total memory (MemTotal)   split / shader workers   translator calls at once
@@ -29,6 +29,14 @@ public final class BuildMemory {
 
     private BuildMemory() {}
 
+    /** A Python allocation failure also lowers the next split's plan; Android need not have killed the process. */
+    public static boolean splitMemoryFailure(String step, String reason) {
+        return "split".equals(step) && reason != null && reason.contains("MemoryError");
+    }
+
+    /** Disk transport is bounded independently of the number of RomFS files. */
+    public static int splitPending(int workers) { return Math.max(1, workers) * 2; }
+
     /** The counts for a phone with totalMb / availMb (0 or less: not known: the CPU's counts stay) and kills earlier kills of the job's process; cpuWorkers is CpuCores' count */
     public static Plan plan(long totalMb, long availMb, int kills, int cpuWorkers) {
         int w = Math.max(1, cpuWorkers), x = 4;
@@ -44,7 +52,7 @@ public final class BuildMemory {
         }
         int k = Math.min(Math.max(kills, 0), 3);
         for (int i = 0; i < k; i++) { w = Math.max(1, w / 2); x = Math.max(1, x / 2); }
-        return new Plan(w, x, "memory " + totalMb + " MB, free " + availMb + " MB, " + k + " earlier kills: " + w + " workers, " + x + " translator calls");
+        return new Plan(w, x, "memory " + totalMb + " MB, free " + availMb + " MB, " + k + " earlier memory failures: " + w + " workers, " + x + " translator calls");
     }
 
     /** A kB figure of a /proc/meminfo line ("MemTotal:  7654321 kB") in MB, 0 when it is not there */

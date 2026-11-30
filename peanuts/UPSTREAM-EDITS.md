@@ -3351,3 +3351,14 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 | `docs/agents/symptoms.md`, `docs/agents/game-patches.md` | regenerate reference and profile indexes, including inherited changes | generated |
 
 Peanuts-owned: `dm/peanuts/reuse/partial_profile.py`, `dev.peanuts.build.PartialShaders`, synthetic Python/JVM tests and the experimental APK workflow. No shader-chain or runtime HLE/GPU change. The APK keeps the existing application ID, permanent signing route and API 31 minimum. On-device execution and full RomFS coverage are explicitly unverified.
+
+### Bounded shader split storage (2026-11-29)
+
+| File | Change | Marker |
+|---|---|---|
+| `dm/gfx/tools/shader_split.py` | streamed scan/cache factory; shared deterministic table formatter; per-record payload expansion; incremental UE3 sink | `PEANUTS` hooks and begin/end blocks |
+| `android/app/src/ondevice/java/dev/nxnative/android/PackService.java` | bounded pending tasks; persist lower worker plan after Python split `MemoryError` | `PEANUTS` |
+| `docs/reference/memory.md`, `dm/games/01003DD00D658000/README.md` | general finding and game-note link | `PEANUTS` blocks/line |
+| `docs/agents/symptoms.md` | regenerate the symptom index | generated |
+
+Implementation, disk cache and transport are Peanuts-owned (`dm/peanuts/reuse/split_stream.py`, `split_reuse.py`, `BuildMemory`), as are the tests, benchmark tools and workflow regression step. No shader-chain, profile input, HLE, GPU, application-ID or signing changes. Measurements and limitations: [SHADER-SPLIT-MEMORY.md](docs/SHADER-SPLIT-MEMORY.md). This stays in the owner's fork; no upstream publication is part of this work.

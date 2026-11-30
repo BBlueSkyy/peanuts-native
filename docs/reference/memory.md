@@ -392,6 +392,16 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Check:** `dm/tools/tests/test_split_stream.py`. Pokopia's split of update 655360 from a `.nup` on the Mac, J=1: before 109 s, peak footprint 15.49 GB (max RSS 7.49 GB); after, a full package 69 s, 6.41 GB (byte-identical tables and package); with `DM_SPLIT_SELECTED=1` 72 s, 0.91 GB footprint (max RSS 2.80 GB, mostly the files' mapped pages), identical tables, 8,161 records byte-identical to the full package's and 123,265 empty ones (a 206 MB package instead of 4.3 GB).
 - **Found on:** [Pokémon Pokopia](../../dm/games/0400A3A01EE4C000/README.md#android) (GitHub issues #33, #39, #68 and two discussions).
 
+<!-- PEANUTS begin: bounded aggregate shader split storage -->
+### Shader split runs out of memory while unspilling completed files
+
+- **Symptom:** Prepare finishes rewriting the modules, then shader discovery raises `MemoryError` in `unspill` at `ResultUnpickler(f).load()`. Retrying announces hundreds of cached files but fails again.
+- **Cause:** completed file results, including duplicate control sections and shader code, stayed in `pooled` and `ScanCache` until global deduplication. All futures were submitted together and retained; a worker built and pickled an entire batch, and the parent unpickled the entire batch. Resume eagerly loaded all cached payloads again. This is separate from a single reader's memory peak.
+- **Fix:** `dm/peanuts/reuse/split_stream.py`: one input per task, at most twice the worker count pending, disk transport with independent shader frames, a lazy per-input resume index, content-addressed full payloads, and only analysis prefixes/signatures in the global table. UE3's spool reader deduplicates while reading. The formatter preserves scan order, conflict checks, DLC precedence, pairs and metadata; the package writer expands one shader at a time. A worker allocation failure stops extraction without caching the failed input. Completed inputs survive; Android's next Retry lowers its worker plan. Low available memory also lowers task admission during the scan.
+- **Check:** [measurements and limits](../../peanuts/docs/SHADER-SPLIT-MEMORY.md), `peanuts/tests/test_split_disk_stream.py`, `peanuts/tests/test_split_reuse.py`, JVM retry-plan tests. Full RomFS and device validation remain open.
+- **Found on:** [Bulletstorm](../../dm/games/01003DD00D658000/README.md#found-on-this-game), Moto G100 / Android 12, four split workers.
+<!-- PEANUTS end -->
+
 ### A null-pool buffer from a game heap that ran out
 
 - **Symptom:** a null-pool buffer even with virtual pools working ([Virtual memory pools mapped onto one physical pool](nvn-objects.md#virtual-memory-pools-mapped-onto-one-physical-pool)).

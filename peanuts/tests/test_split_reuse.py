@@ -55,7 +55,7 @@ class SplitReuse(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return out
 
-    def split(self, nup, name, reuse=True, **extra):
+    def split(self, nup, name, reuse=True, expected=0, **extra):
         out = self.tmp / name
         env = dict(os.environ, DM_GAME=str(self.prof), J='1', DM_SPLIT_SELECTED='0')
         for k in ('DM_SPLIT_RESUME', 'DM_SPLIT_TARGETED', 'DM_SPLIT_FILES', 'DM_GAMES_DIR', 'PN_REUSE', 'PN_REUSE_DIR'): env.pop(k, None)
@@ -64,7 +64,7 @@ class SplitReuse(unittest.TestCase):
         env.update(extra)
         r = subprocess.run([sys.executable, REPO / 'dm/gfx/tools/shader_split.py', f'{nup}:base/romfs', f'{nup}:base/exefs/main', out / 'pkg',
                             *[out / t for t in TABLES]], capture_output=True, text=True, env=env)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, expected, r.stdout + r.stderr)
         line = [l for l in r.stdout.splitlines() if l.startswith('split reuse')]
         return out, line[-1] if line else '', r.stdout
 
@@ -129,7 +129,7 @@ class SplitReuse(unittest.TestCase):
         for f in self.reuse.rglob('*.pkl'):
             data = pickle.loads(f.read_bytes())
             if f.name.startswith('empty-'): data = {k: (r[0], r[1], {('0' * 16, '1' * 16)}, r[3]) for k, r in data.items()}
-            else: data = (data[0], {}, set(), data[3])
+            else: data = (data[0], {}, {('0' * 16, '1' * 16)}, data[3])
             f.write_bytes(pickle.dumps(data))
         again, _, out = self.split(nup, 'again')
         self.assertIn('[RED] split reuse:', out)
@@ -271,9 +271,9 @@ class SplitReuse(unittest.TestCase):
         nup = self.nup(files)
         path = os.pathsep.join([str(fake.parent)] + ([os.environ['PYTHONPATH']] if os.environ.get('PYTHONPATH') else []))
         ref, _, _ = self.split(nup, 'ref', reuse=False, PYTHONPATH=path)
-        failed, _, out1 = self.split(nup, 'failed', PYTHONPATH=path, FAKE_LZ4_FAIL='1')
+        failed, _, out1 = self.split(nup, 'failed', expected=1, PYTHONPATH=path, FAKE_LZ4_FAIL='1')
         self.assertIn('Shader/z.cmp', out1)   # its red line
-        self.assertNotEqual([(failed / t).read_bytes() for t in TABLES], [(ref / t).read_bytes() for t in TABLES])   # that split lacks z.cmp's shaders
+        self.assertFalse((failed / TABLES[0]).exists())   # MemoryError must stop, never publish a table missing shaders
         after, line, out2 = self.split(nup, 'after', PYTHONPATH=path)
         self.assertNotIn('[RED] split reuse', out2)   # nothing kept that a check finds different
         self.same(after, ref)

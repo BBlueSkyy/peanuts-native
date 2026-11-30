@@ -111,6 +111,7 @@ private full profile.
 
 ## Found on this game
 
+- [Aggregate shader split memory exhaustion and bounded storage](../../../docs/reference/memory.md#shader-split-runs-out-of-memory-while-unspilling-completed-files). <!-- PEANUTS: device log finding; full-RomFS/device fix validation remains open -->
 - [UE3 fully compressed LZ4 packages and LSLG caches](../../../docs/reference/shaders.md#ue3-fully-compressed-lz4-packages-and-lslg-caches).
 
 ## Open

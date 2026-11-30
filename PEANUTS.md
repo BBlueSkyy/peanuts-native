@@ -12,6 +12,7 @@ Banana Native ships several releases a day, so this fork is kept as a **thin ove
    - `peanuts/` — companion packages, docs, tests, `scripts/`.
 2. **Hooks into upstream files are one-liners, each tagged `PEANUTS`.** A hook is a call-out to Peanuts code, never logic.
    Allowed hook sites (keep this list current):
+   - `dm/gfx/tools/shader_split.py` — bounded scan/cache factory and transport hooks into `dm/peanuts/reuse/split_stream.py`; shared table formatting and per-record payload expansion; UE3 readers accept an incremental `Shaders` sink. `PackService` passes the pending-task limit and records Python allocation failures through `BuildMemory`. See [shader split memory](peanuts/docs/SHADER-SPLIT-MEMORY.md).
    - `android/app/src/main/java/dev/nxnative/android/GameActivity.java` — create/destroy the companion `Presentation`; (2026-11-13) one line in
      `onCreate` that touches the last-3-played list for dynamic shortcuts (`dev.peanuts.launch.RecentGames`, `peanuts/docs/LAUNCHERS.md`); (2026-11-21) one line at the top of
      `fpsTick` and one in `onDestroy` for the total play time (`dev.peanuts.launch.PlayTime`; the game page's Played row is one line in `MainActivity`'s More card); and

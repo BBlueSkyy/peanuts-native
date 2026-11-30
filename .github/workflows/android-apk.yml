@@ -97,6 +97,13 @@ jobs:
           python3 dm/gfx/tests/test_ue3_cache.py
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/partial" android/app/src/main/java/dev/peanuts/build/PartialShaders.java android/app/src/jvmtest/java/dev/peanuts/build/PartialShadersJvmTest.java
           java -cp "$RUNNER_TEMP/partial" dev.peanuts.build.PartialShadersJvmTest
+      # PEANUTS: validate the full on-device Java source before the APK task.
+      - name: Test bounded shader split and compile launcher Java
+        run: |
+          python3 peanuts/tests/test_split_disk_stream.py
+          python3 peanuts/tests/test_split_memory_java.py
+          python3 peanuts/tests/test_split_reuse.py
+          python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Build experimental APK
         working-directory: android/app
         run: |
