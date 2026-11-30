@@ -2657,26 +2657,98 @@ def trinity_shaders(path, rel, packs, out):
                 scan_blob(data, f'/{rel}#{name}#{struct.unpack_from("<Q", d, hs[0] + 8 * k)[0]:016x}', out)
 
 UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
-def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000
+# PEANUTS begin: upstream-candidate UE3 whole-package compression and legacy LSLG records.
+def ue3_full_package(head):
+    """A UE3 package compressed from offset zero, with the standard 128 KiB blocks."""
+    return len(head) >= 16 and head[:4] == UE3_TAG and struct.unpack_from('<I', head, 4)[0] == 0x20000
+
+
+def ue3_package(head):
+    return ue3_full_package(head) or (head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000)
+
+
+def ue3_block(blk, raw_size, label):
+    """Stored, zlib, LZ4, or Oodle block; accept decoded data only at its declared size."""
+    if len(blk) == raw_size:
+        return blk
+    if blk[:1] == b'\x78':
+        try:
+            z = zlib.decompressobj()
+            raw = z.decompress(blk, raw_size + 1)
+            if z.eof and not z.unused_data and len(raw) == raw_size:
+                return raw
+        except zlib.error:
+            pass
+    if not uepak.OODLE_BLOCK.match(blk):
+        import lz4.block
+        try:
+            raw = lz4.block.decompress(blk, uncompressed_size=raw_size)
+            if len(raw) == raw_size:
+                return raw
+        except lz4.block.LZ4BlockError:
+            pass
+    raw = oodle(blk, raw_size)
+    if len(raw) != raw_size:
+        red(f'{label}: decoded block length differs from the declared size')
+    return raw
+
 
 def ue3_body(d, label):
-    """An Unreal Engine 3 package with its compressed chunks decoded: the summary, then chunks, each {tag, u32 block size, u32 compressed and raw size of the chunk, then per block a u32
-    compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; a block stored whole has its two sizes equal). Zlib blocks are inflated here,
-    the others go to the game's own decoder (oodle). A package without chunks is returned as it is"""
-    i = d.find(UE3_TAG, 4)
-    if i < 0: return d
-    out = [d[:i]]
+    """Decode UE3 chunk streams, including whole-package LZ4 streams and zero alignment padding."""
+    i = 0 if ue3_full_package(d) else d.find(UE3_TAG, 4)
+    if i < 0:
+        return d
+    out = bytearray(d[:i])
     while i < len(d):
-        if d[i:i + 4] != UE3_TAG or i + 16 > len(d): red(f'{label}: no compressed chunk at {i:#x} (the chunks do not run to the end of the package)')
-        bs, cs, us = struct.unpack_from('<III', d, i + 4)
-        if not bs: red(f'{label}: chunk at {i:#x} has block size 0')
-        nb = (us + bs - 1) // bs; o = i + 16 + 8 * nb
+        if d[i:i + 4] != UE3_TAG:
+            if not any(memoryview(d)[i:]):
+                break
+            red(f'{label}: no compressed chunk at {i:#x}')
+        bs, cs, us = field(d, '<III', i + 4, label)
+        if not 0 < bs <= 0x1000000 or not us or not cs:
+            red(f'{label}: invalid chunk sizes at {i:#x}')
+        nb = (us + bs - 1) // bs
+        o = i + 16 + 8 * nb
+        if o > len(d) or cs > len(d) - o:
+            red(f'{label}: chunk at {i:#x} exceeds the file')
+        end = o + cs
+        raw_total = 0
         for k in range(nb):
-            c, u = struct.unpack_from('<II', d, i + 16 + 8 * k)
-            blk = span(d, o, c, f'{label} chunk at {i:#x} block {k}')
-            out.append(blk if c == u else zlib.decompress(blk) if blk[:1] == b'\x78' else oodle(blk, u)); o += c
-        i = o
-    return b''.join(out)
+            c, u = field(d, '<II', i + 16 + 8 * k, label)
+            if not c or u != min(bs, us - raw_total) or c > end - o:
+                red(f'{label}: invalid block {k} at {i:#x}')
+            out.extend(ue3_block(d[o:o + c], u, label))
+            raw_total += u
+            o += c
+        if o != end or raw_total != us:
+            red(f'{label}: chunk totals do not match at {i:#x}')
+        i = end
+    return out
+
+
+def ue3_lslg_shaders(d, label):
+    """Length-prefixed LSLG records in older UE3 caches and cooked packages."""
+    out = []
+    for m in re.finditer(b'LSLG', d):
+        a = m.start()
+        if a < 4:
+            continue
+        n = struct.unpack_from('<I', d, a - 4)[0]
+        if not 0x760 <= n <= len(d) - a:
+            continue
+        rec = uepak.lslg(d[a:a + n])
+        if not rec:
+            continue
+        tag, ctl, code = rec
+        st = UE_TAG.get(tag)
+        why = check(label, st, ctl, code) if st else f'unknown stage {tag}'
+        if why:
+            red(f'{label}: LSLG record at {a:#x}: {why}')
+        if st != 'cs' and sph_stage(code) != st:
+            red(f'{label}: LSLG stage does not match SPH at {a:#x}')
+        out.append((f'{label}#UE3@{a:x}', st, ctl, code))
+    return out
+# PEANUTS end
 
 def ue3_shaders(d, label):
     """Shader records of an Unreal Engine 3 game's shader caches (Batman: Arkham Knight: GlobalShaderCache-Switch.bin, 'BMSG', 1,847 shaders; CombinedShaderCache-Switch.xxx, a package holding
@@ -2696,6 +2768,7 @@ def ue3_shaders(d, label):
         why = check(label, st, ctl, code) if st else 'no stage in the code area header'
         if why: red(f'{label}: shader record at {c:#x} ({st}): {why}')
         out.append((f'{label}#UE3@{c:x}', st, ctl, code))
+    out.extend(ue3_lslg_shaders(d, label))   # PEANUTS(upstream-candidate): older UE3 LSLG caches
     return out
 
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
