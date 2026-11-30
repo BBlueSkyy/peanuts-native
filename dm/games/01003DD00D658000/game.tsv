@@ -1,4 +1,4 @@
-# PEANUTS: experimental Bulletstorm 1.0.0 profile; no device validation yet.
+# PEANUTS: experimental Bulletstorm 1.0.0 profile; 30 FPS reported on Moto G100.
 # Memory and module defaults are from the real SDK 6.4.2 survey.
 # ---- Identity ----
 title_id	01003DD00D658000
@@ -34,3 +34,13 @@ shader_groups	/StormGame/=stormgame
 shader_note	Bulletstorm UE3 LSLG shaders (partial sample; full scan during Prepare)
 # The supplied four packages are not the whole RomFS; discover and build additional keys on the device.
 shader_coverage	partial
+
+# PEANUTS begin: optional 60 FPS, exact main build; keep 30 as the default.
+# Kirby567fan's IPS32 offset 0x10265cc includes the 0x100-byte NSO header.
+# Only change the NVN interval request, not UE3's measured delta or movie clocks.
+# Applied in anonymous memory before RX sealing; no pack rewrite or new shaders.
+fps_limit	30
+fps_limit_min	30
+fps_modes	30,60
+fps_plan	32fc35df1c50e1f139b180e1c938db97	m0x10264cc	e8031f32	e8030032
+# PEANUTS end

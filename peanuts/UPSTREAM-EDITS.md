@@ -1,5 +1,7 @@
 # Upstream edits — marker status and contribution candidates
 
+- Game profile: Bulletstorm 1.0.0 offers 30/60 FPS with 30 as default. One exact-build, expected-word-checked `fps_plan` row uses Kirby567fan's NVN interval change through the existing loader. No new host/launcher logic or shader change. Original ARM64 clock tests preserve elapsed delta; the unchanged EOS test passes under ASan/UBSan. New-mode device validation remains pending; see the game's note.
+
 - Upstream candidate (experimental): `dm/gfx/tools/shader_split.py` recognizes whole-package UE3 LZ4 streams, validates block sizes and accepts zero alignment padding; length-prefixed LSLG records use the existing `uepak.lslg` reader. No title-specific dispatch. `peanuts/tests/test_ue3_legacy_shaders.py` uses synthetic data; the initial Bulletstorm sample yielded 12,884 records / 11,305 unique keys. The sample now translates 11,305/11,305 with all 11,618 SPIR-V modules valid; synthetic Batman regressions pass. Full RomFS and device testing remain open. The experimental profile contains generated metadata only.
 
 - Upstream candidate: Vulkan direct texture and sampler bindings resolve against the executing queue’s descriptor pools. The CPU registry retains sparse texture IDs beyond one full pool without enlarging GPU tables. Trails through Daybreak II rotates three such pools.

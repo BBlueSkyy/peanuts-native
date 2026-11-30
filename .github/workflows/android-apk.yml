@@ -102,6 +102,7 @@ jobs:
         run: |
           python3 peanuts/tests/test_movie_capture.py  # PEANUTS: only the new diagnostic helpers, with ASan/UBSan
           python3 peanuts/tests/test_movie_eos.py  # PEANUTS: decoded output timestamps and terminal EOS, with ASan/UBSan
+          python3 peanuts/tests/test_bulletstorm_fps.py  # PEANUTS: checked interval plan and existing 30/60 launcher policy
           python3 peanuts/tests/test_partial_shader_library.py  # PEANUTS: validate full-scan input stamps and the runtime reader
           python3 peanuts/tests/test_split_disk_stream.py
           python3 peanuts/tests/test_split_memory_java.py
