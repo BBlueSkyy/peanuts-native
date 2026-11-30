@@ -57,6 +57,7 @@ DM_DBG_AU_FRAMES	diagnostic	`=<frames>` asks the Mac's Core Audio output for tha
 DM_DETCLOCK	switch	`=<step ns>`: from the first present on, the guest clock advances a fixed step per present instead of following the wall clock, and the random source becomes a fixed-seed stream (replay and test runs)
 DM_DETCLOCK_PACE	switch	`=1` with `DM_DETCLOCK`: each frame takes at least one clock step of wall time, so background loading keeps up with the fixed clock (used by the screenshot gate)
 DM_DEVTOOLS	diagnostic	`1` (Android, at start) starts the dev tools thread: at each live control change (`android/tools/nxctl.sh env KEY=VALUE`) it reads `DM_PROBE_LIVE`, `DM_PROBE_WATCH`, `DM_TELEPORT`, `DM_POSE_SET` and `DM_POSE_GET` again; off by default
+DM_DIAG_BUILD	diagnostic	PEANUTS: `module:build_id` guard for configured DM_PROBE offsets and DM_WATCH_READ; mismatches refuse those observations, never game execution
 DM_DIRTY_BLOCK_AT	switch	`=<regions>` (restart, default 8192) separate regions write-protected for the first time before protection moves to blocks of `DM_DIRTY_BLOCK_KB`; `0` uses blocks from the start
 DM_DIRTY_BLOCK_KB	switch	`=<KiB>` (restart; Android default 64, elsewhere by the page) the block size of texture write-protection once `DM_DIRTY_BLOCK_AT` is reached, a power of two, so GPU memory maps split by mprotect stay under the system's mapping limit; a page's size or less stays page by page. On Android the memory maps thread (`DM_VK_MAPS`) starts blocks early and makes them coarser (up to 4 MiB) as the count nears vm.max_map_count
 DM_DIRTY_FAULT_RUN_KB	switch	`=<KiB>` (restart, default 1024) how far a write fault on a write-protected texture page releases the run of protected pages on each side of it, in one mprotect, so a game overwriting protected storage does not split GPU memory maps page by page (`0`: the page or block alone)
@@ -326,9 +327,11 @@ DM_PROBE_HEAPFRAME	diagnostic	`=<vtable offset in main>` (hex): the probes' heap
 DM_PROBE_HEAPNAME	diagnostic	`=<text>`: the probes' `!xN` heap walk reports only hits on heaps whose name contains the text
 DM_PROBE_HEAPRAW	diagnostic	Set: the probes' heap walk also prints the heap object's first 0x130 bytes
 DM_PROBE_HEAPWORDS	diagnostic	Set: the probes' heap walk also prints each used block's first two words
+DM_PROBE_INTERVAL_MS	diagnostic	PEANUTS: start-time minimum milliseconds between printed hits per probe (0 off, maximum 60000); counts continue for suppressed hits
 DM_PROBE_LIMIT	diagnostic	Maximum printed hits per guest probe; 0 or absent leaves the count unlimited
 DM_PROBE_LIVE	diagnostic	`=<hex offset>[?x<n>=<hex>][,…]` into `main` (with `DM_DEVTOOLS=1`, set through the live control): each new offset gets a printing probe while the game runs, at most 6 printed hits each unless `DM_PROBE_LIMIT` says otherwise; `?x<n>=<hex>` prints only the hits where that register holds the value (one actor's calls of a shared function)
 DM_PROBE_POLL	diagnostic	`=<address>[+<length>]` (hex, 4 bytes by default, up to 8): a host thread spins on the bytes and on each change snapshots every thread's pc, lr and frames, for writes the watch misses
+DM_PROBE_RING	diagnostic	PEANUTS: `1` retains four recent register records per probe for the final watch dump, including unprinted hits; nonblocking, drops reported
 DM_PROBE_WATCH	diagnostic	`=<address>[+<length>]` (hex, 8 bytes by default): write-protects that host page and reports who writes these bytes, without a debugger
 DM_PROBE_X2	diagnostic	`=<bytes>` (hex): probe hits also dump that many bytes of the memory x2 points to
 DM_PROFILE_PAIRS	path	`=<file>` with `DM_PROFILE_PATH` (a generic host build only), the title's programs for the preparing step: the vertex and pixel shader keys of its `shader_pairs.tsv` and `pso_pairs.tsv`, 16 bytes a row (the APK's `assets/profiles/<title ID>.pairs`); their shader parts are compiled into the driver's cache before the game starts (`vka_pso.c` `pp_prepare`); empty or unset: only the programs learned in earlier runs are prepared [PEANUTS]
@@ -813,6 +816,8 @@ DM_VK_ZSHARE_MAX_MB	switch	`=<MiB>` (Android, live: images made from then on) th
 DM_VK_ZSHARE_MB	switch	`=<MiB>` (Android, live, 4) the smallest storage of an image `DM_VK_ZSHARE` shares; `0` turns it off
 DM_VSYNC_HZ	switch	`=<Hz>`: rate at which a host thread fires the vi vsync event when the display link does not drive it (default 60)
 DM_WATCH	diagnostic	`=<s>` dumps all threads after that many seconds (SIGALRM) and turns on the stall watchdog; off unless set
+DM_WATCH_DETAIL	diagnostic	PEANUTS: `1` at start includes mixed native/guest frames, registers, native TID and outer native-wait entry frames/age in the thread dump
+DM_WATCH_READ	diagnostic	PEANUTS: `label=module:offset[/offset...],bytes;...` read-only watch regions (hex); each slash dereferences then adds; requires DM_DIAG_BUILD; at most 16 regions, 4 indirections, 256 bytes each
 DM_WATCH_SAMPLE	diagnostic	`=<path>` (Mac): when the stall watchdog fires, samples the process for 1 s with `/usr/bin/sample` and writes the thread stacks to that path
 DM_WATCH_STALL	diagnostic	`=<s>`: when the frame loop makes no progress for that long (default 15 with `DM_WATCH`), logs a red line, dumps the threads and exits
 DM_WINDOW	switch	When set (to any value, `0` included) opens a Mac window with keyboard and controller input; unset runs headless with the guest on the current thread; the Mac launcher sets it

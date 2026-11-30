@@ -3376,3 +3376,21 @@ Implementation, disk cache and transport are Peanuts-owned (`dm/peanuts/reuse/sp
 | `docs/agents/symptoms.md` | regenerated symptom row | generated |
 
 Peanuts-owned implementation: `dev.peanuts.build.PartialShaderLibrary`, `PartialShaderAssets`, and the metadata publisher in `partial_profile.py`. Tests use synthetic libraries; no shader-chain, profile-input, runtime reader, HLE, GPU, Android minimum, application-ID or signing change. Existing complete-profile and compatible-old-library policies remain unchanged. No official-repository contribution or merge.
+
+## Bounded movie-stop diagnostic capture (2026-11-30)
+
+`dm/host/probe.c` has marked opt-in hooks for per-site wall-clock sampling,
+four recent records per site, counters and a module/build guard for configured
+offsets. `dm/host/hle_thread.c` has marked hooks for bounded pointer-relative
+watch reads, native/guest frames, native thread identity and the outer native
+wait's entry frames. Helpers are in `dm/peanuts/peanuts_watch.h`; configuration,
+interpretation and limits are in [MOVIE-CAPTURE.md](docs/MOVIE-CAPTURE.md).
+`docs/env_switches.tsv` lists the five new start-time options. The workflow runs
+the new diagnostic harness and retains the exact unstripped host symbols.
+
+These changes observe the campaign stall without changing decoder ownership,
+guest synchronization results or scheduling policy. The earlier decoder and
+zero-handle wait tests are reused. The new parser, sampling, ring concurrency
+and frame-reader tests pass under ASan/UBSan; LSan is disabled because the local
+traced environment does not support it. Device capture and root cause remain
+pending. No gameplay or driver regression result is claimed for this revision.

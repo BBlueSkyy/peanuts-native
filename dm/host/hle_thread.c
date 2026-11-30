@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdatomic.h>
+#include "../peanuts/peanuts_watch.h"   // PEANUTS: optional diagnostic reads and mixed native/guest stacks
 
 #define R_TIMEOUT     0xEA01u   // Kernel module 1, description 117
 #define R_CANCELLED   0xEC01u   // 118
@@ -62,6 +63,7 @@ typedef struct thr {
     struct { struct thr *by; uint64_t epoch; } hand[4]; int nhand;   // the handoffs this thread was made runnable for (its waker's, then those the waker belonged to), until it blocks (note_runnable / hand_leave)
     _Atomic int *host_work;    // points at the thread's dm_host_work (registered when the thread starts)
     int native_wait;          // nesting depth of a blocking native HLE wait (G held)
+    uint64_t watch_wait_bt[16], watch_wait_since; unsigned watch_wait_n;   // PEANUTS: outer native-wait entry frames, diagnostic only
     int host_owned;            // a guest thread the host created itself (dm_guest_thread_spawn): it waits in host code and is not one of the game's threads
     uint64_t wseq;             // Sequence number of wait registration: at equal priority first come, first woken (same order as the Horizon kernel's KThread wait tree)
     struct thr *next;          // Wait chain
@@ -215,8 +217,11 @@ void dm_thread_native_wait(int entering) {
     // PEANUTS: where this thread's stack is while it waits (dm_guest_stopped_in), noted inside the entering branch. As a statement of its own between the two branches it
     // took the else below for itself: a wait entered inside another counted down instead of up, and the outer wait's end died on "unbalanced native HLE wait"
     if (entering) { if (!t->native_wait++) t->gnat_t0 = now_ns(); hand_leave(t);
-        if (t->native_wait == 1) t->nat_sp = (uint64_t)(uintptr_t)__builtin_frame_address(0); }
-    else { if (!t->native_wait) die("unbalanced native HLE wait"); if (!--t->native_wait) t->gnat_ns += now_ns() - t->gnat_t0; }
+        if (t->native_wait == 1) { t->nat_sp = (uint64_t)(uintptr_t)__builtin_frame_address(0);   // PEANUTS: preserve entry frames only when explicitly requested
+            t->watch_wait_n = pn_watch_detail() ? pn_watch_frames(t->nat_sp, t->watch_wait_bt, 16) : 0;
+            t->watch_wait_since = pn_watch_detail() ? t->gnat_t0 : 0; } }   // PEANUTS: distinguish a captured wait from other native_wait accounting
+    else { if (!t->native_wait) die("unbalanced native HLE wait"); if (!--t->native_wait) { t->gnat_ns += now_ns() - t->gnat_t0;
+        t->watch_wait_since = 0; t->watch_wait_n = 0; } }   // PEANUTS: completed entry snapshots must not label a later service handoff
     pthread_mutex_unlock(&G);
 }
 
@@ -832,9 +837,17 @@ int thr_find_by_name(const char *name, pthread_t *out) {
 // During a state dump, take the backtrace of other guest threads: suspend → read registers → walk the frame pointer chain (both guest code and gate blocks keep the x29 chain) → resume; only main / sdk frames are printed
 static void thr_bt(thr_t *t) {
     if (!t->mport || t->exited || t->mport == plat_thread_self()) return;
+    uint32_t watch_handle = t->handle; uint64_t watch_id = t->id, watch_host = (uint64_t)t->mport;   // PEANUTS: immutable identity before resume
     if (plat_thread_suspend(t->mport)) return;
-    plat_regs_t st;
+    plat_regs_t st; pn_watch_snapshot_t watch; int watch_have = 0;   // PEANUTS: captured while stopped, printed after resume
     if (!plat_thread_get_regs(t->mport, &st)) {
+        // PEANUTS begin: preserve active native frames and entry metadata without logging from the suspended thread's stack.
+        if (pn_watch_detail()) {
+            pn_watch_take(&watch, &st); watch_have = 1;
+            watch.wait_depth = t->native_wait; watch.wait_since = t->watch_wait_since; watch.wait_sp = t->nat_sp;
+            watch.wait_n = t->watch_wait_n; memcpy(watch.wait_bt, t->watch_wait_bt, sizeof watch.wait_bt);
+        }
+        // PEANUTS end
         // Threads not waiting in a system call (running guest code, possibly spinning on a condition): print the callee-saved registers x19–x28, plus 128 bytes of the memory pointed to by each of x19 / x20.
         // A thread spinning on a condition is told apart by its callee-saved registers (often the object it waits on) and the memory they point to
         if (t->wkind == 0) { char rl[400]; int q = snprintf(rl, sizeof rl, "[dm]   %#x registers pc=", t->handle); uint64_t pc = st.pc; module_t *pm = module_of((void *)pc);
@@ -863,9 +876,12 @@ static void thr_bt(thr_t *t) {
         fprintf(stderr, "%s\n", line);
     }
     plat_thread_resume(t->mport);
+    if (watch_have) pn_watch_regs(watch_handle, watch_id, watch_host, &watch);   // PEANUTS: symbolization and new diagnostic I/O only after resume
 }
 __attribute__((weak)) void dm_audren_dump(void);   // PEANUTS: hle_audren.c (a unit that links this file without it has none)
 void svc_thread_dump(void) {
+    pn_watch_regions();   // PEANUTS: bounded read-only snapshot, explicit module/build guard
+    extern void probe_dump_stats(void) __attribute__((weak)); if (probe_dump_stats) probe_dump_stats();   // PEANUTS: count entries/returns even when printing is sampled
     static const char *kinds[] = {"running/not waiting", "mutex", "condvar", "address", "sync object"};
     int nh = 0; for (int i = 1; i < MAX_H; i++) nh += g_h[i].type != O_FREE;
     fprintf(stderr, "[dm] handle table use %d / %d, threads created so far %llu\n", nh, MAX_H, g_next_id - 0x51);

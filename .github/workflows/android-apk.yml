@@ -100,6 +100,7 @@ jobs:
       # PEANUTS: validate the full on-device Java source before the APK task.
       - name: Test bounded shader split and compile launcher Java
         run: |
+          python3 peanuts/tests/test_movie_capture.py  # PEANUTS: only the new diagnostic helpers, with ASan/UBSan
           python3 peanuts/tests/test_partial_shader_library.py  # PEANUTS: validate full-scan input stamps and the runtime reader
           python3 peanuts/tests/test_split_disk_stream.py
           python3 peanuts/tests/test_split_memory_java.py
@@ -133,6 +134,13 @@ jobs:
         with:
           name: peanuts-android12-test
           path: android/app/out/nxnative-android-peanuts.apk
+          if-no-files-found: error
+      # PEANUTS: exact native offsets in diagnostic captures need the unstripped host from this build.
+      - name: Upload host symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: peanuts-host-symbols
+          path: android/app/build/intermediates/cxx/**/obj/arm64-v8a/libnxhost.so
           if-no-files-found: error
       - name: Upload build diagnostics
         if: failure()
