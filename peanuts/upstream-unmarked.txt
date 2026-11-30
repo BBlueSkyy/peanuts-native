@@ -431,3 +431,10 @@ dm/games/01003DD00D658000/shader_pairs.tsv	Bulletstorm generated metadata table;
 dm/games/01003DD00D658000/shader_facts.tsv	Bulletstorm generated metadata table; preserve exact splitter bytes and input stamp.
 dm/games/01003DD00D658000/bf_want.tsv	Bulletstorm generated metadata table; preserve exact splitter bytes and input stamp.
 dm/games/01003DD00D658000/pso_manifest.tsv	Bulletstorm generated metadata table; preserve exact splitter bytes and input stamp.
+dm/games/0100DBA0193F6000/bf_want.tsv	Milk collection generated shader metadata; retain exact splitter bytes and input stamp.
+dm/games/0100DBA0193F6000/pso_manifest.tsv	Milk collection generated shader metadata; retain exact splitter bytes and input stamp.
+dm/games/0100DBA0193F6000/pso_pairs.tsv	Milk collection generated shader metadata; retain exact splitter bytes and input stamp.
+dm/games/0100DBA0193F6000/shader_facts.tsv	Milk collection generated shader metadata; retain exact splitter bytes and input stamp.
+dm/games/0100DBA0193F6000/shader_map.tsv	Milk collection generated shader metadata; retain exact splitter bytes and input stamp.
+dm/games/0100DBA0193F6000/shader_map.tsv.conflicts.tsv	Milk collection generated shader metadata; retain exact splitter bytes and input stamp.
+dm/games/0100DBA0193F6000/shader_pairs.tsv	Milk collection generated shader metadata; retain exact splitter bytes and input stamp.

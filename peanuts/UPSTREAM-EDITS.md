@@ -3413,3 +3413,21 @@ step runs it with ASan/UBSan and installs its system libvpx dependency.
 See [the decoder reference](../docs/reference/movies.md#empty-video-end-of-stream-timestamp)
 for evidence, test scope and outstanding device checks. Shader libraries,
 translation versions, Android API levels and diagnostic facilities are unchanged.
+
+
+### Milk collection experimental preparation (2026-11-30)
+
+| File | Change | Marker |
+|---|---|---|
+| `dm/gfx/tools/unityfs.py` | indexed UnityFS blocks, header-based serialized-node iterator, decoded-length and range checks; full-node API preserved | `PEANUTS(upstream-candidate)` block, marked header probe |
+| `dm/gfx/tools/shader_split.py` | consume serialized nodes individually rather than inflating resource streams | marked line |
+| `dm/games/0100DBA0193F6000/*` | verified base/update module identities, provisional memory layout, partial shader baseline, bring-up status and findings | profile/note markers; generated metadata allow-list |
+| `dm/games/README.md`, `docs/reference/shaders.md` | game row and generic UnityFS memory finding | marked row/block |
+| `docs/agents/symptoms.md` | regenerate symptom index | generated |
+
+Peanuts-owned: synthetic reader tests and experimental workflow selection. No shader-chain,
+Android API level, signing, application ID, decoder or Bulletstorm frame-rate changes.
+The original and selective splits are byte-identical for every table and package;
+Linux peak RSS drops from 3,591 to 480 MiB. All 1,375 shaders translate, and all
+1,520 Vulkan modules validate. Device boot/preparation and complete versioned RomFS
+coverage remain unverified. No upstream contribution, merge or game binaries.

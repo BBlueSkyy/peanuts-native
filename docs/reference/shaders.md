@@ -4,6 +4,26 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 ## Containers by engine
 
+<!-- PEANUTS(upstream-candidate) begin -->
+### UnityFS resource streams inflated during shader extraction
+
+- **Symptom:** a small UnityFS file needs several GiB of RAM during shader extraction.
+
+**Cause:** `bundle_files` inflates the concatenated contents and copies every node,
+including external audio/texture streams that contain no serialized objects.
+
+**Fix:** `serialized_bundle_files` indexes compressed blocks, probes each node's
+actual serialized header and reads only serialized nodes, one at a time, retaining
+one decoded block. Selection uses the indexed size and file header, never a filename
+extension. Decoded lengths and block/node ranges are checked. The general
+`bundle_files` API still returns every node when a caller needs the full bundle.
+Peak memory depends on the compressed bundle, the largest selected serialized node
+and one block, rather than all uncompressed resource streams. The existing
+hash-keyed Shader/ComputeShader decoding remains unchanged.
+
+**Found on:** [Milk Inside / Milk Outside](../../dm/games/0100DBA0193F6000/README.md#shaders).
+<!-- PEANUTS(upstream-candidate) end -->
+
 ### Level-5 VFS3 shader objects
 
 <!-- PEANUTS(upstream-candidate): the Level-5 VFS3 reader, GitHub PR #230 -->
