@@ -2680,26 +2680,139 @@ def trinity_shaders(path, rel, packs, out):
                 scan_blob(data, f'/{rel}#{name}#{struct.unpack_from("<Q", d, hs[0] + 8 * k)[0]:016x}', out)
 
 UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
-def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000
+# PEANUTS begin: upstream-candidate UE3 whole-package compression and legacy LSLG records.
+def ue3_full_package(head):
+    """A UE3 package compressed from offset zero, with the standard 128 KiB blocks."""
+    return len(head) >= 16 and head[:4] == UE3_TAG and struct.unpack_from('<I', head, 4)[0] == 0x20000
+
+
+def ue3_package(head):
+    return ue3_full_package(head) or (head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000)
+
+
+def ue3_block(blk, raw_size, label):
+    """Stored, zlib, LZ4, or Oodle block; accept decoded data only at its declared size."""
+    if len(blk) == raw_size:
+        return blk
+    if blk[:1] == b'\x78':
+        try:
+            z = zlib.decompressobj()
+            raw = z.decompress(blk, raw_size + 1)
+            if z.eof and not z.unused_data and len(raw) == raw_size:
+                return raw
+        except zlib.error:
+            pass
+    if not uepak.OODLE_BLOCK.match(blk):
+        import lz4.block
+        try:
+            raw = lz4.block.decompress(blk, uncompressed_size=raw_size)
+            if len(raw) == raw_size:
+                return raw
+        except lz4.block.LZ4BlockError:
+            pass
+    if not uepak.OODLE_BLOCK.match(blk):
+        red(f'{label}: invalid or unsupported UE3 compressed block')
+    raw = oodle(blk, raw_size)
+    if len(raw) != raw_size:
+        red(f'{label}: decoded block length differs from the declared size')
+    return raw
+
+
+def ue3_blocks(d, label):
+    """Yield checked UE3 blocks; never allocate the declared whole-package size."""
+    i = 0 if ue3_full_package(d) else d.find(UE3_TAG, 4)
+    if i < 0:
+        yield d[:]
+        return
+    if i:
+        yield d[:i]
+    while i < len(d):
+        if d[i:i + 4] != UE3_TAG:
+            if not any(memoryview(d)[i:]):
+                break
+            red(f'{label}: no compressed chunk at {i:#x}')
+        bs, cs, us = field(d, '<III', i + 4, label)
+        if not 0 < bs <= 0x1000000 or not us or not cs:
+            red(f'{label}: invalid chunk sizes at {i:#x}')
+        nb = (us + bs - 1) // bs
+        o = i + 16 + 8 * nb
+        if o > len(d) or cs > len(d) - o:
+            red(f'{label}: chunk at {i:#x} exceeds the file')
+        end = o + cs
+        raw_total = 0
+        for k in range(nb):
+            c, u = field(d, '<II', i + 16 + 8 * k, label)
+            if not c or u != min(bs, us - raw_total) or c > end - o:
+                red(f'{label}: invalid block {k} at {i:#x}')
+            yield ue3_block(d[o:o + c], u, label)
+            raw_total += u
+            o += c
+        if o != end or raw_total != us:
+            red(f'{label}: chunk totals do not match at {i:#x}')
+        i = end
+
 
 def ue3_body(d, label):
-    """An Unreal Engine 3 package with its compressed chunks decoded: the summary, then chunks, each {tag, u32 block size, u32 compressed and raw size of the chunk, then per block a u32
-    compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; a block stored whole has its two sizes equal). Zlib blocks are inflated here,
-    the others go to the game's own decoder (oodle). A package without chunks is returned as it is"""
-    i = d.find(UE3_TAG, 4)
-    if i < 0: return d
-    out = [d[:i]]
-    while i < len(d):
-        if d[i:i + 4] != UE3_TAG or i + 16 > len(d): red(f'{label}: no compressed chunk at {i:#x} (the chunks do not run to the end of the package)')
-        bs, cs, us = struct.unpack_from('<III', d, i + 4)
-        if not bs: red(f'{label}: chunk at {i:#x} has block size 0')
-        nb = (us + bs - 1) // bs; o = i + 16 + 8 * nb
-        for k in range(nb):
-            c, u = struct.unpack_from('<II', d, i + 16 + 8 * k)
-            blk = span(d, o, c, f'{label} chunk at {i:#x} block {k}')
-            out.append(blk if c == u else zlib.decompress(blk) if blk[:1] == b'\x78' else oodle(blk, u)); o += c
-        i = o
-    return b''.join(out)
+    """In-memory adapter for callers with small packages (the file scanner spools)."""
+    return b''.join(ue3_blocks(d, label))
+
+
+def ue3_file_shaders(path, label, found):
+    """Spool decoded blocks to disk, scan one mapped package, retain only unique shaders."""
+    import tempfile
+    import contextlib
+    import mmap as host_mmap
+    from romfs import mmap
+    # One UE3 package at a time across the split pool, including decoded mappings.
+    with contextlib.ExitStack() as stack:
+        if LARGE_LOCK is not None:
+            stack.enter_context(LARGE_LOCK)
+        if sys.platform != 'win32':
+            import fcntl
+            # Android pipe workers have no multiprocessing lock; flock also
+            # releases when the process is killed, so a resumed split can proceed.
+            lock = stack.enter_context(open(os.path.join(tempfile.gettempdir(), 'peanuts-ue3-scan.lock'), 'a+b'))
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as src:
+            if src[:4] != UE3_TAG:
+                found.extend(ue3_shaders(src, label))
+                return
+            with tempfile.TemporaryFile() as tmp:
+                for block in ue3_blocks(src, label):
+                    tmp.write(block)
+                tmp.flush()
+                if tmp.tell():
+                    with host_mmap.mmap(tmp.fileno(), 0, access=host_mmap.ACCESS_READ) as data:
+                        found.extend(ue3_shaders(data, label))
+
+
+def ue3_lslg_shaders(d, label):
+    """Length-prefixed LSLG records in older UE3 caches and cooked packages."""
+    out = []
+    for m in re.finditer(b'LSLG', d):
+        a = m.start()
+        if a < 4:
+            continue
+        n = struct.unpack_from('<I', d, a - 4)[0]
+        if n < 0x760:
+            continue
+        if n > len(d) - a:
+            if d[a + 4:a + 6] in (b'SV', b'SP', b'SC', b'SH', b'SD', b'SG'):
+                red(f'{label}: truncated LSLG record at {a:#x}')
+            continue
+        rec = uepak.lslg(d[a:a + n])
+        if not rec:
+            red(f'{label}: invalid LSLG record at {a:#x}')
+        tag, ctl, code = rec
+        st = UE_TAG.get(tag)
+        why = check(label, st, ctl, code) if st else f'unknown stage {tag}'
+        if why:
+            red(f'{label}: LSLG record at {a:#x}: {why}')
+        if st != 'cs' and sph_stage(code) != st:
+            red(f'{label}: LSLG stage does not match SPH at {a:#x}')
+        out.append((f'{label}#UE3@{a:x}', st, ctl, code))
+    return out
+# PEANUTS end
 
 def ue3_shaders(d, label):
     """Shader records of an Unreal Engine 3 game's shader caches (Batman: Arkham Knight: GlobalShaderCache-Switch.bin, 'BMSG', 1,847 shaders; CombinedShaderCache-Switch.xxx, a package holding
@@ -2719,6 +2832,7 @@ def ue3_shaders(d, label):
         why = check(label, st, ctl, code) if st else 'no stage in the code area header'
         if why: red(f'{label}: shader record at {c:#x} ({st}): {why}')
         out.append((f'{label}#UE3@{c:x}', st, ctl, code))
+    out.extend(ue3_lslg_shaders(d, label))   # PEANUTS(upstream-candidate): older UE3 LSLG caches
     return out
 
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
@@ -4011,8 +4125,7 @@ def scan_file_in(args):
         kt_shaders(open(path, 'rb').read(), '/' + rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == b'BMSG' or ue3_package(head):   # an Unreal Engine 3 global shader cache or package (ue3_body, ue3_shaders)
-        with open(path, 'rb') as f: d = f.read()
-        found += ue3_shaders(ue3_body(d, '/' + rel) if d[:4] == UE3_TAG else d, '/' + rel)
+        ue3_file_shaders(path, '/' + rel, found)   # PEANUTS: block spool, shared by host and on-device scans
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == RFRM:   # a Retro Studios form or pack (rfrm_shaders)
         from romfs import mmap   # mapped, not read: Metroid Prime 4's packs reach 3.9 GB and only their MTRL resources are looked at
@@ -4575,6 +4688,9 @@ def main():
         stage(f'reading all {len(files):,} of the game\'s files')
         cd = (os.path.join(rd, 'full') if targeted else rd) if rd else None
         out = split_tables(list(results), big, todo, dumps, J, common, zdicts, ScanCache(cd, scan_digest(inputs, big + todo + mains)) if cd else None)
+    # PEANUTS: an incomplete reference cannot detect missing shaders in a newly unreadable file.
+    if GAME.get('shader_coverage', '') == 'partial' and out['bad']:
+        red(f'full shader scan left {len(out["bad"])} unreadable file(s): {out["bad"][0]}')
     stage('saving the shaders found')
     write_outputs(out, pkg, mapout, factsout, pairsout, psopairsout)
     if d := os.environ.get('DM_SPLIT_DIFF_DIR'):   # PEANUTS: the tables written, kept as final.<name> (a profile regenerated from a device's full scan: the build deletes its own copies)
@@ -4646,6 +4762,8 @@ def profile_files(files, main_v, version=None):
     is in the RomFS file Lib/agl/agl_resource.sarc.zs), with the scan's version tags (v327680/..., aoc/...). Its file is the prefix of the source, ending at a '/' or '#'
     or the end, that is a file of the dump. With them the files of the profile's shader_files.tsv, when it has one. → ({relative path}, None), or (None, why the
     targeted scan is not taken)"""
+    # PEANUTS: sample-derived maps are a minimum, never a complete file index.
+    if GAME.get('shader_coverage', '') == 'partial': return None, 'partial shader coverage requires every RomFS file'
     m = GAME.table('shader_map.tsv')
     if not os.path.isfile(m): return None, 'the profile has no shader_map.tsv'
     # PEANUTS: an executable can be registered for rewriting without its RomFS having contributed to the shader map.

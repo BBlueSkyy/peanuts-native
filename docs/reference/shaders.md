@@ -509,6 +509,24 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Reader:** `uepak.py` `inline_shaders` tells such a pak from one with archives by its directory index (cooked packages and no `.ushaderbytecode`; an encrypted index is taken for one with archives), and `shader_split.py` `ue_legacy_jobs` reads it file by file, Zlib and LZ4 blocks decoded in Python (`Pak.read`), so no host runs. `ue_inline_shaders` finds each LZ4 block by its first literals, the record's `LSLG`, with the token and literal length bytes in front of it, and takes it when it decodes to exactly the raw size after the block.
 - **Found on:** [OCTOPATH TRAVELER II](../../dm/games/0100A3501946E000/README.md): 13,980 unique shaders (1,910 vertex, 11,346 pixel, 694 compute, 30 geometry) from the 3.3 GB pak in 13 s.
 
+<!-- PEANUTS begin: upstream-candidate UE3 LZ4 packages and partial-map preparation. -->
+### UE3 fully compressed LZ4 packages and LSLG caches
+
+- **Symptom:** the UE3 split finds no shaders in a global cache or fails to recognize a package whose first chunk starts at offset zero.
+- **Cause:** UE3 packages may compress the whole serialized package, not just chunks after its summary; LZ4 blocks and zero alignment padding differ from Batman's Oodle streams. Older caches serialize length-prefixed LSLG records, with a length word between code and control.
+- **Fix:** `shader_split.py` recognizes the whole-package chunk header, validates chunk and block totals, decodes stored/zlib/LZ4/recognized Oodle blocks and reuses `uepak.lslg` for the serialized pair. The file scanner spools blocks and serializes package scans across workers. Invalid or truncated records fail. `shader_coverage partial` prevents a sample map from restricting Prepare to the sample's files; `partial_profile.py` builds the full scan with its actual tables and input stamp.
+- **Found on:** [Bulletstorm: Duke of Switch Edition](../../dm/games/01003DD00D658000/README.md) (12,884 sample records, 11,305 unique keys; all translate and validate, device untested).
+- **Check:** `peanuts/tests/test_ue3_legacy_shaders.py`, `test_partial_shader_profile.py`, and `dm/gfx/tests/test_ue3_cache.py` (Batman regressions).
+
+### Shared shader archives in five-slot Unreal version 8 paks
+
+- **Symptom:** shared shader archives in an Unreal version 8 pak are left out of the split.
+- **Cause:** this pak form has five compression-method slots and an older shared shader archive layout.
+- **Fix:** the generic pak/archive reader handles the older layout; this is inherited from the Android 12 branch, not a Bulletstorm change.
+- **Found on:** [Oceanhorn 2: Knights of the Lost Realm](../../dm/games/01006CB010840000/README.md).
+- **Check:** `dm/tools/tests/test_peanuts_ue_v1.py`.
+<!-- PEANUTS end -->
+
 ### Unreal Engine 3 shader caches (Oodle packages)
 
 - **Symptom:** `the shader split found no shaders in main or the RomFS`; the survey lists the RomFS as cooked packages (`.xxx`) and `.usm` movies only.

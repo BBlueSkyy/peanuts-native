@@ -1,5 +1,7 @@
 # Upstream edits — marker status and contribution candidates
 
+- Upstream candidate (experimental): `dm/gfx/tools/shader_split.py` recognizes whole-package UE3 LZ4 streams, validates block sizes and accepts zero alignment padding; length-prefixed LSLG records use the existing `uepak.lslg` reader. No title-specific dispatch. `peanuts/tests/test_ue3_legacy_shaders.py` uses synthetic data; the initial Bulletstorm sample yielded 12,884 records / 11,305 unique keys. The sample now translates 11,305/11,305 with all 11,618 SPIR-V modules valid; synthetic Batman regressions pass. Full RomFS and device testing remain open. The experimental profile contains generated metadata only.
+
 - Upstream candidate: Vulkan direct texture and sampler bindings resolve against the executing queue’s descriptor pools. The CPU registry retains sparse texture IDs beyond one full pool without enlarging GPU tables. Trails through Daybreak II rotates three such pools.
 
 - Scarlet and Violet 4.0.0 and Kakarot 1.70 add game profiles and generated shader tables. The PC splitter accepts build-specific regular variation pairs, and the packer loads optional shader keys once per split. The host adds elapsed integer timing rows and offline Bluetooth replies.
@@ -3335,3 +3337,17 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 | `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 1 | the ignored adb command's toast with Developer view only | `// PEANUTS:` |
 | `android/app/src/main/java/dev/nxnative/android/SidePanel.java` | 4 | the two "DM_CTL is off" notes, the cap line and the frame generation state (`DevView.panel`, `DevView.frameGen`) | `// PEANUTS:` |
 | `android/app/src/main/java/dev/nxnative/android/Lsfg.java` | 2 | "Not in this build" and the mode line through `DevView.panel` | `// PEANUTS:` / `/* PEANUTS */` |
+
+### Bulletstorm experimental Android preparation
+
+| File | Change | Marker |
+|---|---|---|
+| `dm/gfx/tools/shader_split.py` | checked UE3 block iterator, disk spool and cross-process file lock; strict LSLG records; partial maps force full scans | `PEANUTS begin/end`, dispatch and profile comments |
+| `dm/gfx/tools/uepak.py` | validate LSLG serialized ranges, code magic and control length | `PEANUTS begin/end` |
+| `android/app/src/ondevice/java/dev/nxnative/android/PackService.java` | invoke the partial-profile adapter; accept only a superset with every baseline key/stage | `PEANUTS begin/end`, marked line |
+| `android/app/build.gradle` | require the embedded LZ4 block decoder in the Android stage | `PEANUTS` |
+| `dm/games/01003DD00D658000/*` | provisional SDK 6.4.2 profile and generated sample metadata | profile/note markers; generated TSV allow-list |
+| `dm/games/README.md`, `docs/reference/shaders.md` | experimental profile row and partial-coverage key; general reader finding; restore the inherited Oceanhorn 2 reference anchor and Stranded Deep table row | marked blocks/rows |
+| `docs/agents/symptoms.md`, `docs/agents/game-patches.md` | regenerate reference and profile indexes, including inherited changes | generated |
+
+Peanuts-owned: `dm/peanuts/reuse/partial_profile.py`, `dev.peanuts.build.PartialShaders`, synthetic Python/JVM tests and the experimental APK workflow. No shader-chain or runtime HLE/GPU change. The APK keeps the existing application ID, permanent signing route and API 31 minimum. On-device execution and full RomFS coverage are explicitly unverified.
