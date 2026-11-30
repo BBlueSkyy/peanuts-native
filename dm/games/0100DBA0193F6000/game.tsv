@@ -23,10 +23,10 @@ romfs_marker	Data/data.unity3d
 zip_store	.dat:.unity3d:.metallib
 
 # ---- Memory ----
-# Survey defaults: 5 GiB virtual layout, NPDM system resource 16 MiB.
-# The imported heap API does not prove a heap is used; startup/actual pool use need device validation.
-mem_reserve	0x140000000
-mem_alias	0x118000000
+# PEANUTS: Milk Outside crashes on a null Unity block allocation with the provisional 4.375 GiB alias.
+# User verified a 16 GiB virtual alias override on Moto G100; preserve the other region sizes and pool.
+mem_reserve	0x428000000
+mem_alias	0x400000000
 mem_stack	0x10000000
 app_pool	0xCD500000
 # the NPDM declares 16 MB of system resource

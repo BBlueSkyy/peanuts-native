@@ -4,9 +4,11 @@
 ## Status
 
 Experimental Android bring-up for both games in the single Switch collection
-`0100DBA0193F6000`. No boot, menu, gameplay, audio, controls, save or movie
-transition has been tested on a device. Target: Moto G100, Snapdragon 870,
-Adreno 650, Android 12. Neither the system driver nor Turnip has been tested.
+`0100DBA0193F6000`. The user reports successful Android preparation, a 60 FPS menu and playable
+Milk Inside on Moto G100 (Snapdragon 870, Adreno 650, Android 12). Milk Outside
+initially crashed when starting a new game; the user confirmed that the 16 GiB
+alias override resolves the crash. Full playthroughs, save/reload and system
+driver coverage remain unverified; Turnip was used in the menu screenshot.
 No companion or prewarm seed is supplied. The release catalogue is unchanged.
 
 ## Builds
@@ -35,13 +37,19 @@ cannot be claimed. The profile packages the update and keeps both code builds.
 
 ## Memory
 
-The profile keeps the survey's 5 GiB guest reservation, 4.375 GiB alias region,
-256 MiB stack region and `0xCD500000` application pool. These are virtual layout
-and accounting values, not measured resident memory. The same SDK and movie
+<!-- PEANUTS: device-reported alias sizing fix, without runtime changes. -->
+The profile uses a 16.625 GiB guest reservation and 16 GiB alias region,
+retaining the 256 MiB stack region, heap partition and `0xCD500000` application
+pool. These are virtual layout and accounting values, not measured resident
+memory. The provisional 4.375 GiB alias reached a high-water mark of 4.26 GiB
+before a null-base Unity block-header write at `main+0x7219e8` (address
+`0xffffe0`). The user confirmed that `DM_ALIAS_SIZE=0x400000000` resolves
+this crash. The profile now matches that override, following the existing
+[SPY×ANYA profile precedent](../010089B01AB44000/README.md#memory).
+No increase in the physical application pool is made. The same SDK and movie
 module occur in [Chained Echoes](../0100C510166F0000/README.md); its profile and
 [Patrick's Parabox](../0100E44016C22000/README.md) were compared. No allocator,
-frame-rate, rendering or decoder workaround was copied. Actual startup memory
-use still needs measurement on the phone.
+frame-rate, rendering or decoder workaround was copied. Actual mapped-memory peaks and sustained gameplay still need measurement on the phone.
 
 ## Shaders
 
@@ -98,7 +106,7 @@ requires every baseline key/stage to remain present while permitting additional
 shaders. This is the existing checked partial-profile path. It does not waive
 missing shaders, failed translation or library validation. Python LZ4 and LZMA
 are already in the Android packer; no Termux step or external shader library is
-required. Actual preparation on Android remains unverified.
+required. The user reports successful preparation and launch on Android.
 
 ## Found on this game
 
@@ -106,7 +114,7 @@ required. Actual preparation on Android remains unverified.
 
 ## Open
 
-- Device testing of both selectable games, on system and Turnip drivers.
+- Sustained gameplay and save/reload of both selectable games, system-driver testing, and verification of the rebuilt default profile.
 - Full versioned RomFS inputs, or provenance for the supplied asset set. The
   supplied ZIP holds indices rather than the other nine actual files:
   `Data/boot.config`, `Data/rawsettings`, `Data/RuntimeInitializeOnLoads.json`,
