@@ -1,10 +1,11 @@
-<!-- PEANUTS: experimental profile and offline bring-up; no device validation. -->
+<!-- PEANUTS: experimental profile; on-device preparation reported, boot/play remain unverified. -->
 # Bulletstorm: Duke of Switch Edition
 
 ## Status
 
 Experimental Android preparation target (`status bring-up`), **not verified to boot or play**.
 The target device is a Moto G100 (Snapdragon 870, Adreno 650, Android 12).
+The user reports full on-device preparation without MemoryError after `df5281c8`, followed by the partial-profile library validation failure described below. <!-- PEANUTS: reported preparation is not a boot/gameplay result -->
 Neither the system driver nor Turnip has been tested with this profile.
 There is no companion or recorded prewarm seed.
 
@@ -111,6 +112,7 @@ private full profile.
 
 ## Found on this game
 
+- [Full-scan library rejected by a partial profile](../../../docs/reference/shaders.md#full-scan-shader-library-rejected-by-a-partial-profile). <!-- PEANUTS: generated versus sampled input stamps; device launch after the fix remains untested -->
 - [Aggregate shader split memory exhaustion and bounded storage](../../../docs/reference/memory.md#shader-split-runs-out-of-memory-while-unspilling-completed-files). <!-- PEANUTS: device log finding; full-RomFS/device fix validation remains open -->
 - [UE3 fully compressed LZ4 packages and LSLG caches](../../../docs/reference/shaders.md#ue3-fully-compressed-lz4-packages-and-lslg-caches).
 
@@ -118,7 +120,8 @@ private full profile.
 
 - Complete-RomFS shader count and translation results, including additional
   levels and movies; the 11,305 keys are not full-game coverage.
-- Real on-device Prepare, boot, movie playback, services, memory peak, runtime
-  key lookup, graphics and gameplay on both system and Turnip drivers.
+- Validate the corrected launcher acceptance on the Moto G100, then boot,
+  movie playback, services, memory peak, runtime key lookup, graphics and
+  gameplay on both system and Turnip drivers. <!-- PEANUTS: full Prepare is now user-reported; no successful launch is claimed -->
 - Save/load and performance. Keep this title off the release list until
   device evidence supports it.

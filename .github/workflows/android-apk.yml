@@ -100,6 +100,7 @@ jobs:
       # PEANUTS: validate the full on-device Java source before the APK task.
       - name: Test bounded shader split and compile launcher Java
         run: |
+          python3 peanuts/tests/test_partial_shader_library.py  # PEANUTS: validate full-scan input stamps and the runtime reader
           python3 peanuts/tests/test_split_disk_stream.py
           python3 peanuts/tests/test_split_memory_java.py
           python3 peanuts/tests/test_split_reuse.py

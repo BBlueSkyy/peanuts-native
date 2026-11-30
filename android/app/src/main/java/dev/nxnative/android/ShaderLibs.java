@@ -34,6 +34,15 @@ import java.util.TreeSet;
 final class ShaderLibs {
     private ShaderLibs() {}
 
+    // PEANUTS begin: full-scan profile validation supplied at application startup, also injectable on the JVM.
+    interface FullScanCheck { String problem(File pack, File lib, String titleId, String expectedInputs); }
+    static volatile FullScanCheck fullScanCheck;
+    static String fullScanProblem(File pack, File lib, String titleId, String expectedInputs) {
+        FullScanCheck check = fullScanCheck;
+        return check == null ? "Full-scan shader validation: APK profile source is unavailable" : check.problem(pack, lib, titleId, expectedInputs);
+    }
+    // PEANUTS end
+
     static final int MAGIC = 0x4B56534D;   // dmsh_abi_vk.h DMSH_VK_LIB_MAGIC, DMSH_VK_LIB_VERSION
     static final int VERSION = 1;
 

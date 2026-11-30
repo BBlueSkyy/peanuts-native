@@ -3362,3 +3362,17 @@ Peanuts-owned: `dm/peanuts/reuse/partial_profile.py`, `dev.peanuts.build.Partial
 | `docs/agents/symptoms.md` | regenerate the symptom index | generated |
 
 Implementation, disk cache and transport are Peanuts-owned (`dm/peanuts/reuse/split_stream.py`, `split_reuse.py`, `BuildMemory`), as are the tests, benchmark tools and workflow regression step. No shader-chain, profile input, HLE, GPU, application-ID or signing changes. Measurements and limitations: [SHADER-SPLIT-MEMORY.md](docs/SHADER-SPLIT-MEMORY.md). This stays in the owner's fork; no upstream publication is part of this work.
+
+### Full-scan library validation for partial shader coverage (2026-11-30)
+
+| File | Change | Marker |
+|---|---|---|
+| `android/app/build.gradle` | trailing coverage field and separate partial-profile baseline assets | marked line / `PEANUTS begin/end` |
+| `NxApp.java`, `Profile.java`, `Pack.java`, `ShaderLibs.java` | register source, read optional coverage flag, delegate full-scan checks | `PEANUTS` hooks / block |
+| `PackService.java` | run the same check before a partial-profile pack is recorded done | `PEANUTS` |
+| `android/app/src/ondevice/java/dev/nxnative/android/PartialShaderJobs.java` | package adapter accessing package-private job/library models; find completed job metadata for the same pack/title/version | whole new file marked `PEANUTS` |
+| `android/app/src/jvmtest/java/dev/nxnative/android/PartialShaderLibraryJvmTest.java` | real Pack/Profile/ShaderLibs test boundary | whole new file marked `PEANUTS` |
+| `docs/reference/shaders.md`, Bulletstorm note | root cause, validation/recovery contract and observed device preparation status | `PEANUTS` block/lines |
+| `docs/agents/symptoms.md` | regenerated symptom row | generated |
+
+Peanuts-owned implementation: `dev.peanuts.build.PartialShaderLibrary`, `PartialShaderAssets`, and the metadata publisher in `partial_profile.py`. Tests use synthetic libraries; no shader-chain, profile-input, runtime reader, HLE, GPU, Android minimum, application-ID or signing change. Existing complete-profile and compatible-old-library policies remain unchanged. No official-repository contribution or merge.

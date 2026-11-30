@@ -12,6 +12,7 @@ Banana Native ships several releases a day, so this fork is kept as a **thin ove
    - `peanuts/` — companion packages, docs, tests, `scripts/`.
 2. **Hooks into upstream files are one-liners, each tagged `PEANUTS`.** A hook is a call-out to Peanuts code, never logic.
    Allowed hook sites (keep this list current):
+   - `NxApp.java`, `Profile.java`, `ShaderLibs.java`, `Pack.java`, `PackService.java`, `android/app/build.gradle` — partial shader coverage: register the APK metadata source, carry the coverage flag, validate actual full-scan inputs and preserve their metadata. `PartialShaderJobs` is a marked package adapter for the package-private launcher/job models; validation stays in `dev.peanuts.build.PartialShaderLibrary`. See [partial-profile validation](docs/reference/shaders.md#full-scan-shader-library-rejected-by-a-partial-profile).
    - `dm/gfx/tools/shader_split.py` — bounded scan/cache factory and transport hooks into `dm/peanuts/reuse/split_stream.py`; shared table formatting and per-record payload expansion; UE3 readers accept an incremental `Shaders` sink. `PackService` passes the pending-task limit and records Python allocation failures through `BuildMemory`. See [shader split memory](peanuts/docs/SHADER-SPLIT-MEMORY.md).
    - `android/app/src/main/java/dev/nxnative/android/GameActivity.java` — create/destroy the companion `Presentation`; (2026-11-13) one line in
      `onCreate` that touches the last-3-played list for dynamic shortcuts (`dev.peanuts.launch.RecentGames`, `peanuts/docs/LAUNCHERS.md`); (2026-11-21) one line at the top of

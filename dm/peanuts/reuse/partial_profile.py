@@ -15,6 +15,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 TABLES = ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv')
+INPUTS = ('shader_facts.tsv', 'shader_map.tsv', 'shader_map.tsv.conflicts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv', 'bf_want.tsv', 'geo_mesh.tsv', 'dual_want.tsv')
 
 
 def keys(path):
@@ -82,6 +83,26 @@ def invoke(tool, argv):
         sys.argv = saved
 
 
+def publish_profile(pack, profile):
+    """Keep the exact shader inputs beside the library; never rewrite its binary/header stamp."""
+    sys.path.insert(0, str(ROOT / 'dm/gfx/tools'))
+    import dmsh_chain
+    import game
+    g = game.Game(profile)
+    digest = dmsh_chain.inputs(g)
+    candidates = [d for d in (pack / 'shaders').glob('v-*') if (d / 'dmsh_vk.lib').is_file()
+                  and (stamp := dmsh_chain.read_stamp(d)).get('game') == g.id and stamp.get('inputs') == digest]
+    if not candidates:
+        raise ValueError('packed shader library does not match the full profile')
+    for library in candidates:
+        tmp, dst = library / 'profile.tmp', library / 'profile'
+        shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir()
+        for name in ('game.tsv', *INPUTS):
+            if (profile / name).is_file(): shutil.copyfile(profile / name, tmp / name)
+        shutil.rmtree(dst, ignore_errors=True)
+        tmp.rename(dst)
+
+
 def main(argv):
     if not argv:
         raise ValueError('a tool and its arguments are required')
@@ -101,8 +122,12 @@ def main(argv):
         derived = split.parent / 'shader-profile' / g.id
         if not (derived / 'game.tsv').is_file():
             raise ValueError('the full shader profile is missing; run the split first')
+        if tool.name == 'pack_android.py' and '--out' not in args:
+            raise ValueError('partial shader packing requires an explicit --out')
         with environment(DM_GAMES_DIR=str(derived.parent), DM_GAMES_FIRST='1'):
             invoke(tool, args)
+        if tool.name == 'pack_android.py':
+            publish_profile(Path(args[args.index('--out') + 1]), derived)
     else:
         invoke(tool, args)
 
