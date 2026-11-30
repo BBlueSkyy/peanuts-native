@@ -3,7 +3,7 @@
 
 ## Status
 
-Experimental Android preparation target, **not verified to boot or play**.
+Experimental Android preparation target (`status bring-up`), **not verified to boot or play**.
 The target device is a Moto G100 (Snapdragon 870, Adreno 650, Android 12).
 Neither the system driver nor Turnip has been tested with this profile.
 There is no companion or recorded prewarm seed.
@@ -103,6 +103,8 @@ keys; a malformed extra package failed the full scan. All three
 modules rewrote successfully with the app's in-process path and the local
 pack completed (147.4 MiB). This checks the software path on Linux; execution
 of the embedded Android tools and the complete RomFS are still untested.
+The same sample in a raw NUP also produced byte-identical tables and package
+records through bounded mappings, without extracting its RomFS first.
 Partial profiles use a full Prepare after a shader-chain update; automatic
 delta upgrades based on the shipped sample's input stamp do not cover the
 private full profile.
