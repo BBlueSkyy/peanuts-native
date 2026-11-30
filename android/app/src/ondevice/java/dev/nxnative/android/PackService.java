@@ -1360,7 +1360,6 @@ public final class PackService extends Service {
     private static Lack lack(Job j, File splitMap) {
         try {
             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");
-            if (dev.peanuts.build.PartialShaders.extendsProfile(want.getParentFile(), have)) return null;   // PEANUTS: all baseline keys required, discovered keys translated too
             Lack l = new Lack();
             l.total = ShaderLibs.mapKeys(want).size();
             l.versions = ShaderLibs.shaderVersions(want.getParentFile());
