@@ -87,8 +87,8 @@ typedef struct {
     pthread_mutex_t dmu, wmu; pthread_cond_t wcv; pthread_t wk;
     pthread_mutex_t pkm; pthread_cond_t pkc; pthread_t pk; int pk_go, pk_quit, pk_on; // PEANUTS: nxnative 75c1a8cf (video decoder on its own thread); // the decoder's own thread: the SDK decodes on a codec thread, not on the caller's
     int job; const uint8_t *jp; int jn, jslot, jgot; int64_t jpts, jpts_out; int jflush;
-    mavc *avc; int avc_drain; int64_t drain_pts; // H.264 (hle_movie_avc.c); avc_drain: the end-of-stream packet's output had a picture; the pictures still queued leave one per free slot, then an empty output with the
-                                                 // end-of-stream flag and the packet's time (drain_pts)
+    mavc *avc; int avc_drain; // H.264: queued pictures leave one per free slot, then an empty output carries end of stream
+    int64_t video_pts; // PEANUTS(upstream-candidate): last valid video output time; the SDK uses it for an empty EOS, not the input packet's time
     vpx_codec_ctx_t vpx; int vpx_on, red_dec, red_img;
     uint8_t *bgra; size_t bgra_cap;              // native-texture mode: the picture with red and blue swapped, for a BGRA8 / BGRX8 client texture (md_out_tex)
     // Vorbis: the identification and setup headers from Configure's MediaData ("csd-0", "csd-1", as with Android's MediaCodec), the decoder (opened at the first packet), channels / rate, Ogg page sequence
@@ -594,7 +594,9 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 1; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->drain_pts; d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
+            // PEANUTS(upstream-candidate): NvMMLite's empty EOS copies its last valid output timestamp (SDK 6.4.2), after every reordered picture has left.
+            if (got && d->jpts_out >= 0) d->video_pts = d->jpts_out;
+            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->video_pts; d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
             if (!got) d->avc_drain = 0;
             pthread_mutex_unlock(&d->mu);
             md_pump_ev(d, 1); // PEANUTS: nxnative 75c1a8cf (video decoder on its own thread)
@@ -619,9 +621,15 @@ static void md_pump(mdec_t *d) {
         dm_host_mutex_lock(&d->mu);
         d->infree[d->ninfree++] = pk.in;
         int ready = got || eos;   // an end-of-stream packet without a picture still yields an output to carry the flag back
-        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && avc ? d->jpts_out : pk.pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
+        // PEANUTS(upstream-candidate): an empty video EOS has no input presentation time. Keep real pictures' times and audio's protocol unchanged.
+        int64_t pts = got && avc ? d->jpts_out : pk.pts;
+        if (!MD_AUDIO(d)) {
+            if (got && pts >= 0) d->video_pts = pts;
+            if (!got) pts = d->video_pts;
+        }
+        if (ready) { d->out[slot].pic = got; d->out[slot].pts = pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
         else d->out[slot].used = 0;
-        if (more) { d->avc_drain = 1; d->drain_pts = pk.pts; }
+        if (more) d->avc_drain = 1; // PEANUTS(upstream-candidate): EOS time follows decoded output, not the input packet
         int ineos = d->in_eos;
         pthread_mutex_unlock(&d->mu);
         if (!ineos) md_pump_ev(d, 0);   // PEANUTS: nxnative 75c1a8cf; no input is announced after an end-of-stream packet (h_movie_AcqIn)
@@ -757,6 +765,7 @@ static void md_reset(mdec_t *d, int close) {
     uint64_t now = now_ns();
     for (int i = 0; i < MD_NIN; i++) { d->infree[i] = i; d->instale[i] = d->inown[i] ? now : 0; d->inown[i] = 0; }
     d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
+    if (close) d->video_pts = 0; // PEANUTS(upstream-candidate): a new codec starts at zero; Flush keeps the codec's last valid output time
     // a flush keeps each slot's last picture: the same game reads an output it acquired before the flush right after it (a black frame in the loop otherwise)
     for (int i = 0; i < MD_NOUT; i++) { d->out[i].used = 0; d->out[i].cli = 0; d->out[i].rnd = 0; if (close) d->out[i].pic = 0; }
     pthread_mutex_unlock(&d->mu);

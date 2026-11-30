@@ -3394,3 +3394,20 @@ zero-handle wait tests are reused. The new parser, sampling, ring concurrency
 and frame-reader tests pass under ASan/UBSan; LSan is disabled because the local
 traced environment does not support it. Device capture and root cause remain
 pending. No gameplay or driver regression result is claimed for this revision.
+
+## Video EOS timestamp follows decoded output (2026-11-30)
+
+`dm/host/hle_movie.c` has a marked upstream-candidate correction: retain the
+last valid video output time and use it for empty EOS, including the AVC
+drain. This matches the original SDK's OMX video transform; input EOS time
+is not a picture's presentation time. Stop/close clears the cache, while
+Flush retains it. No event, ownership, slot-count or scheduler rule changes.
+
+`dm/host/tests/t_movie_avc.c` updates the marked terminal timestamp
+expectations. `docs/reference/movies.md` documents the mechanism and links
+the game finding; its symptom index is regenerated. The portable test lives
+in `peanuts/tests/movie_eos.c` and `test_movie_eos.py`. The marked workflow
+step runs it with ASan/UBSan and installs its system libvpx dependency.
+See [the decoder reference](../docs/reference/movies.md#empty-video-end-of-stream-timestamp)
+for evidence, test scope and outstanding device checks. Shader libraries,
+translation versions, Android API levels and diagnostic facilities are unchanged.

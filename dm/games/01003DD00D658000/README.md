@@ -112,6 +112,7 @@ private full profile.
 
 ## Found on this game
 
+- [Empty video end-of-stream timestamp](../../../docs/reference/movies.md#empty-video-end-of-stream-timestamp). The campaign stall is traced to the preceding movie's EOS time; a generic decoder correction is host-tested, with post-fix device validation pending. <!-- PEANUTS: correlated capture and SDK 6.4.2 evidence -->
 - [Full-scan library rejected by a partial profile](../../../docs/reference/shaders.md#full-scan-shader-library-rejected-by-a-partial-profile). <!-- PEANUTS: generated versus sampled input stamps; device launch after the fix remains untested -->
 - [Aggregate shader split memory exhaustion and bounded storage](../../../docs/reference/memory.md#shader-split-runs-out-of-memory-while-unspilling-completed-files). <!-- PEANUTS: device log finding; full-RomFS/device fix validation remains open -->
 - [UE3 fully compressed LZ4 packages and LSLG caches](../../../docs/reference/shaders.md#ue3-fully-compressed-lz4-packages-and-lslg-caches).
