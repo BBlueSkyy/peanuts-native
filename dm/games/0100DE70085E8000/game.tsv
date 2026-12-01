@@ -14,9 +14,10 @@ romfs_marker	OLGame/CookedSwitch/Startup.xxx
 zip_store	.bin:.xxx:.tfc:.wem:.bnk:.mp4:.metallib
 
 # NPDM system resource = 16 MiB; main never imports SetHeapSize.
-# Survey's VA-memory partition; actual peak use is not device-measured.
-mem_reserve	0x140000000
-mem_alias	0x118000000
+# SDK 4.4.1 reserves a 1 GiB alias node area and aligns large VAM ranges to 1 GiB.
+# Leave a full application pool plus alignment and guards in the remaining range.
+mem_reserve	0x168000000
+mem_alias	0x140000000
 mem_stack	0x10000000
 app_pool	0xCD500000
 sys_resource	0x1000000

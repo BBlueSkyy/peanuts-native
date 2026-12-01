@@ -87,10 +87,12 @@ SDK and movie middleware identify **4.4.1**. Keep subsdk0; rtld is replaced by
 the host. Physics modules remain registered NROs, not fake ExeFS module rows.
 
 The NPDM declares 16 MiB of system resource, and main does not import
-SetHeapSize. The survey's VA-memory partition is retained: 5 GiB reservation,
-4.375 GiB alias region, 256 MiB stack region, pool `0xCD500000`. Real peak
-memory and allocator behavior require device testing; no Bulletstorm memory
-or FPS patch is copied.
+SetHeapSize. The initial survey partition was 5 GiB with 4.375 GiB alias. The first device
+boot exposed an SDK 4.4.1 alignment constraint (see below). The revised profile
+reserves 5.625 GiB of virtual space, including a 5 GiB alias region and unchanged
+256 MiB stack and 128 MiB heap regions. The pool remains `0xCD500000`.
+Real peak memory remains device-unverified; no Bulletstorm memory or FPS patch
+is copied.
 
 `shader_coverage partial` makes Prepare scan the complete user's RomFS and
 retain its actual map/facts/pairs in a private profile. The supplied sample
@@ -124,6 +126,26 @@ Apple chain remain unchanged. Existing prepared libraries retain the same ABI;
 sample profiles use full Prepare after a chain change, as before.
 
 ## Remaining work
+
+The Moto G100 run of `26247978` passed Prepare, loaded 10,066 shader keys
+and 11,467 modules, mapped seven registered NROs and initialized Vulkan.
+It aborted in `nninitStartup`, before `nnMain`, at SDK `+0xb15d4` (SVC Break).
+The matching original NSOs identify the caller as
+`nn::mem::StandardAllocator::Initialize` (`sdk+0x89d14`), called from
+`nn::init::InitializeAllocator` (`main+0x12098cc`). `main+0xf544bc` queries
+memory information, rounds total minus used down to 2 MiB and requests a
+null-base allocator. SDK `+0x93dfc` reserves the first 1 GiB of alias for nodes;
+`+0x93fe0` selects 1 GiB alignment for allocations of at least 1 GiB, and
+`+0x94038` leaves a 4 KiB guard. With the logged alias base `0x4010000000`,
+the first eligible large range starts at `0x4080000000`. The old alias end
+`0x4128000000` leaves less than 2688 MiB, below the expected pool-minus-used
+request (at most 3220 MiB with the default 64 MiB accounting). The new alias
+end `0x4150000000` leaves just under 3328 MiB, exceeding even the full 3285 MiB
+application pool. The reserve grows by the same 640 MiB, leaving the stack,
+heap and physical memory budget unchanged. The original assertion, VAM
+implementation and shader chain are untouched. This is a static bounds
+check against the observed layout; the exact failed allocator return value
+was not logged and the corrected boot remains untested.
 
 The first reported Moto G100 full Prepare processed 12,348 files and found
 10,066 keys before failing on `OLUIChapters.xxx`; this is a reported count
