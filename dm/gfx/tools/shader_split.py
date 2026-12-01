@@ -3665,7 +3665,7 @@ def scan_file(args):
     A file of DIRECT (DM_SPLIT_DIRECT) is read at its recorded containers (direct_file), whole when that cannot be done"""
     # PEANUTS: on-device split support (see file header) — the DIRECT branch below
     try:
-        if DIRECT and len(args) == 2 and (t := DIRECT.get(args[1])) and (r := direct_file(args, *t)) is not None: return r   # PEANUTS
+        if DIRECT and len(args) == 2 and not args[1].lower().endswith('.forge') and (t := DIRECT.get(args[1])) and (r := direct_file(args, *t)) is not None: return r   # PEANUTS
         return scan_file_in(args)
     except (Exception, SystemExit) as e:   # red() is a SystemExit
         why = unreadable_why(e, args[1])
@@ -3734,6 +3734,15 @@ def scan_file_in(args):
     if ext in ('.data', '.patch', '.debug', '.nxpc') and os.path.exists(stem + '.dict'): return rel, {}, set(), {}   # read through its Next Level Games index (nlg_shaders)
     with open(path, 'rb') as f: head = f.read(16)
     found = Shaders(); trees = {}
+    if head[:13] == b'scimitar\0\x1b\0\0\0':
+        # Scimitar v27: map the archive, decode one bounded block at a time.
+        from romfs import mmap
+        import forge_v27
+        with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+            for i, (off, size, name) in enumerate(forge_v27.entries(d)):
+                for pos, blob in forge_v27.decoded_blocks(d, off, size):
+                    scan_blob(blob, f'/{rel}#forge-entry{i}@{pos:x}', found)
+        return rel, uniq_keys(found), var_pairs(found), trees
     if head[:12] == VFS3:   # PEANUTS: a Level-5 VFS3 archive (vfs3_members): its shader members, each checked against its extension
         with open(path, 'rb') as f:
             for name, data in vfs3_members(f, rel):
