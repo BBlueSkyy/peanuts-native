@@ -56,7 +56,10 @@ jobs:
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/app/local.properties
           echo "NX_PACK_STAGE=$RUNNER_TEMP/peanuts-packer/stage" >> "$GITHUB_ENV"
       - name: Install test dependencies
-        run: python3 -m pip install lz4 backports.zstd capstone xxhash zbic
+        run: |
+          # Match the Python 3.14 test workflow; Zstandard is in the standard library.
+          python3 -m pip install lz4 "capstone>=5,<6" fonttools
+          python3 -c "from compression import zstd; import lz4.block, capstone; assert zstd.decompress(zstd.compress(b'check')) == b'check'"
       - name: Test pack import and export
         run: python3 dm/tools/tests/test_android_packzip.py
       - name: Test readiness
