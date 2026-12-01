@@ -2721,36 +2721,7 @@ def ue3_block(blk, raw_size, label):
 
 def ue3_blocks(d, label):
     """Yield checked UE3 blocks; never allocate the declared whole-package size."""
-    i = 0 if ue3_full_package(d) else d.find(UE3_TAG, 4)
-    if i < 0:
-        yield d[:]
-        return
-    if i:
-        yield d[:i]
-    while i < len(d):
-        if d[i:i + 4] != UE3_TAG:
-            if not any(memoryview(d)[i:]):
-                break
-            red(f'{label}: no compressed chunk at {i:#x}')
-        bs, cs, us = field(d, '<III', i + 4, label)
-        if not 0 < bs <= 0x1000000 or not us or not cs:
-            red(f'{label}: invalid chunk sizes at {i:#x}')
-        nb = (us + bs - 1) // bs
-        o = i + 16 + 8 * nb
-        if o > len(d) or cs > len(d) - o:
-            red(f'{label}: chunk at {i:#x} exceeds the file')
-        end = o + cs
-        raw_total = 0
-        for k in range(nb):
-            c, u = field(d, '<II', i + 16 + 8 * k, label)
-            if not c or u != min(bs, us - raw_total) or c > end - o:
-                red(f'{label}: invalid block {k} at {i:#x}')
-            yield ue3_block(d[o:o + c], u, label)
-            raw_total += u
-            o += c
-        if o != end or raw_total != us:
-            red(f'{label}: chunk totals do not match at {i:#x}')
-        i = end
+    yield from _pn_ue3.package_blocks(d, label, sys.modules[__name__])   # PEANUTS: summary table, never a BulkData magic search
 
 
 def ue3_body(d, label):

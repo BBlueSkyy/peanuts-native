@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'dm/gfx/tools'))
 os.environ.setdefault('DM_GAME', '01003DD00D658000')
 import shader_split
+from ue3_package_fixtures import package   # PEANUTS: real summary/chunk-table structure
 P = vars(shader_split)
 UE3_TAG = shader_split.UE3_TAG
 CTL_MAGIC, GFX_MAGIC, CS_MAGIC = shader_split.CTL_MAGIC, shader_split.GFX_MAGIC, shader_split.CS_MAGIC
@@ -35,9 +36,10 @@ class UE3Test(unittest.TestCase):
                 self.assertEqual(P['ue3_body'](data, 'test'), raw)
 
     def test_partial(self):
-        pre = UE3_TAG + struct.pack('<HH', 888, 41) + b'header'
+        # PEANUTS: partial packages must declare their chunk locations.
         a, b = b'a' * 150000, b'b' * 2000
-        self.assertEqual(P['ue3_body'](pre + chunk(a, 'lz4') + chunk(b, 'zlib') + bytes(7), 'test'), pre + a + b)
+        data, pre = package([a, b], compress=lambda x: lz4.block.compress(x, store_size=False), version=888, licensee=41, wide=False)
+        self.assertEqual(P['ue3_body'](data + bytes(7), 'test'), pre + a + b)
 
     def test_bad(self):
         good = chunk(b'a' * 200000, 'lz4')
