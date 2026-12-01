@@ -83,6 +83,9 @@ typedef struct {
     size_t ctl_size;                     // Bytes in the last control memory block supplied by the game (the host records no control commands)
     int64_t copy_row, copy_img;          // PEANUTS: the last SetCopyRowStride / SetCopyImageStride recorded (0: none, tightly packed), for the bytes a buffer ↔ texture copy names (hle_nvn.c copy_span)
     uint32_t command_callback_disabled;  // zero-initialized: callbacks enabled by default
+    uint32_t initial_pool_count;
+    uint32_t initial_pool_ops[2];
+    const dpool_t *initial_pools[2];     // SDK 4: a control-only recording can start with descriptor pool state
 } cmd_t;                                                                                   FITS(cmd_t, NVNcommandBuffer);
 
 // ---------- State objects (defaults follow the NVN / GL defaults) ----------

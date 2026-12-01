@@ -1399,7 +1399,7 @@ static size_t cmd_remaining(const cmd_t *o) {
     return cur && end >= cur ? (size_t)(end - cur) : 0;
 }
 // Get space for one record and keep `keep` bytes after it (OP_RESERVE, 0 for the END); if not enough, call back into the game per the NVN convention to add command memory
-static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
+static uint8_t *cmd_alloc_keep_raw(cmd_t *o, uint32_t size, uint32_t keep) {
     size = (size + 7) & ~7u;
     for (int tries = 0; !o->cur || cmd_remaining(o) < (size_t)size + keep; tries++) {
         // Only bypass a registered callback for a recording with an existing guest/host chain
@@ -1435,6 +1435,39 @@ static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
     uint8_t *p = o->cur; o->cur += size; o->used += size; put_hdr(p, 0, size);
     if (o->recording == 2) { o->begin = p; o->recording = 1; }   // The recording's first record is its handle
     return p;
+}
+// SDK 4 can begin a control-only recording and bind both descriptor pools before
+// the engine constructs the backing buffer used by its command-memory callback.
+// Keep that short state prefix in the command object until the next record needs
+// command memory. The pool operations still become ordinary ordered replay records.
+static int cmd_defer_initial_pool(cmd_t *o, uint32_t op, const dpool_t *p, int sdk) {
+    if (sdk != 4 || o->recording != 2 || o->cur || !o->ctl_size || !o->cb ||
+        o->command_callback_disabled || o->initial_pool_count >= 2)
+        return 0;
+    if (o->initial_pool_count && o->initial_pool_ops[0] == op)
+        return 0;   // only the observed pair of independent pool bindings
+    unsigned i = o->initial_pool_count++;
+    o->initial_pool_ops[i] = op;
+    o->initial_pools[i] = p;
+    return 1;
+}
+static void cmd_flush_initial_pools(cmd_t *o) {
+    unsigned n = o->initial_pool_count;
+    if (!n) return;
+    uint32_t ops[2];
+    const dpool_t *pools[2];
+    memcpy(ops, o->initial_pool_ops, n * sizeof *ops);
+    memcpy(pools, o->initial_pools, n * sizeof *pools);
+    o->initial_pool_count = 0;
+    for (unsigned i = 0; i < n; i++) {
+        uint8_t *p = cmd_alloc_keep_raw(o, 16, OP_RESERVE);
+        put_hdr(p, ops[i], 16);
+        memcpy(p + 8, &pools[i], sizeof pools[i]);
+    }
+}
+static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
+    cmd_flush_initial_pools(o);
+    return cmd_alloc_keep_raw(o, size, keep);
 }
 static uint8_t *cmd_alloc(cmd_t *o, uint32_t size) { return cmd_alloc_keep(o, size, OP_RESERVE); }
 // A recording starts with its first command, as in NVN: no BEGIN record, so an empty recording takes only its END. Games size command memory by GetCommandMemoryUsed
@@ -1693,8 +1726,16 @@ NVN(nvnCommandBufferDispatchComputeIndirect, void, NVNcommandBuffer *c, NVNbuffe
     *REC(c, OP_DISPATCH, p_dispatch) = (p_dispatch){0, 0, 0, (uint64_t)__builtin_return_address(0), ind};
 }
 NVN(nvnCommandBufferBarrier, void, NVNcommandBuffer *c, int bits) { *(int32_t *)rec(c, OP_BARRIER, 8) = bits; }
-NVN(nvnCommandBufferSetTexturePool, void, NVNcommandBuffer *c, const NVNtexturePool *p) { REC(c, OP_SET_TEX_POOL, p_set_pool)->pool = (const dpool_t *)p; CB(c)->tex_base = dpool_base(&g_tpt, p); }
-NVN(nvnCommandBufferSetSamplerPool, void, NVNcommandBuffer *c, const NVNsamplerPool *p) { REC(c, OP_SET_SAMP_POOL, p_set_pool)->pool = (const dpool_t *)p; CB(c)->samp_base = dpool_base(&g_spt, p); }
+NVN(nvnCommandBufferSetTexturePool, void, NVNcommandBuffer *c, const NVNtexturePool *p) {
+    if (CB(c)->cur || !cmd_defer_initial_pool(CB(c), OP_SET_TEX_POOL, (const dpool_t *)p, dm_sdk_major()))
+        REC(c, OP_SET_TEX_POOL, p_set_pool)->pool = (const dpool_t *)p;
+    CB(c)->tex_base = dpool_base(&g_tpt, p);
+}
+NVN(nvnCommandBufferSetSamplerPool, void, NVNcommandBuffer *c, const NVNsamplerPool *p) {
+    if (CB(c)->cur || !cmd_defer_initial_pool(CB(c), OP_SET_SAMP_POOL, (const dpool_t *)p, dm_sdk_major()))
+        REC(c, OP_SET_SAMP_POOL, p_set_pool)->pool = (const dpool_t *)p;
+    CB(c)->samp_base = dpool_base(&g_spt, p);
+}
 
 // PEANUTS begin: the bytes a buffer ↔ texture copy reads or writes in its buffer, as the replay computes them (vka_exec.c copy_bt): rows SetCopyRowStride apart (tightly packed
 // without it), layers or slices SetCopyImageStride apart. The copy used to name its address with no length, which a shader-code pool reads as the rest of the pool:

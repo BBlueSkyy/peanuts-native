@@ -127,6 +127,30 @@ sample profiles use full Prepare after a chain change, as before.
 
 ## Remaining work
 
+The device log of `67afcb14` confirms the enlarged alias region fixed the
+SDK allocator abort: `nnMain`, RomFS mount and NVN device initialization
+are reached. The new fault is in command recording, not shader translation.
+In the matching original main, `FSwitchNVNRHI` calls
+`nvnCommandBufferSetTexturePool` at `+0xf3b10c` and SetSamplerPool at
+`+0xf3b128`, after beginning a recording with only control memory. Its
+command-memory callback at `+0xf3a468` reads the backing buffer pointer at
+RHI + 0x72a0 for thread zero, then calls BufferGetAddress at `+0xf3a570`.
+The actual constructor only stores that pointer at `+0xf3b1e8` and
+initializes the NVN buffer at `+0xf3b284`. The recorded fault register
+`x0=0x65007300200055` is not a valid buffer address. The host had requested
+command memory for the initial texture-pool record before that allocation.
+
+The SDK 4 control-only initial recording now retains up to two distinct
+descriptor-pool bindings in their original order, flushing the prefix
+before the next ordinary record (or EndRecording). Existing command memory,
+other SDKs, and ordinary allocation callbacks keep their previous paths.
+This is a narrow host-recording adaptation to the observed initialization
+order, not a change to the guest executable or a claim about all native
+NVN driver internals. A new null-device test covers the callback timing,
+recorded pointers, ordering and byte accounting. It has not yet been run
+on the full host; corrected Android boot remains to be validated.
+
+
 The Moto G100 run of `26247978` passed Prepare, loaded 10,066 shader keys
 and 11,467 modules, mapped seven registered NROs and initialized Vulkan.
 It aborted in `nninitStartup`, before `nnMain`, at SDK `+0xb15d4` (SVC Break).
