@@ -529,6 +529,16 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Found on:** [Bulletstorm: Duke of Switch Edition](../../dm/games/01003DD00D658000/README.md) (12,884 sample records, 11,305 unique keys; all translate and validate, device untested).
 - **Check:** `peanuts/tests/test_ue3_legacy_shaders.py`, `test_partial_shader_profile.py`, and `dm/gfx/tests/test_ue3_cache.py` (Batman regressions).
 
+### UE3 512 KiB packages and inline LZ4 shader arrays
+
+<!-- PEANUTS begin: generic checked readers; static survey, no runtime claim. -->
+- **Symptom:** a whole-file UE3 package fails on a tag inside its first compressed block; a BMSG cache and decoded packages yield zero shaders.
+- **Cause:** the outer stream uses 512 KiB blocks, while the detector only recognized 128 KiB. Shader byte arrays use a u16 header and variable u16 table followed by raw LZ4, rather than LSLG or the existing adjacent uncompressed code/control layout.
+- **Fix:** `dm/peanuts/reuse/ue3_cache.py` extends the detector and checks the inline envelope, bounded LZ4 output, NVN control/code lengths and SPH stage. The known BMSG 882/licensee 200 layout also checks every entry's absolute skip offset and exactly one shader per entry, including headerless compute. Existing spooling, incremental deduplication, runtime keys and single-stage input-cover pairing are reused. The helper participates in the resume digest and the existing Android tools payload glob. Translator and chain versions are unchanged; translation and runtime remain unverified.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md), static sample: 5,309 records, 2,732 unique keys. No runnable profile is added.
+- **Check:** `peanuts/tests/test_ue3_512k.py`, `peanuts/tests/test_ue3_inline_lz4.py`; existing Bulletstorm and UE3 cache tests pass after the changes.
+<!-- PEANUTS end -->
+
 ### Shared shader archives in five-slot Unreal version 8 paks
 
 - **Symptom:** shared shader archives in an Unreal version 8 pak are left out of the split.

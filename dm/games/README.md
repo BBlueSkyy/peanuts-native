@@ -47,6 +47,8 @@ Defaults may use `<ios>|<mac>` to select the platform's value before resolving a
 
 One row per profile; the notes are each profile's `README.md`.
 
+Static survey without a runnable profile: [Outlast 2](0100DE70085E8000/README.md). <!-- PEANUTS: reader investigation only -->
+
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
 | [13 Sentinels: Aegis Rim](01003FC01670C000/README.md) | `01003FC01670C000` | 1.10 | 11.4.3 | Vanillaware's engine | NVN |
