@@ -549,6 +549,16 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** `peanuts/tests/test_geometry_viewport_cap.py`, full sample translation and old/new module comparison. This changes library coverage, so no unchanged-chain row is added.
 <!-- PEANUTS end -->
 
+### UE3 texture BulkData mistaken for package compression
+
+<!-- PEANUTS begin: summary-directed chunks and opaque export-owned texture data. -->
+- **Symptom:** a full UE3 split fails with `no compressed chunk at 0x9c6c` in `OLUIChapters.xxx` after decoding one texture's BulkData.
+- **Cause:** the reader searched for the first compression magic anywhere after the summary, then assumed every subsequent byte belonged to a contiguous package compression stream. The summary declares zero package chunks; valid BulkData containers belong to individual exports and have serialized metadata between them.
+- **Fix:** `ue3_blocks` delegates to `dm/peanuts/reuse/ue3_cache.py`: distinguish whole-file envelopes from modern UE3 summaries, read only explicitly declared package chunk offsets, and validate table/count/range/block totals. Uncompressed packages keep their raw serialized data; export table entries and nonoverlapping object ranges are checked before bounded copies. BulkData stays inside its owning export and is not reinterpreted as package compression. Invalid summaries, offsets and decoded sizes fail; no file is silently skipped. The existing disk spool, scan lock and incremental deduplication remain.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md), Moto G100 Prepare. The supplied chapter file's 39 export ranges validate and its bytes remain identical. Earlier sample bytes/key counts are unchanged. A fresh complete device Prepare is still pending.
+- **Check:** `peanuts/tests/test_ue3_package_bulk.py` (synthetic 442-byte gap and malformed metadata), existing UE3 cache/legacy/512 KiB/inline tests, and the supplied chapter file. The older synthetic partial-package fixtures now contain real summary/chunk-table structures rather than a fake prefix requiring a magic search.
+<!-- PEANUTS end -->
+
 ### Shared shader archives in five-slot Unreal version 8 paks
 
 - **Symptom:** shared shader archives in an Unreal version 8 pak are left out of the split.

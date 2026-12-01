@@ -125,6 +125,32 @@ sample profiles use full Prepare after a chain change, as before.
 
 ## Remaining work
 
+The first reported Moto G100 full Prepare processed 12,348 files and found
+10,066 keys before failing on `OLUIChapters.xxx`; this is a reported count
+from an incomplete scan, not a validated full-game shader total.
+
+The supplied chapter package has version 882/licensee 200, zero package
+compression chunks and 39 exports. Its 37 textures own separately compressed
+BulkData; the first container ends at `0x9c6c`, the next starts at `0x9e26`,
+with 442 bytes of ordinary serialized data between them. Looking for the first
+compression magic incorrectly treated this as a package-wide chunk stream.
+
+The reader now selects package compression from the summary's chunk table.
+Raw export ranges are checked and copied byte-identically in bounded slices;
+texture BulkData is not decompressed or removed by the shader extractor. The
+real chapter file passes with 39 valid ranges and no shader keys. Its SHA-256
+is `3307f8962f4b1685c513903dff6e0dbc96b77b0caa99a84a26cadf4892f68011`.
+All eight earlier sample inputs keep the same decoded bytes and key counts.
+Declared partial-package chunks retain their physical summary prefix, so their
+existing shader source labels and sampled profile inputs do not change.
+
+New synthetic checks cover the 442-byte inter-BulkData gap, raw export bounds,
+overlaps, counts, table offsets, 32/64-bit package chunk tables, malformed
+chunks and truncation. Existing stored/zlib/LZ4/Oodle, LSLG, 128/512 KiB and
+spooled-reader tests pass. No decoder error is swallowed, no magic search is
+used to locate chunks, and no shader-chain or Android configuration changes.
+Repeat full Prepare on the device with this reader before testing gameplay.
+
 Run Prepare against the complete RomFS on Android 12, then validate boot,
 physics-module initialization, movies, save/load and gameplay on the Moto G100
 with system and Turnip drivers. The index lists 12,348 files and 641 `.xxx`
@@ -150,4 +176,5 @@ current schema. Device testing is still required.
 
 - [UE3 512 KiB packages and inline LZ4 shader arrays](../../../docs/reference/shaders.md#ue3-512-kib-packages-and-inline-lz4-shader-arrays).
 - [Geometry ViewportIndex without its required capability](../../../docs/reference/shaders.md#geometry-viewportindex-without-its-required-capability).
+- [UE3 texture BulkData mistaken for package compression](../../../docs/reference/shaders.md#ue3-texture-bulkdata-mistaken-for-package-compression).
 <!-- PEANUTS end -->

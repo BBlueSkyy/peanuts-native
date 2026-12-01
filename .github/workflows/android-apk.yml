@@ -95,6 +95,7 @@ jobs:
           python3 peanuts/tests/test_ue3_legacy_shaders.py
           python3 peanuts/tests/test_ue3_512k.py # PEANUTS: Outlast 2 package and shader checks
           python3 peanuts/tests/test_ue3_inline_lz4.py
+          python3 peanuts/tests/test_ue3_package_bulk.py # PEANUTS: package chunks versus export-owned BulkData
           python3 peanuts/tests/test_geometry_viewport_cap.py
           python3 peanuts/tests/test_partial_shader_profile.py
           python3 dm/gfx/tests/test_ue3_cache.py
