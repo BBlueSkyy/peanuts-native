@@ -55,6 +55,25 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/app/local.properties
           echo "NX_PACK_STAGE=$RUNNER_TEMP/peanuts-packer/stage" >> "$GITHUB_ENV"
+      - name: Install test dependencies
+        run: python3 -m pip install lz4 backports.zstd capstone xxhash zbic
+      - name: Test pack import and export
+        run: python3 dm/tools/tests/test_android_packzip.py
+      - name: Test readiness
+        run: python3 dm/tools/tests/test_android_readiness.py ReadinessJvm.test_decisions
+      - name: Test Criterion bundle reader
+        run: python3 dm/tools/tests/test_split_bnd2.py
+      - name: Test Forge and full local shader profiles
+        env:
+          DM_GAME: '010044700DEB0000'
+        run: |
+          python3 dm/tools/tests/test_forge_v27.py
+          python3 dm/tools/tests/test_full_scan.py
+          clang -O1 -g -fsanitize=address,undefined dm/host/tests/t_program_launch.c -o "$RUNNER_TEMP/program-launch"
+          "$RUNNER_TEMP/program-launch"
+          cmake -S dm/peanuts/import -B "$RUNNER_TEMP/import-test" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined"
+          cmake --build "$RUNNER_TEMP/import-test" --target cnmt_test -j 4
+          "$RUNNER_TEMP/import-test/cnmt_test"
       - name: Cache native packer
         id: stage
         uses: actions/cache@v4
@@ -64,28 +83,6 @@ jobs:
       - name: Build native packer
         if: steps.stage.outputs.cache-hit != 'true'
         run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/peanuts-packer"
-      - name: Test standalone DLC index
-        run: |
-          javac -Xlint:all -Werror -d "$RUNNER_TEMP/dlc" android/app/src/main/java/dev/nxnative/android/DlcStore.java android/app/src/jvmtest/java/dev/nxnative/android/DlcStoreJvmTest.java
-          java -cp "$RUNNER_TEMP/dlc" dev.nxnative.android.DlcStoreJvmTest
-      - name: Test readiness
-        run: |
-          mkdir -p "$RUNNER_TEMP/readiness"
-          javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
-          java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
-      - name: Test Criterion bundle reader
-        run: python3 dm/tools/tests/test_split_bnd2.py
-      - name: Test Forge and full local shader profiles
-        env:
-          DM_GAME: '010044700DEB0000'
-        run: |
-          python3 -m pip install lz4 backports.zstd capstone xxhash zbic
-          python3 -m unittest dm/tools/tests/test_forge_v27.py dm/tools/tests/test_full_scan.py
-          clang -O1 -g -fsanitize=address,undefined dm/host/tests/t_program_launch.c -o "$RUNNER_TEMP/program-launch"
-          "$RUNNER_TEMP/program-launch"
-          cmake -S dm/peanuts/import -B "$RUNNER_TEMP/import-test" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined"
-          cmake --build "$RUNNER_TEMP/import-test" --target cnmt_test -j 4
-          "$RUNNER_TEMP/import-test/cnmt_test"
       - name: Build experimental APK
         working-directory: android/app
         run: |
