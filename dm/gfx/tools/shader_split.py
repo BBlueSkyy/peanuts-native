@@ -2834,6 +2834,7 @@ def ue3_shaders(d, label, out=None):   # PEANUTS: optional incremental sink
         if why: red(f'{label}: shader record at {c:#x} ({st}): {why}')
         out.append((f'{label}#UE3@{c:x}', st, ctl, code))
     ue3_lslg_shaders(d, label, out)   # PEANUTS(upstream-candidate): older UE3 LSLG caches
+    _pn_ue3.shaders(d, label, out, sys.modules[__name__])   # PEANUTS: checked inline LZ4 NVN records
     return out
 
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
