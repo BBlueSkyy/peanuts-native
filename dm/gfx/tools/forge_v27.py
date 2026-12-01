@@ -3,12 +3,12 @@ import struct
 import contextlib
 import mmap
 import tempfile
-import shutil
 import os
 
 MAGIC = b'scimitar\0'
 BLOCK = bytes.fromhex('33aafb5799fa0410')
 MAX_BLOCK = 128 << 20  # Intro's largest decoded block is 93,359,156 bytes.
+SPOOL = 8 << 20  # Small blocks need no filesystem access; large ones stay disk-backed.
 
 
 def lzo1x(src, size):
@@ -135,25 +135,40 @@ def block_layouts(d, off, size):
         p = q
 
 
+def decoded_chunks(d, chunks):
+    for raw, stored, at in chunks:
+        c = d[at:at+stored]
+        decoded = c if raw == stored else lzo1x(c, raw)
+        if len(decoded) != raw: raise ValueError('Forge decoded chunk size mismatch')
+        yield decoded
+
+
 @contextlib.contextmanager
 def decoded_view(d, chunks, directory=None):
-    """One decoded block backed by an unlinked temporary file, one chunk in RAM.
+    """Bounded RAM for small blocks; a disk-backed mapping for large ones.
 
-    Mapping preserves random-access container pointers and shaders crossing chunk
-    boundaries. The mapping and file are closed even when the scanner raises.
+    Keep a named temporary file until the mapping closes: Android shared
+    storage may not support anonymous/unlinked files or path-based statvfs.
+    The app supplies its private cache directory. Writes report ENOSPC directly.
     """
-    directory = directory or os.environ.get('DM_FORGE_TEMP') or None
     total = sum(raw for raw, _, _ in chunks)
-    with tempfile.TemporaryFile(dir=directory) as stream:
-        free = shutil.disk_usage(directory or tempfile.gettempdir()).free
-        if total > free: raise ValueError('not enough temporary space for Forge block')
-        for raw, stored, at in chunks:
-            c = d[at:at+stored]
-            decoded = c if raw == stored else lzo1x(c, raw)
-            if len(decoded) != raw: raise ValueError('Forge decoded chunk size mismatch')
-            stream.write(decoded)
-        stream.flush()
-        with mmap.mmap(stream.fileno(), total, access=mmap.ACCESS_READ) as view:
+    if total <= SPOOL:
+        yield b''.join(decoded_chunks(d, chunks))
+        return
+    directory = directory or os.environ.get('DM_FORGE_TEMP') or os.environ.get('TMPDIR') or None
+    try:
+        stream = tempfile.NamedTemporaryFile(prefix='forge-', dir=directory)
+    except OSError as e:
+        raise OSError(f'Forge spool create in {directory!r}: {e}') from e
+    with stream:
+        try:
+            for decoded in decoded_chunks(d, chunks):
+                stream.write(decoded)
+            stream.flush()
+            view = mmap.mmap(stream.fileno(), total, access=mmap.ACCESS_READ)
+        except OSError as e:
+            raise OSError(f'Forge spool write/map ({total} bytes, {stream.name}): {e}') from e
+        with view:
             yield view
 
 

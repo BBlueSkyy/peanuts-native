@@ -90,7 +90,7 @@ class ForgeV27Tests(unittest.TestCase):
                    + struct.pack('<HBHHH', 1, 0, 0x8000, 0x8000, 2)
                    + struct.pack('<HHHH', 3, 3, 3, 3)
                    + bytes(4) + b'abc' + bytes(4) + b'def')
-        with mock.patch.object(forge, 'MAX_BLOCK', 3):
+        with mock.patch.object(forge, 'MAX_BLOCK', 3), mock.patch.object(forge, 'SPOOL', 0):
             layouts = list(forge.block_layouts(payload, 0, len(payload)))
             with forge.decoded_view(payload, layouts[0][1]) as view:
                 self.assertEqual(view[:], b'abcdef')
@@ -100,10 +100,28 @@ class ForgeV27Tests(unittest.TestCase):
     def test_temporary_view_closed_on_scanner_error(self):
         payload = struct.pack('<II', 4, 0) + block(b'abc')
         chunks = list(forge.block_layouts(payload, 0, len(payload)))[0][1]
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(RuntimeError), mock.patch.object(forge, 'SPOOL', 0):
             with forge.decoded_view(payload, chunks) as view:
                 raise RuntimeError('scanner failed')
         self.assertTrue(view.closed)
+
+    def test_small_blocks_need_no_temporary_files(self):
+        payload = struct.pack('<II', 4, 0) + block(b'abc')
+        chunks = list(forge.block_layouts(payload, 0, len(payload)))[0][1]
+        with mock.patch.object(forge.tempfile, 'NamedTemporaryFile', side_effect=FileNotFoundError):
+            with forge.decoded_view(payload, chunks) as view:
+                self.assertEqual(view, b'abc')
+
+    def test_large_spool_does_not_require_path_statvfs(self):
+        import tempfile
+        payload = struct.pack('<II', 4, 0) + block(b'abc')
+        chunks = list(forge.block_layouts(payload, 0, len(payload)))[0][1]
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(forge, 'SPOOL', 0):
+            with mock.patch('shutil.disk_usage', side_effect=FileNotFoundError):
+                with forge.decoded_view(payload, chunks, directory) as view:
+                    self.assertEqual(view[:], b'abc')
+            self.assertTrue(view.closed)
+            self.assertEqual(list(pathlib.Path(directory).iterdir()), [])
 
     def test_archive_over_one_gibibyte(self):
         import tempfile, mmap
@@ -143,6 +161,16 @@ class ForgeV27Tests(unittest.TestCase):
         with __import__('tempfile').TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / 'cross.forge'; path.write_bytes(archive(payload))
             rel, keys, pairs, extra = ss.scan_file((str(path), 'cross.forge'))
+            # Exercise the same virtual NUP path as Android, not only loose files.
+            import test_nup
+            root = pathlib.Path(directory) / 'dump'; test_nup.dump(root)
+            (root / 'base/romfs/cross.forge').write_bytes(path.read_bytes())
+            for name, opts in [('raw', ['--raw']), ('default', [])]:
+                if name == 'default' and not test_nup.have_zstd(): continue
+                packed = test_nup.write_nup(root, pathlib.Path(directory) / (name + '.nup'), *opts)
+                virtual = str(packed) + ':base/romfs/cross.forge'
+                with self.subTest(nup=name), mock.patch.object(forge, 'SPOOL', 0):
+                    self.assertEqual(ss.scan_file((virtual, 'cross.forge')), (rel, keys, pairs, extra))
         self.assertEqual(extra, {})
         self.assertEqual(len(keys), 3)
         self.assertEqual(len(pairs), 1) # only the genuine two-stage variation

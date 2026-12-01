@@ -1075,8 +1075,10 @@ public final class PackService extends Service {
         stepLog(j, s + ": " + mem.why);
         if (j.memLevel() > 0 && (s.equals("split") || s.equals("shaders"))) j.stepNote(s, "slower this time, to use less memory");
         PackEngine.setenv("DM_GAME", j.titleId());
-        // PEANUTS: Forge's incremental decode storage, scoped to the active job.
-        File forgeTemp = new File(od, "forge-temp"); forgeTemp.mkdirs();
+        // PEANUTS: use app-private storage for mapped Forge decode scratch, not shared storage/FUSE.
+        File forgeTemp = new File(getCacheDir(), "forge-temp");
+        if (!forgeTemp.isDirectory() && !forgeTemp.mkdirs() && !forgeTemp.isDirectory())
+            throw new IOException("Cannot create Forge temporary directory: " + forgeTemp);
         PackEngine.setenv("DM_FORGE_TEMP", forgeTemp.getPath());
         PackEngine.setenv("DM_REWRITE_J", "1");
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));

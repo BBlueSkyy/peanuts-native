@@ -3676,6 +3676,9 @@ def scan_file(args):
         return scan_file_in(args)
     except (Exception, SystemExit) as e:   # red() is a SystemExit
         why = unreadable_why(e, args[1])
+        if args[1].lower().endswith('.forge'):
+            import traceback
+            traceback.print_exc()  # PEANUTS: retain the failing operation for on-device Forge I/O errors
         print(f'[RED] {why} (its shaders are left out)', flush=True)
         return args[1], {}, set(), ('unreadable', why)
 
