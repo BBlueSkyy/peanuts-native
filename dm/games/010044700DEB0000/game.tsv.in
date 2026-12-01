@@ -1,0 +1,22 @@
+# Experimental profile seed; not a registered game.tsv until the dump survey fills the required keys.
+# Evidence: nxnative #1248 and #1378, base v0 (1.0.0), SDK 8.2.0.
+# No build IDs, module list, RomFS marker or memory layout have been verified on Android.
+
+# ---- Identity ----
+title_id	010044700DEB0000
+program_id	010044700DEB0000
+
+# ---- App ----
+name	Assassin's Creed: The Rebel Collection
+ipa	AssassinsCreedTheRebelCollection.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# Observed base version: v0 / 1.0.0. Register the build row only after surveying the NSOs.
+
+# ---- Files and memory ----
+# Derive modules, romfs_marker, mem_reserve, mem_alias, mem_stack, app_pool and sys_resource from the dump survey.
+
+# ---- Shader split ----
+# Scimitar v27 Forge archives require bounded LZO1X extraction before scanning.
+shader_note	Assassin's Creed IV: Black Flag (experimental, Android unverified)
