@@ -1,18 +1,16 @@
 # Assassin's Creed: The Rebel Collection (`010044700DEB0000`)
 
-Experimental Android bring-up for Black Flag; not a registered or release-supported profile. `game.tsv.in` records the known identity only. Base v0 (1.0.0), SDK 8.2.0, Anvil/Scimitar, NVN. No Android run or shader compilation has been performed.
+Experimental Android bring-up for Black Flag, base v0 (1.0.0), NintendoSDK 8.2.0, Anvil/Scimitar, NVN. Registered profile only; not release-supported. No Android run or shader compilation has been performed.
 
-## Evidence
+## Verified base dump survey
 
-- [nxnative #1248](https://github.com/seedds/nxnative/issues/1248): the collection launcher calls `nn::oe::ExecuteProgram` with index 0 and a launch parameter beginning `/launcher:off`. The operation must not return; the guest executes UDF if it does. Black Flag needs same-program relaunch with the parameter preserved, not a patch that skips the UDF. Rogue remains outside this bring-up.
-- [nxnative #1378](https://github.com/seedds/nxnative/issues/1378): a local Mac/Metal candidate scanned 147,601 shader keys after bounded Scimitar v27 Forge/LZO1X extraction. Two observed vertex/fragment pairs required output padding at location 3. Opening ship combat was reached; the full campaign was not tested. The local profile and exact pair keys were not published in the report.
-- [nxnative shared archive reader and padding](https://github.com/seedds/nxnative/commit/5e907fb80): upstream subsequently added shared Scimitar handling. Its maintainer explicitly requested a separate Rebel Collection retest.
+The two programs have separate NPDM identities and control metadata associations. The first program is the Black Flag executable, index 0 (`010044700DEB0000`); its RomFS index lists 120 files including 28 Forge archives, `DataNX.forge` and `videos/ac4bf_logo.bik`. The second program, index 1 (`010044700DEB0001`), has a different main build and an index of 11 files including `videos/acr_logo.bik` but no Forge archive. Do not treat it as another version of program 0. The control metadata displays 1.0.0 and 1.0 respectively.
 
-## Android prerequisites
+Both ExeFS layouts have main, rtld and sdk only. The first main's NSO build ID begins `85f5d5ab6187f60289071e09d41163e22`; the shared SDK begins `3ae34e689d7a35f13cbf42bfd672af8b5`. The second main begins `3def0e36aa8c659218c86f040cba74e08`. Both NPDMs specify ARM64 and zero system resource. The first main imports SetMemoryHeapSize, ExecuteProgram, TryPopLaunchParameter, named OpenDisplay and nvnBootstrapLoader. The initial memory configuration uses the non-VAM heap rule from profile_guess.py, not a runtime measurement. The supplied RomFS index contains paths only, no archive payloads.
 
-1. Survey the user's base dump using `scripts/build_ipa_from_nsp.py --survey-only`: record actual module build IDs and imports, NPDM memory requirements, and RomFS paths. Complete the generated provisional profile using verified facts, then register it as `game.tsv` and add its row to the games table.
-2. Audit and adapt the shared Forge reader to the Android preparation path, including bounded version-1 and version-2 chunk lengths, LZO decoding, and deduplication. Generate shader tables from the local dump; do not commit game assets or binaries.
-3. Implement the non-returning index-0 relaunch with parameter and previous-program state in the Android lifecycle. The current fork's `hle_oe.c` logs and returns for ExecuteProgram; do not declare support until the launcher transition works.
-4. Validate SPIR-V and test the launcher and opening ship fight on Android 12, using system and Turnip drivers. Capture missing keys or interface mismatches before adding per-game pair rows. Keep Rogue and full multiprogram support separate.
+## Evidence and remaining work
 
-The seed is deliberately inactive: a guessed module list, memory configuration or build ID would override the existing survey-driven preparation with unverified values.
+- [nxnative #1248](https://github.com/seedds/nxnative/issues/1248): the collection launcher calls `nn::oe::ExecuteProgram` with index 0 and a launch parameter beginning `/launcher:off`. The operation must not return; the guest executes UDF if it does. Black Flag needs same-program relaunch with the parameter preserved, not a patch that skips the UDF. The current fork's Android host still logs and returns. Full multiprogram support and Rogue remain separate work.
+- [nxnative #1378](https://github.com/seedds/nxnative/issues/1378): a local Mac/Metal candidate scanned 147,601 shader keys after bounded Scimitar v27 Forge/LZO1X extraction. Two observed vertex/fragment pairs required output padding at location 3. Opening ship combat was reached; the full campaign was not tested. The exact pair keys were not published in the report.
+- [nxnative shared reader](https://github.com/seedds/nxnative/commit/5e907fb80): adapt the archive-aware scanner to Android Prepare, including bounded version-1 and version-2 chunk lengths, LZO decoding and deduplication. A real Forge sample is needed to verify this title's layout; no shader tables have been fabricated.
+- Validate rewrite, shader extraction, SPIR-V, launcher transition and opening gameplay on Android 12 with the system and Turnip drivers. Keep the title off the release list until tested.
