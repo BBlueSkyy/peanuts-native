@@ -431,3 +431,8 @@ dm/games/01003DD00D658000/shader_pairs.tsv	Bulletstorm generated metadata table;
 dm/games/01003DD00D658000/shader_facts.tsv	Bulletstorm generated metadata table; preserve exact splitter bytes and input stamp.
 dm/games/01003DD00D658000/bf_want.tsv	Bulletstorm generated metadata table; preserve exact splitter bytes and input stamp.
 dm/games/01003DD00D658000/pso_manifest.tsv	Bulletstorm generated metadata table; preserve exact splitter bytes and input stamp.
+
+dm/games/0100DE70085E8000/shader_map.tsv	Outlast 2 splitter-generated metadata; preserve exact bytes and input digest.
+dm/games/0100DE70085E8000/shader_facts.tsv	Outlast 2 splitter-generated metadata; preserve exact bytes and input digest.
+dm/games/0100DE70085E8000/shader_pairs.tsv	Outlast 2 splitter-generated metadata; preserve exact bytes and input digest.
+dm/games/0100DE70085E8000/pso_pairs.tsv	Outlast 2 splitter-generated metadata; preserve exact bytes and input digest.

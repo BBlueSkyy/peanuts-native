@@ -41,13 +41,14 @@ from typing import Any   # PEANUTS(upstream-candidate): borrowed functions join 
 HERE = os.path.dirname(os.path.abspath(__file__)); GFX = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import dmsh_chain, dmsh_abi as abi, dmsh_ampere, split_pool, tool_lock, vk_android_spv as spv, vk_android_delta as delta
+sys.path.insert(0, os.path.join(HERE, '../../peanuts/reuse')); import spv_caps as pn_spv_caps   # PEANUTS: geometry builtin declarations
 
 try: from compression import zstd   # Python 3.14; before it, pip install backports.zstd (shader_split.py needs it too)
 except ImportError:
     try: from backports import zstd   # pyright: ignore[reportMissingImports]
     except ImportError: zstd = None
 ABI_VK = os.path.join(GFX, 'nvn', 'dmsh_abi_vk.h'); HEADER_VK = os.path.join(GFX, 'nvn', 'dmsh_chain_vk.h')
-VK_FILES = ['tools/vk_android_build.py', 'tools/vk_android_spv.py', 'tools/vk_android_delta.py', 'nvn/dmsh_abi_vk.h']
+VK_FILES = ['tools/vk_android_build.py', 'tools/vk_android_spv.py', 'tools/vk_android_delta.py', 'nvn/dmsh_abi_vk.h', '../peanuts/reuse/spv_caps.py']   # PEANUTS: the helper's output participates in the chain digest
 SAME_TSV = os.path.join(HERE, 'vk_android_same.tsv')
 vk_values = delta.vk_values
 
@@ -670,6 +671,7 @@ def finish(key, w, job, c1):
     vcull = stage == 'gs' and spv.private_viewport_mask(m)   # before strip_unused_caps: the capability goes with the output
     dropped = spv.strip_unused_caps(m)
     added = spv.formatless_storage_caps(m)
+    added += pn_spv_caps.geometry_viewport(m, spv)   # PEANUTS: retain geometry ViewportIndex with its required capability
     added += spv.extended_format_caps(m)   # PEANUTS: the capability of an image format outside the base set (vk_android_spv.py)
     spv.workgroup_plain_arrays(m)   # PEANUTS: no ArrayStride on a workgroup variable's type (vk_android_spv.py)
     n_precise = spv.precise_minmax(m)
