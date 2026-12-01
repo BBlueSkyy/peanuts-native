@@ -7,7 +7,7 @@ ipa	AssassinsCreedTheRebelCollection.ipa
 app_category	public.app-category.games
 
 # Build IDs are the first 16 bytes of the NSO header, as used by game.py.
-build	v0	1.0.0	main=85f5d5ab6187f60289071e09d41163e22	sdk=3ae34e689d7a35f13cbf42bfd672af8b5
+build	v0	1.0.0	main=85f5d5ab6187f60289071e09d41163e2	sdk=3ae34e689d7a35f13cbf42bfd672af8b
 package	v0
 shader_versions	v0
 modules	main sdk
