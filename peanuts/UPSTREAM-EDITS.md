@@ -1,5 +1,7 @@
 # Upstream edits — marker status and contribution candidates
 
+- Black Flag experimental bring-up: bounded v27 Forge extraction and independent-stage deduplication in `shader_split.py`; complete local survey profiles in the shader reuse wrapper and packer; index-zero binary launch state in `hle_oe.c`, Android JNI and `ProgramRelaunch`; named Default display opening in `hle_vi.c`; primary CNMT content selection in the importer. General mechanisms are contribution candidates. Full Android runtime and shader translation remain unverified.
+
 - Upstream candidate: Vulkan direct texture and sampler bindings resolve against the executing queue’s descriptor pools. The CPU registry retains sparse texture IDs beyond one full pool without enlarging GPU tables. Trails through Daybreak II rotates three such pools.
 
 - Scarlet and Violet 4.0.0 and Kakarot 1.70 add game profiles and generated shader tables. The PC splitter accepts build-specific regular variation pairs, and the packer loads optional shader keys once per split. The host adds elapsed integer timing rows and offline Bluetooth replies.

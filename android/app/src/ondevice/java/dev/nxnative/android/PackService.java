@@ -1075,6 +1075,9 @@ public final class PackService extends Service {
         stepLog(j, s + ": " + mem.why);
         if (j.memLevel() > 0 && (s.equals("split") || s.equals("shaders"))) j.stepNote(s, "slower this time, to use less memory");
         PackEngine.setenv("DM_GAME", j.titleId());
+        // PEANUTS: Forge's incremental decode storage, scoped to the active job.
+        File forgeTemp = new File(od, "forge-temp"); forgeTemp.mkdirs();
+        PackEngine.setenv("DM_FORGE_TEMP", forgeTemp.getPath());
         PackEngine.setenv("DM_REWRITE_J", "1");
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));
         // PEANUTS: the split's J is its process pool, one worker per fast core (CpuCores), the workers nxpack_worker (dm/peanuts/pack_worker, unpacked with the Python home) run
@@ -1226,6 +1229,11 @@ public final class PackService extends Service {
 
     private String splitMatchesProfile(Job j, File split) {
         if (engine.simulated()) return null;
+        // PEANUTS: experimental survey tables never limit the full local scan.
+        try {
+            for (String line : Files.readAllLines(new File(PackNative.repo(), "dm/games/" + j.titleId() + "/game.tsv").toPath(), StandardCharsets.UTF_8))
+                if (line.equals("shader_scan\tfull")) return null;
+        } catch (IOException e) { return "The game profile could not be read: " + e.getMessage(); }
         File have = new File(split, "shader_map.tsv");
         try {
             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");

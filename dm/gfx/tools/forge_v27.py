@@ -1,5 +1,10 @@
 """Bounded Scimitar v27 Forge reader for LZO1X blocks (no native dependency)."""
 import struct
+import contextlib
+import mmap
+import tempfile
+import shutil
+import os
 
 MAGIC = b'scimitar\0'
 BLOCK = bytes.fromhex('33aafb5799fa0410')
@@ -71,6 +76,7 @@ def entries(d):
     hdr = struct.unpack_from('<Q', d, 13)[0]
     if not 21 <= hdr <= len(d) - 44: raise ValueError('Forge data header outside file')
     count = struct.unpack_from('<I', d, hdr)[0]
+    if count > len(d) // 212: raise ValueError('Forge entry count exceeds file capacity')
     tab = struct.unpack_from('<q', d, hdr + 36)[0]
     seen = set(); out = []
     while tab != -1:
@@ -86,24 +92,75 @@ def entries(d):
             out.append((off,size,name))
         tab = nxt
     if len(out) != count: raise ValueError('Forge entry count mismatch')
+    ranges = sorted((off, off + size) for off, size, _ in out if size)
+    if any(b > c for (_, b), (c, _) in zip(ranges, ranges[1:])):
+        raise ValueError('overlapping Forge entries')
     return out
 
 
-def decoded_blocks(d, off, size):
-    if not 0 <= off <= len(d) or not 0 <= size <= len(d)-off: raise ValueError('Forge entry outside file')
-    end = off + size; p = off
-    while (p := d.find(BLOCK, p, end)) >= 0:
-        if p + 17 > end: raise ValueError('truncated Forge block')
+def block_layouts(d, off, size):
+    """Validate the length-prefixed dependencies, then walk contiguous blocks.
+
+    Dependency payloads have several schemas; their declared byte extent is the
+    authority. Never search through them (or damaged data) for compression magic.
+    GlobalMetaFile is archive metadata, not a compressed entry; callers skip it.
+    """
+    if not 0 <= off <= len(d) or not 0 <= size <= len(d)-off:
+        raise ValueError('Forge entry outside file')
+    end = off + size
+    if size < 8: raise ValueError('truncated Forge dependency header')
+    dep = struct.unpack_from('<I', d, off)[0]
+    if dep < 4 or dep > size - 4: raise ValueError('Forge dependencies outside entry')
+    p = off + 4 + dep
+    if p == end: raise ValueError('Forge entry has no compression blocks')
+    while p < end:
+        if p + 17 > end or d[p:p+8] != BLOCK:
+            raise ValueError('invalid or truncated Forge block header')
         ver, typ, _, _, n = struct.unpack_from('<HBHHH', d, p+8)
-        if typ != 0 or ver not in (1,2): raise ValueError('unsupported Forge compression')
+        if typ != 0 or ver not in (1, 2): raise ValueError('unsupported Forge compression')
+        if not n: raise ValueError('empty Forge chunk table')
         fmt = '<HH' if ver == 1 else '<II'; stride = struct.calcsize(fmt)
         q = p + 17 + stride*n
         if q > end: raise ValueError('truncated Forge chunk table')
-        out = bytearray()
+        chunks = []
         for i in range(n):
             raw, stored = struct.unpack_from(fmt, d, p+17+stride*i)
-            if raw > MAX_BLOCK-len(out) or q+4+stored > end: raise ValueError('Forge chunk outside bounds')
-            c = bytes(d[q+4:q+4+stored]); q += 4+stored
-            out.extend(c if raw == stored else lzo1x(c, raw))
-        yield p-off, bytes(out)
+            # Keep the existing decode allocation bound per chunk; large blocks
+            # are streamed to disk instead of growing a whole-block allocation.
+            if not 0 < raw <= MAX_BLOCK or not stored or stored > MAX_BLOCK or q+4+stored > end:
+                raise ValueError('Forge chunk outside bounds')
+            if raw > 256 * stored: raise ValueError('impossible LZO expansion ratio')
+            chunks.append((raw, stored, q+4)); q += 4+stored
+        yield p-off, chunks
         p = q
+
+
+@contextlib.contextmanager
+def decoded_view(d, chunks, directory=None):
+    """One decoded block backed by an unlinked temporary file, one chunk in RAM.
+
+    Mapping preserves random-access container pointers and shaders crossing chunk
+    boundaries. The mapping and file are closed even when the scanner raises.
+    """
+    directory = directory or os.environ.get('DM_FORGE_TEMP') or None
+    total = sum(raw for raw, _, _ in chunks)
+    with tempfile.TemporaryFile(dir=directory) as stream:
+        free = shutil.disk_usage(directory or tempfile.gettempdir()).free
+        if total > free: raise ValueError('not enough temporary space for Forge block')
+        for raw, stored, at in chunks:
+            c = d[at:at+stored]
+            decoded = c if raw == stored else lzo1x(c, raw)
+            if len(decoded) != raw: raise ValueError('Forge decoded chunk size mismatch')
+            stream.write(decoded)
+        stream.flush()
+        with mmap.mmap(stream.fileno(), total, access=mmap.ACCESS_READ) as view:
+            yield view
+
+
+def decoded_blocks(d, off, size):
+    """Compatibility bytes iterator for small callers; the scanner uses views."""
+    for pos, chunks in block_layouts(d, off, size):
+        if sum(raw for raw, _, _ in chunks) > MAX_BLOCK:
+            raise ValueError('Forge block requires incremental decoded_view')
+        with decoded_view(d, chunks) as view:
+            yield pos, view[:]

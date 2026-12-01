@@ -228,6 +228,8 @@ class Shaders:
         old = self.uniq.get(key)
         if old is None: self.uniq[key] = entry(where, st, ctl, code, key)
         elif old[4][0] != shader_sig(ctl, code): red(f'key {key} is the same but the control section or code area differs ({where})')
+        elif '#forge-single' in where and '#forge-single' not in old[0]:
+            self.uniq[key] = (old[0] + '#forge-single', *old[1:]) # PEANUTS: dedup must retain independent-stage use
     def extend(self, items):
         for x in items: self.append(x)
     def __iadd__(self, items): self.extend(items); return self
@@ -3377,9 +3379,9 @@ def scan_blob(d, label, out, depth=0, left=None):
         if m.start() + 0x20 > len(d): continue   # too near the end for a BNSH header
         size = struct.unpack_from('<I', d, m.start() + 0x1c)[0]
         if m.start() + size <= len(d) and d[m.start() + 0x60:m.start() + 0x64] == b'grsc': out.extend(bnsh_shaders(d, m.start(), label))
-    if MGFX in d: out.extend(mgfx_shaders(d, label))
-    if NEEDLE in d: out.extend(needle_shaders(d, label))
-    if SUMO_NX in d or NVNSH in d: out.extend(sumo_shaders(d, label))
+    if d.find(MGFX) >= 0: out.extend(mgfx_shaders(d, label))
+    if d.find(NEEDLE) >= 0: out.extend(needle_shaders(d, label))
+    if d.find(SUMO_NX) >= 0 or d.find(NVNSH) >= 0: out.extend(sumo_shaders(d, label))
 
 def group(label):
     """source group (second half of the package file name)"""
@@ -3739,7 +3741,7 @@ def scan_file_in(args):
     if ext in ('.data', '.patch', '.debug', '.nxpc') and os.path.exists(stem + '.dict'): return rel, {}, set(), {}   # read through its Next Level Games index (nlg_shaders)
     with open(path, 'rb') as f: head = f.read(16)
     found = Shaders(); trees = {}
-    if head[:13] == b'scimitar\0\x1b\0\0\0':
+    if head[:9] == b'scimitar\0':
         # Scimitar v27: map the archive, decode one bounded block at a time.
         from romfs import mmap
         import forge_v27
@@ -3749,9 +3751,10 @@ def scan_file_in(args):
         try:
             with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
                 for i, (off, size, name) in enumerate(forge_v27.entries(d)):
-                    for pos, blob in forge_v27.decoded_blocks(d, off, size):
-                        scan_blob(blob, f'/{rel}#forge-entry{i}@{pos:x}', found)
-                        del blob
+                    if name == 'GlobalMetaFile': continue
+                    for pos, chunks in forge_v27.block_layouts(d, off, size):
+                        with forge_v27.decoded_view(d, chunks) as blob:
+                            scan_blob(blob, f'/{rel}#forge-entry{i}@{pos:x}', found)
         finally:
             if LARGE_LOCK is not None: LARGE_LOCK.release()
         return rel, uniq_keys(found), var_pairs(found), trees
@@ -4366,7 +4369,7 @@ def main():
     rd = os.environ.get('DM_SPLIT_RESUME')   # the phone's split (PackService): kept results from a stopped run
     inputs = sys.argv[1:3] + sys.argv[8:]   # the inputs only (RomFS, main and DLC; not the output paths), and main's size and time with the jobs: main gives Unity's common strings to every scan
     mains = [(m, 'main') for m in main_v]
-    targeted = os.environ.get('DM_SPLIT_TARGETED') == '1'
+    targeted = os.environ.get('DM_SPLIT_TARGETED') == '1' and GAME.get('shader_scan', '') != 'full'
     out = None
     if targeted:
         version = single_shader_version(main_v)   # PEANUTS: a profile can combine several builds while Prepare splits just one
@@ -4664,6 +4667,8 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
             if key in keys:
                 old = keys[key]
                 if old[4][0] != v[4][0]: red(f'key {key} is the same but the control section or code area differs ({v[0]} / {old[0]})')
+                if '#forge-single' in v[0] and '#forge-single' not in old[0]:
+                    keys[key] = old = (old[0] + '#forge-single', *old[1:]) # PEANUTS: also across archive jobs
                 if old[0].startswith('/aoc/') and not v[0].startswith('/aoc/'): per_src[group(old[0])] -= 1; keys[key] = v; per_src[group(v[0])] += 1
                 continue
             keys[key] = v; per_src[group(v[0])] += 1
@@ -4718,6 +4723,7 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
 def write_outputs(t, pkg, mapout, factsout, pairsout, psopairsout):
     """The package (each record written as it is made: the package is never in memory whole) and the tables of split_tables"""
     bad = t['bad']
+    if bad and GAME.get('shader_scan', '') == 'full': red(f'full shader scan has {len(bad)} unreadable files: {bad[0]}') # PEANUTS: never publish a partial local profile
     if bad: print(f'[RED] {len(bad)} file(s) could not be read, their shaders are left out (first: {bad[0]})', flush=True)   # build_ipa_from_nsp.py reads this line
     for why in bad: print(f'unreadable: {why}', flush=True)   # each one, also those a resumed split kept: the phone's shaders step says why the map differs (PackService.splitMatchesProfile)
     keys = t['keys']

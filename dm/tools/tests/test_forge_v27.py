@@ -41,25 +41,25 @@ class ForgeV27Tests(unittest.TestCase):
                 forge.lzo1x(data, size)
 
     def test_index_and_both_chunk_widths(self):
-        payload = b'prefix' + block(b'AAAA', encoded=b'\x12A\x40\0\x11\0\0') + block(b'abc', 2)
+        payload = struct.pack('<II', 4, 0) + block(b'AAAA', encoded=b'\x12A\x40\0\x11\0\0') + block(b'abc', 2)
         # The LZO encoding above is larger than the output; it still represents a compressed chunk.
         d = archive(payload)
         (off, size, name), = forge.entries(d)
         self.assertEqual((size, name), (len(payload), 'Test'))
         self.assertEqual(list(forge.decoded_blocks(d, off, size)),
-                         [(6, b'AAAA'), (6 + len(block(b'AAAA', encoded=b'\x12A\x40\0\x11\0\0')), b'abc')])
+                         [(8, b'AAAA'), (8 + len(block(b'AAAA', encoded=b'\x12A\x40\0\x11\0\0')), b'abc')])
 
     def test_decoded_block_budget(self):
-        payload = (forge.BLOCK + struct.pack('<HBHHH', 1, 0, 0x8000, 0x8000, 2)
+        payload = (struct.pack('<II', 4, 0) + forge.BLOCK + struct.pack('<HBHHH', 1, 0, 0x8000, 0x8000, 2)
                    + struct.pack('<HHHH', 3, 3, 3, 3)
                    + bytes(4) + b'abc' + bytes(4) + b'def')
         with mock.patch.object(forge, 'MAX_BLOCK', 6):
-            self.assertEqual(list(forge.decoded_blocks(payload, 0, len(payload))), [(0, b'abcdef')])
+            self.assertEqual(list(forge.decoded_blocks(payload, 0, len(payload))), [(8, b'abcdef')])
         with mock.patch.object(forge, 'MAX_BLOCK', 5), self.assertRaises(ValueError):
             list(forge.decoded_blocks(payload, 0, len(payload)))
 
     def test_truncation_and_cycle(self):
-        d = archive(block(b'abc'))
+        d = archive(struct.pack('<II', 4, 0) + block(b'abc'))
         with self.assertRaises(ValueError):
             forge.entries(d[:-1])
         broken = bytearray(d)
@@ -69,6 +69,86 @@ class ForgeV27Tests(unittest.TestCase):
         off, size, _ = forge.entries(d)[0]
         with self.assertRaises(ValueError):
             list(forge.decoded_blocks(d, off, size-1))
+
+    def test_dependencies_and_no_resynchronization(self):
+        good = struct.pack('<II', 4, 0) + block(b'abc')
+        for bad in (struct.pack('<I', 0xffffffff) + good[4:],
+                    struct.pack('<I', 0) + good[4:], good[:8] + b'garbage' + good[8:],
+                    good + b'trailing corruption', good[:-1]):
+            with self.subTest(bad=bad[:16]), self.assertRaises(ValueError):
+                list(forge.block_layouts(bad, 0, len(bad)))
+
+    def test_malformed_chunks(self):
+        for raw, stored in ((0, 1), (1, 0), (forge.MAX_BLOCK + 1, 1), (257, 1)):
+            payload = (struct.pack('<II', 4, 0) + forge.BLOCK
+                       + struct.pack('<HBHHHII', 2, 0, 0x8000, 0x8000, 1, raw, stored) + bytes(5))
+            with self.subTest(raw=raw, stored=stored), self.assertRaises(ValueError):
+                list(forge.block_layouts(payload, 0, len(payload)))
+
+    def test_incremental_block_exceeds_bytes_budget(self):
+        payload = (struct.pack('<II', 4, 0) + forge.BLOCK
+                   + struct.pack('<HBHHH', 1, 0, 0x8000, 0x8000, 2)
+                   + struct.pack('<HHHH', 3, 3, 3, 3)
+                   + bytes(4) + b'abc' + bytes(4) + b'def')
+        with mock.patch.object(forge, 'MAX_BLOCK', 3):
+            layouts = list(forge.block_layouts(payload, 0, len(payload)))
+            with forge.decoded_view(payload, layouts[0][1]) as view:
+                self.assertEqual(view[:], b'abcdef')
+            self.assertTrue(view.closed)
+            with self.assertRaises(ValueError): list(forge.decoded_blocks(payload, 0, len(payload)))
+
+    def test_temporary_view_closed_on_scanner_error(self):
+        payload = struct.pack('<II', 4, 0) + block(b'abc')
+        chunks = list(forge.block_layouts(payload, 0, len(payload)))[0][1]
+        with self.assertRaises(RuntimeError):
+            with forge.decoded_view(payload, chunks) as view:
+                raise RuntimeError('scanner failed')
+        self.assertTrue(view.closed)
+
+    def test_archive_over_one_gibibyte(self):
+        import tempfile, mmap
+        payload = struct.pack('<II', 4, 0) + block(b'abc', 2)
+        header = bytearray(archive(payload))
+        off = (1 << 30) + 4096
+        struct.pack_into('<Q', header, 0x80, off)
+        with tempfile.TemporaryFile() as stream:
+            stream.write(header); stream.seek(off); stream.write(payload); stream.flush()
+            with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                entry, = forge.entries(data)
+                self.assertEqual(list(forge.decoded_blocks(data, *entry[:2])), [(8, b'abc')])
+
+    def test_v2_wide_sizes(self):
+        raw = b'x' * 70000
+        payload = struct.pack('<II', 4, 0) + block(raw, 2)
+        self.assertEqual(list(forge.decoded_blocks(payload, 0, len(payload))), [(8, raw)])
+
+    def test_real_scanner_cross_chunk_and_independent_stage_cover(self):
+        sys.path.insert(0, str(pathlib.Path(__file__).parent))
+        from test_split_targeted import bnsh, vs, ps, ss
+        v, p = vs(7), ps(8)
+        both = bnsh(v, p)
+        # The fragment reads location 3; each independent vertex must cover it.
+        code = bytearray(p[1]); struct.pack_into('<I', code, 0x48, 0x01000000)
+        separate = bytearray(bnsh(v, (p[0], bytes(code))))
+        struct.pack_into('<Q', separate, 0x148 + 8 * 4, 0)
+        vertex = bytes(separate)
+        fragment = bytearray(bnsh(v, (p[0], bytes(code))))
+        struct.pack_into('<Q', fragment, 0x148, 0)
+        raw = both + vertex + bytes(fragment)
+        cut = len(both) + 3  # the second BNSH signature crosses a Forge chunk boundary
+        payload = (struct.pack('<II', 4, 0) + forge.BLOCK
+                   + struct.pack('<HBHHH', 1, 0, 0x8000, 0x8000, 2)
+                   + struct.pack('<HHHH', cut, cut, len(raw)-cut, len(raw)-cut)
+                   + bytes(4) + raw[:cut] + bytes(4) + raw[cut:])
+        with __import__('tempfile').TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / 'cross.forge'; path.write_bytes(archive(payload))
+            rel, keys, pairs, extra = ss.scan_file((str(path), 'cross.forge'))
+        self.assertEqual(extra, {})
+        self.assertEqual(len(keys), 3)
+        self.assertEqual(len(pairs), 1) # only the genuine two-stage variation
+        cover_pairs, cover = ss.separable_pairs(keys)
+        self.assertTrue(cover_pairs)
+        self.assertTrue(any(3 in ss.ps_inputs(keys[key][3]) for key in cover))
 
 
 if __name__ == '__main__':

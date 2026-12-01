@@ -22,6 +22,7 @@ mem_stack	0x10000000
 app_pool	0xCD500000
 sys_resource	0x0
 
-# No shader coverage claimed; Forge archives are not present in the survey input.
+# Partial survey tables are evidence only; Prepare scans and translates the complete dump.
+shader_scan	full
 shader_groups	DataNX=forge /=romfs
-shader_note	Black Flag Scimitar Forge shaders (experimental, not yet extracted)
+shader_note	Black Flag Scimitar Forge shaders (experimental partial survey)

@@ -793,6 +793,21 @@ def full_check(argv):
 
 
 def main(argv):
+    # PEANUTS: a partial survey profile translates the full local scan's tables.
+    game, _, _ = load_modules()
+    source = game.load()
+    args = argv[1:] if argv[:1] == ['--check'] else argv
+    if source.get('shader_scan', '') == 'full' and len(args) >= 4 and args[:2] == ['--target', 'vulkan']:
+        if len(args) != 4: raise ValueError('full shader scan does not accept a partial shader selection')
+        sys.path.insert(0, str(REPO / 'dm/peanuts/reuse'))
+        import full_scan
+        profile = full_scan.make_profile(source, args[2], Path(args[3]).parent / 'scan-profile')
+        with full_scan.environment(profile):
+            return _main(argv)
+    return _main(argv)
+
+
+def _main(argv):
     saved = os.environ.get('DMSH_VK_DELTA_FROM')
     try: return full_check(argv[1:]) if argv[:1] == ['--check'] else reuse(argv)
     finally:   # the app runs the tools in its own process: the next step finds the environment as the app set it

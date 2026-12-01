@@ -358,6 +358,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - a null read at boot in `nn::os::SdkMutexType` under `nn::gs::sdk::SetGraphicsFrameLengthMode`, called from `nn::oe::SetGraphicsTargetFrameRate`. → [The target frame rate (graphics frame length)](../reference/services.md#the-target-frame-rate-graphics-frame-length)
 - gRPC in Nintendo's online library (NPLN) aborts at startup (`main+0x21f0c7c`) because its poll engine's initializer (`main+0x21f1280`) finds no wakeup fd while socket calls fail offline. → [Eventfds served offline](../reference/services.md#eventfds-served-offline)
 - crash or abort at the first gameplay transition when sending an asynchronous play report (`nn::prepo::PlayReport::Send`). → [An asynchronous play report opens prepo:u](../reference/services.md#an-asynchronous-play-report-opens-prepou)
+- ExecuteProgram returns to a guest UDF; a named VI display opener dereferences an absent service object. → [Non-returning index-zero program relaunch](../reference/services.md#non-returning-index-zero-program-relaunch)
 
 ## Movies
 
@@ -1059,6 +1060,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - `vkCreateComputePipelines` returns `-13` on a module that passes `spirv-val --target-env vulkan1.3`. The compute dispatch cannot run. → [Valid compute SPIR-V rejected by Qualcomm's pipeline compiler](../reference/shaders.md#valid-compute-spir-v-rejected-by-qualcomms-pipeline-compiler)
 - ground or other surfaces that pick their texture by a value the shader computes draw flat, in one placeholder colour or in tile-shaped blocks. No `[RED]` line names it, or only `has no view of shape` lines of a placeholder texture. → [Textures picked from the records of a table all read as one texture](../reference/shaders.md#textures-picked-from-the-records-of-a-table-all-read-as-one-texture)
 - dashed or blocky edges, two pixels wide, along the line where a surface changes from one texture of an array to another (the border between two ground types). → [A texture array indexed per pixel draws broken edges where the index changes](../reference/shaders.md#a-texture-array-indexed-per-pixel-draws-broken-edges-where-the-index-changes)
+- a loose-file scan omits shaders in compressed Scimitar v27 archives; a survey-only profile rejects or limits a later full dump. → [Bounded Forge extraction and complete local shader profiles](../reference/shaders.md#bounded-forge-extraction-and-complete-local-shader-profiles)
 
 ## Game state
 

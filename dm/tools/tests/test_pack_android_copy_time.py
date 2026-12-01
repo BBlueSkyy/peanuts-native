@@ -60,7 +60,7 @@ class CopyTime(unittest.TestCase):
         pack_android.dmsh_chain.write_stamp(str(lib), 'test', 'x')
         out = self.root / 'card' / 'pack'
         args = argparse.Namespace(shader_cache=self.root / 'cache' / 'lib', shader_pkg=None, shader_python=None, in_process=False, J=1)
-        g = argparse.Namespace(id='test', dir=self.root / 'profile')
+        g = argparse.Namespace(id='test', dir=self.root / 'profile', get=lambda key, default='': default)
         copied = []
         real_replace = os.replace
         def replace(a, b): copied.append(Path(b).name); return real_replace(a, b)

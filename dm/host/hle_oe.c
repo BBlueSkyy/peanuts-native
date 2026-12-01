@@ -3,6 +3,7 @@
 // Environment switches: DM_OPMODE=0 handheld / 1 console (default: the profile's op_mode, console unless set; console corresponds to the console-mode render profile); DM_LANG=language code (default en-US; a BCP-47 style tag such as fr-FR is mapped to the console's code, dm_lang_code; the iOS app sets it from the IPA's DMLanguage, main.m).
 #include "hle.h"
 #include <ctype.h>
+#include <unistd.h> // PEANUTS: non-returning program handoff
 
 // The operation mode is runtime state (the front end can change it: iOS overheat downgrade switches to handheld): the single source is here, taken once from DM_OPMODE at startup, the environment variable is not read again afterwards
 #include <stdatomic.h>
@@ -109,15 +110,39 @@ HLE_FORCE("_ZN2nn2oe15EnableRecordingEv", "video recording switch; the host has 
 // Applet resource user ID (ARUID, the number am assigns to this process): the host has no am, and the SDK's own getter returns 0. SDK 20's OpenAudioRenderer (the CPU rendering + manual execution path, sdk+0x221730)
 //   aborts when it gets 0 (The Legend of Zelda: Breath of the Wild 1.9.0); SDK 16 did not check. Report a fixed non-zero ID, used only as an identifier
 HLE_FORCE("_ZN2nn6applet23GetAppletResourceUserIdEv", "applet resource user ID; the host returns a fixed non-zero value", uint64_t, h_applet_Aruid, void) { return 0x80; }
-// Launch parameter (present only when another program launched this one with one; returns bool): the host never passes one
-HLE_FORCE("_ZN2nn2oe21TryPopLaunchParameterEPmPvm", "launch parameter: none", unsigned, h_oe_PopLaunchParam, size_t *out, void *buf, size_t n) { (void)buf; (void)n; if (out) *out = 0; return 0; }
-// Tears of the Kingdom (SDK 20.5.22): the index of the program that launched this one in a multi-program application. The SDK asks the applet proxy, which the host never opens
-// (null read in applet::GetPreviousProgramIndex right after the window setup); -1 = launched from the home menu
-HLE_FORCE("_ZN2nn2oe23GetPreviousProgramIndexEv", "previous program index: launched from HOME, -1", int, h_oe_PrevProgram, void) { return -1; }
-// Launch another program of a multi-program application (Octopath Traveler 0 imports it); on hardware it does not return. The host has only this program: logged, and the game carries on
-HLE_FORCE_BIG("_ZN2nn2oe14ExecuteProgramEiPKvm", "launch another program of the application: the host runs only this one (logged)", void, h_oe_ExecProgram, int index, const void *param, size_t n) {   // PEANUTS: on the big host stack, as it logs (Resident Evil 4 crashed going to Home: the log line ran a game thread off its stack)
-    (void)param; LOG("[RED] oe::ExecuteProgram(%d, %zu bytes of parameters): the host runs only this program; the game carries on", index, n);
+// PEANUTS begin: same-program handoff uses a new Android process. No guest UDF is patched.
+#include "program_launch.h"
+static struct dm_launch_state g_launch;
+static pthread_once_t g_launch_once = PTHREAD_ONCE_INIT;
+static pthread_mutex_t g_launch_mu = PTHREAD_MUTEX_INITIALIZER;
+static void launch_init(void) {
+    if (!dm_launch_init(&g_launch, getenv("DM_LAUNCH_PARAM_HEX"), getenv("DM_PREV_PROGRAM")))
+        die("invalid binary program launch parameter");
 }
+static int (*g_program_handoff)(int previous, const void *param, size_t n);
+__attribute__((visibility("default"))) void nxhost_program_callback(int (*fn)(int, const void *, size_t)) { g_program_handoff = fn; }
+HLE_FORCE("_ZN2nn2oe21TryPopLaunchParameterEPmPvm", "pop the binary parameter once", unsigned, h_oe_PopLaunchParam, size_t *out, void *buf, size_t n) {
+    pthread_once(&g_launch_once, launch_init);
+    pthread_mutex_lock(&g_launch_mu);
+    unsigned got = dm_launch_pop(&g_launch, out, buf, n);
+    pthread_mutex_unlock(&g_launch_mu);
+    return got;
+}
+HLE_FORCE("_ZN2nn2oe23GetPreviousProgramIndexEv", "previous program index, or -1 from HOME", int, h_oe_PrevProgram, void) {
+    pthread_once(&g_launch_once, launch_init); return g_launch.previous;
+}
+HLE_FORCE_BIG("_ZN2nn2oe14ExecuteProgramEiPKvm", "end this program and relaunch index zero; never returns", void, h_oe_ExecProgram, int index, const void *param, size_t n) {
+    if (index != 0 || (DM_GAME_PROGRAM_ID & 0xff) != 0)
+        die("oe::ExecuteProgram: only program-index-zero self-relaunch is available (%d)", index);
+    if (n > DM_LAUNCH_MAX || (n && !param)) die("oe::ExecuteProgram: invalid launch parameter size %zu", n);
+    if (!g_program_handoff) die("oe::ExecuteProgram: front end has no handoff callback");
+    dm_thread_native_wait(1); // This guest thread will never resume; let its peers finish host work.
+    if (!g_program_handoff(0, param, n)) die("oe::ExecuteProgram: front end refused the handoff");
+    LOG("oe::ExecuteProgram(0, %zu bytes): handoff accepted, ending the old process", n);
+    dm_host_shutdown("oe::ExecuteProgram");
+    for (;;) pause(); // Shutdown is non-returning, including a concurrent shutdown.
+}
+// PEANUTS end
 HLE_FORCE("_ZN2nn2oe16DisableRecordingEv", "video recording switch; the host has no system recording", void, h_oe_DisableRec, void) {}
 // Silence the game's sound in system video captures (through am; FINAL FANTASY RESONANCE imports both): the host records nothing
 HLE_FORCE("_ZN2nn2oe13MuteRecordingEv", "mute the sound of system video recording; the host has no system recording", void, h_oe_MuteRec, void) {}

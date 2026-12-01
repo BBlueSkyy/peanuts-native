@@ -1215,5 +1215,35 @@ class ReplacedCheck(unittest.TestCase):
         self.assertTrue(a.exists())
 
 
+class FullLocalScan(Base):
+    def test_complete_local_map_is_built_instead_of_the_partial_survey(self):
+        self.profile(vs=3, ps=2)
+        wanted = set(self.vs + self.ps)
+        for name in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv'):
+            shutil.copyfile(self.prof / name, self.pkg.parent / name)
+        (self.pkg.parent / 'pso_pairs.tsv').write_text('# no supplemental pairs\n')
+        self.profile(vs=1, ps=1)
+        with (self.prof / 'game.tsv').open('a') as stream: stream.write('shader_scan\tfull\n')
+        excluded = self.d / 'excluded'; excluded.write_text(next(iter(wanted)) + '\n')
+        os.environ['DMSH_VK_ABSENT_FILE'] = str(excluded)
+        os.environ['DMSH_VK_REQUIRE_ALL'] = '0'
+        code, runs, library = self.build()
+        self.assertEqual(code, 0)
+        self.assertEqual(set(library), wanted)
+        self.assertEqual(os.environ['DM_GAME'], str(self.prof))
+        self.assertEqual(os.environ['DMSH_VK_REQUIRE_ALL'], '0')
+        self.assertEqual(os.environ['DMSH_VK_ABSENT_FILE'], str(excluded))
+        code, _, resumed = self.build()
+        self.assertEqual(code, 0)
+        self.assertEqual(resumed, library)
+        self.assertEqual(sr.main(['--check', '--target', 'vulkan', str(self.pkg), str(self.out)]), 0)
+
+    def test_complete_scan_refuses_a_subset_request(self):
+        self.profile(vs=2, ps=2)
+        with (self.prof / 'game.tsv').open('a') as stream: stream.write('shader_scan\tfull\n')
+        with self.assertRaisesRegex(ValueError, 'partial shader selection'):
+            self.build(self.vs[0])
+
+
 if __name__ == '__main__':
     unittest.main()

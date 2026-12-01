@@ -68,6 +68,11 @@ else()
     add_test(NAME font_test COMMAND font_test)
     # the meta blocks the .nup writer puts in (issue #158): dumps with control data written by the test (tests/nsp_fixture.h), no game data; also run by
     # peanuts/tests/test_nup_icon.py, which reads its .nups with dm/tools/nup.py and the launcher's Nup
+    # CNMT ordering must never select a different program of a collection.
+    add_executable(cnmt_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/cnmt_test.c ${NXIMPORT_SOURCES})
+    target_include_directories(cnmt_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cnmt_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    add_test(NAME cnmt_test COMMAND cnmt_test)
     add_executable(nup_meta_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/nup_meta_test.c ${NXIMPORT_SOURCES})
     target_include_directories(nup_meta_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(nup_meta_test PRIVATE Threads::Threads ZLIB::ZLIB)
