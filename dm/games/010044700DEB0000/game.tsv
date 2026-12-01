@@ -1,0 +1,27 @@
+# PEANUTS: experimental Black Flag base v0; Android runtime and shader preparation unverified.
+# Only program index 0 is registered. The second program is not a version of this executable.
+title_id	010044700DEB0000
+program_id	010044700DEB0000
+name	Assassin's Creed: The Rebel Collection
+ipa	AssassinsCreedTheRebelCollection.ipa
+app_category	public.app-category.games
+
+# Build IDs are the first 16 bytes of the NSO header, as used by game.py.
+build	v0	1.0.0	main=85f5d5ab6187f60289071e09d41163e22	sdk=3ae34e689d7a35f13cbf42bfd672af8b5
+package	v0
+shader_versions	v0
+modules	main sdk
+romfs_marker	DataNX.forge
+zip_store	.forge:.pck:.bik:.bk2:.metallib
+
+# NPDM system resource = 0; main imports SetMemoryHeapSize.
+# Initial layout follows profile_guess.py for Switch 1 without virtual address memory.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+
+# No shader coverage claimed; Forge archives are not present in the survey input.
+shader_groups	DataNX=forge /=romfs
+shader_note	Black Flag Scimitar Forge shaders (experimental, not yet extracted)
