@@ -134,6 +134,16 @@ else()
     target_link_options(zip_test PRIVATE -static)
   endif()
 endif()
+# nx_icon.c embeds stb_image, which uses pow and other libm functions.
+# Darwin provides these through libSystem and MinGW through its CRT.
+# Link every consumer of NXIMPORT_SOURCES explicitly on Linux and Android.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+  foreach(t nximport nximport_cli comp_test font_test cnmt_test nup_meta_test ncz_test xci_test nsp_test nsp_compare)
+    if(TARGET ${t})
+      target_link_libraries(${t} PRIVATE m)
+    endif()
+  endforeach()
+endif()
 if(TARGET nximport)
   target_include_directories(nximport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
   target_compile_options(nximport PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation -fvisibility=hidden)
