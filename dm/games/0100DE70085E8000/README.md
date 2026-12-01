@@ -1,11 +1,12 @@
-<!-- PEANUTS: static survey only; this directory intentionally has no runnable game.tsv. -->
+<!-- PEANUTS: experimental profile; preparation validated on Linux, device testing pending. -->
 # Outlast 2
 
 ## Status
 
-Static survey of Switch base v0, display version 1.0.0. Generic package and
-shader readers are implemented; initialization, translation and gameplay are
-unverified. No runnable profile, APK, game patch or prewarm seed is added.
+Experimental profile for Switch base v0, display version 1.0.0. The provided
+sample's shaders translate and validate; preparation through the app's
+in-process packer succeeds on Linux. Initialization and gameplay on Android
+remain unverified. No game patch or prewarm seed is added.
 
 This work branches from the personal fork's Bulletstorm support at `5e194cad`.
 Its decoder EOS fix, Android 12 path and existing profiles are preserved.
@@ -48,39 +49,104 @@ Its decoder EOS fix, Android 12 path and existing profiles are preserved.
 | Other four supplied files | 0 | 0 |
 
 The union is **2,732 keys**: 768 vertex, 1,920 pixel, 40 geometry and 4 compute.
-The real spooled reader accepts all eight inputs. Keys, translator, NVN runtime,
-shader chain and Bulletstorm's LSLG reader are reused without changes to their
-semantics. These are sample counts, not full-game shader coverage. No shader
-binary, game data or generated library is committed.
+The real splitter, including main and the seven registered NROs, reproduces
+that count. Its 1,536 pairs are input-cover pairs, not observed draw pairs.
+The generated map, facts and pairs are committed unchanged. These remain sample
+counts, not full-game shader coverage. No binary or game data is committed.
 
-## Remaining work, in priority order
+## Registered physics modules
 
-1. Audit the missing registered physics modules. The supplied index names
-   `APEX_Clothing`, `ApexFramework`, `NxCharacter`, `PhysXCooking`, `PhysXCore`,
-   `PhysXExtensions`, and `PhysXLoader`. Only **these seven root `.nro` files
-   and their matching `.nrr/<name>.nrr` files** are additionally needed now.
-   Main imports `nn::ro::LoadModule` and registration, and names all seven
-   components. Reuse `nro_collect.py` and `hle_ro.c`; the NRRs provide the
-   registration hashes required by that existing collection path. Whether
-   every module is loaded on every route is unverified.
-2. Complete their import, relocation and instruction audit before choosing a
-   runnable profile. The ZIP already supplies main, rtld, sdk, subsdk0, NPDM,
-   NACP and the RomFS index. SDK and movie middleware identify **4.4.1**, not
-   Bulletstorm's 6.4.2. Keep subsdk0; absence of these NRO bytes prevents a
-   complete dependency conclusion.
-3. Translate and validate the sample, then scan the user's complete RomFS when
-   preparing a runnable profile. The index lists 12,348 files and 641 `.xxx`
-   packages. No further map, movie, texture archive, NSP or update is requested
-   for the current static investigation. Runtime and driver validation follow
-   only after a runnable profile exists.
+The additional archive supplies all seven NRO/NRR pairs. `nro_collect.py`
+finds all seven by their registered SHA-256, including through the in-process
+NUP path used by Prepare. Each module is an ordinary, page-aligned ARM64 NRO.
+
+| Module | Imports | Exports | Build ID |
+|---|---:|---:|---|
+| APEX_Clothing | 96 | 4,178 | `759deda843cae82e7db81400605bfb9d` |
+| ApexFramework | 96 | 6,555 | `96a8962a37eecbdd2e03975fcc55f7ea` |
+| NxCharacter | 17 | 161 | `00853c6fa002f59b0ca1fac32fb2b8cb` |
+| PhysXCooking | 71 | 3,386 | `ade8fce08f3d07252be93a89b2a322a4` |
+| PhysXCore | 73 | 8,972 | `c55825edb08e3f80803a11e9a305f137` |
+| PhysXExtensions | 29 | 310 | `5484a5c2e3fc4f4e61f7b6bb80097a50` |
+| PhysXLoader | 75 | 2,756 | `3ae25ab9013b14f31d4d071358fdb25f` |
+
+All strong imports resolve across main, SDK, the NROs and host hooks. Four
+unresolved linker-boundary symbols per module are weak. PhysXLoader needs
+PhysXCore/PhysXCooking definitions; NxCharacter needs PhysXLoader's
+`NxGetUtilLib`. Actual load order and initialization are still device-unverified.
+There are 36,839 checked relocation targets: ABS64 24,952; GLOB_DAT 2,034;
+JUMP_SLOT 7,394; RELATIVE 2,459. All lie within the image plus BSS. No RELR or
+STT_TLS is present. Existing Android rewriting succeeds for all seven NROs
+and all three NSOs. No changes to `nro_collect.py` or `hle_ro.c` were needed.
+
+## Profile and Prepare
+
+The ExeFS row is gated to main `f18acda7a11cb2875beda73d69d915a1`, movie
+`d367871ea581edfb44fe7f9b934487de` and sdk `9f834fc45b7849a9472b28f7167698f1`.
+SDK and movie middleware identify **4.4.1**. Keep subsdk0; rtld is replaced by
+the host. Physics modules remain registered NROs, not fake ExeFS module rows.
+
+The NPDM declares 16 MiB of system resource, and main does not import
+SetHeapSize. The survey's VA-memory partition is retained: 5 GiB reservation,
+4.375 GiB alias region, 256 MiB stack region, pool `0xCD500000`. Real peak
+memory and allocator behavior require device testing; no Bulletstorm memory
+or FPS patch is copied.
+
+`shader_coverage partial` makes Prepare scan the complete user's RomFS and
+retain its actual map/facts/pairs in a private profile. The supplied sample
+was packed into a raw NUP for validation; its in-process preparation collected
+and rewrote all modules, reused the validated shader library and published
+the private profile beside it. The resulting local pack is 115.5 MiB. No
+Termux dependency, absolute development path or external tool is added to the
+app. The existing payload glob includes both new Python helpers.
+
+## Shader translation and generic correction
+
+The locked translator initially passed 2,694 keys and failed 38 geometry
+shaders: they use ViewportIndex without declaring a capability that permits
+it. The vendored geometry generator declares Geometry, while its viewport
+index/layer capability condition excludes geometry. The postprocessor now
+adds only the missing core MultiViewport declaration to such geometry modules,
+including member decorations. Existing alternative capabilities remain intact.
+No vendored source, executable patch or shader-key mask is changed.
+
+All **2,732 keys / 3,062 modules** now translate and pass Vulkan 1.3 validation,
+including independent library read-back. All serialized module payloads for
+the previously valid 2,694 keys remain byte-identical; the 38 recovered keys
+are geometry. Reflection reports zero undecoded slots or unknown binding kinds,
+no FP64 and no vendor extensions. Device support for required features and
+actual rendering remain unverified.
+
+Vulkan chain changes from `c1eff1d2d8c1` to `5c760b59209e`; ABI stays
+`288a138fa7d1`. The generated header is current. No same-version compatibility
+row is claimed, because the library gains 38 keys. The locked translator and
+Apple chain remain unchanged. Existing prepared libraries retain the same ABI;
+sample profiles use full Prepare after a chain change, as before.
+
+## Remaining work
+
+Run Prepare against the complete RomFS on Android 12, then validate boot,
+physics-module initialization, movies, save/load and gameplay on the Moto G100
+with system and Turnip drivers. The index lists 12,348 files and 641 `.xxx`
+packages: full-game shader count is unknown. No additional game files are
+requested before that device test.
 
 ## Validation and mechanisms
 
-Three new 512 KiB tests and seven new inline-record tests pass. The six existing
-Bulletstorm UE3 tests and five existing cache tests also pass after the reader
-changes. Checks cover malformed lengths, global entry bounds, raw compute,
-stage/control agreement, metadata tables, a block-crossing record, incremental
-deduplication and resume invalidation. No Android build, shader translation or
-device run was performed.
+The earlier reader checks remain valid. New checks reproduce the missing
+capability with spirv-val, accept the repaired module, preserve existing valid
+declarations and cover member decorations, non-geometry stages and idempotence.
+The app's in-process preparation path and actual library readers are checked
+on Linux; this is not an execution of Android or the game. The experimental
+Android 12 workflow includes this profile, keeping minSdk 31 and Bulletstorm's
+configuration and decoder fixes.
+
+The real launcher Java validator accepts the prepared library and retained
+profile. The runtime C reader opens it and finds every key under ASan/UBSan
+(leak detection disabled in the traced Linux environment). Android profile
+checks pass (35 tests, 3 unavailable checks skipped); Vulkan ABI checks pass
+(13 tests, 6 optional checks skipped), and all 181 profiles serialize with the
+current schema. Device testing is still required.
 
 - [UE3 512 KiB packages and inline LZ4 shader arrays](../../../docs/reference/shaders.md#ue3-512-kib-packages-and-inline-lz4-shader-arrays).
+- [Geometry ViewportIndex without its required capability](../../../docs/reference/shaders.md#geometry-viewportindex-without-its-required-capability).
