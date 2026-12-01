@@ -3,7 +3,7 @@ import struct
 
 MAGIC = b'scimitar\0'
 BLOCK = bytes.fromhex('33aafb5799fa0410')
-MAX_BLOCK = 64 << 20
+MAX_BLOCK = 128 << 20  # Intro's largest decoded block is 93,359,156 bytes.
 
 
 def lzo1x(src, size):
