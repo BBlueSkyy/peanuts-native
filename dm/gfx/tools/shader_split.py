@@ -84,6 +84,7 @@ import base64, collections, concurrent.futures as cf, functools, glob, hashlib, 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
 from typing import NoReturn, cast   # PEANUTS(upstream-candidate): profile_files validates the targeted main build IDs
 from romfs import os, open, is_image
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../peanuts/reuse')); import ue3_cache as _pn_ue3   # PEANUTS: checked legacy UE3 envelopes
 import nup
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../games')); import game as _game
 from profile_guess import glsl_sources
@@ -2682,8 +2683,8 @@ def trinity_shaders(path, rel, packs, out):
 UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
 # PEANUTS begin: upstream-candidate UE3 whole-package compression and legacy LSLG records.
 def ue3_full_package(head):
-    """A UE3 package compressed from offset zero, with the standard 128 KiB blocks."""
-    return len(head) >= 16 and head[:4] == UE3_TAG and struct.unpack_from('<I', head, 4)[0] == 0x20000
+    """A UE3 package compressed from offset zero, with 128 or 512 KiB blocks."""
+    return _pn_ue3.full_package(head, UE3_TAG)   # PEANUTS: keep the existing checked block spool
 
 
 def ue3_package(head):
@@ -4508,6 +4509,7 @@ def digest_sources():
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
     out.append(os.path.join(here, '../../peanuts/reuse/split_stream.py'))   # PEANUTS: streamed cache format
+    out.append(os.path.join(here, '../../peanuts/reuse/ue3_cache.py'))   # PEANUTS: checked UE3 envelopes
     return out
 
 def scan_digest(argv, jobs, sources=None):
