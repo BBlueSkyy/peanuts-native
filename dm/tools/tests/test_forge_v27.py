@@ -3,6 +3,7 @@ import pathlib
 import struct
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / 'gfx/tools'))
 import forge_v27 as forge
@@ -47,6 +48,15 @@ class ForgeV27Tests(unittest.TestCase):
         self.assertEqual((size, name), (len(payload), 'Test'))
         self.assertEqual(list(forge.decoded_blocks(d, off, size)),
                          [(6, b'AAAA'), (6 + len(block(b'AAAA', encoded=b'\x12A\x40\0\x11\0\0')), b'abc')])
+
+    def test_decoded_block_budget(self):
+        payload = (forge.BLOCK + struct.pack('<HBHHH', 1, 0, 0x8000, 0x8000, 2)
+                   + struct.pack('<HHHH', 3, 3, 3, 3)
+                   + bytes(4) + b'abc' + bytes(4) + b'def')
+        with mock.patch.object(forge, 'MAX_BLOCK', 6):
+            self.assertEqual(list(forge.decoded_blocks(payload, 0, len(payload))), [(0, b'abcdef')])
+        with mock.patch.object(forge, 'MAX_BLOCK', 5), self.assertRaises(ValueError):
+            list(forge.decoded_blocks(payload, 0, len(payload)))
 
     def test_truncation_and_cycle(self):
         d = archive(block(b'abc'))
