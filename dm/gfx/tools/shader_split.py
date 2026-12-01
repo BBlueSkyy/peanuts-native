@@ -268,6 +268,11 @@ def bnsh_shaders(d, base, label):
             if why: red(f'{label} BNSH @{base:#x} variation {v} {st}: {why}')
             if nvn2_ctl(ctl) and len(ctl) > 0x56 and NVN2_CTL_STAGE.get(ctl[0x56]) in ('ts', 'ms'): st = NVN2_CTL_STAGE[ctl[0x56]]   # filed in a graphics slot
             out.append((f'{label}#BNSH@{base:#x}#var{v}', st, ctl, code))
+    if '#forge-entry' in label:
+        # Scimitar stores independent BNSH stages as well as ordinary variations.
+        counts = collections.Counter(w for w, _, _, _ in out)
+        out = [(w + '#forge-single' if st == 'vs' and counts[w] == 1 else w, st, ctl, code)
+               for w, st, ctl, code in out]
     return out
 
 NVN2_CTL_STAGE = {5: 'cs', 6: 'ts', 7: 'ms'}   # NVN2 control +0x56: 0 vertex, 1 pixel, 5 compute, 6 task, 7 mesh
@@ -3406,7 +3411,7 @@ def separable_pairs(keys):
     from the pipeline state) have their real pairs only at draw time. vs_pad uses only the union of the locations the paired pixel shaders read, so every single-stage vertex shader is paired with
     a "cover": the fewest pixel shaders whose read locations together equal those of all pixel shaders (greedy, ties go to the smaller key); padded that way, a vertex shader links with any pixel shader.
     All pairs would be 376 × 375 rows; the cover needs a few rows × 376. No single-stage vertex shader, no cover"""
-    single = [v for v in keys if keys[v][1] == 'vs' and any(s in keys[v][0] for s in SINGLE_STAGE) and '#var' not in keys[v][0]]   # '#var': a GLSLC output of several stages (glslc_program)
+    single = [v for v in keys if keys[v][1] == 'vs' and ('#forge-single' in keys[v][0] or (any(s in keys[v][0] for s in SINGLE_STAGE) and '#var' not in keys[v][0]))]   # '#var': a GLSLC output of several stages (glslc_program)
     if not single: return set(), []
     cover = pixel_input_cover({k: v[3] for k, v in keys.items() if v[1] == 'ps'})
     return {(v, p) for v in single for p in cover}, cover
@@ -3738,10 +3743,17 @@ def scan_file_in(args):
         # Scimitar v27: map the archive, decode one bounded block at a time.
         from romfs import mmap
         import forge_v27
-        with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
-            for i, (off, size, name) in enumerate(forge_v27.entries(d)):
-                for pos, blob in forge_v27.decoded_blocks(d, off, size):
-                    scan_blob(blob, f'/{rel}#forge-entry{i}@{pos:x}', found)
+        # Serialize these archive reads when the pool supplies a lock: even a
+        # small compressed file may hold a large decoded block.
+        if LARGE_LOCK is not None: LARGE_LOCK.acquire()
+        try:
+            with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+                for i, (off, size, name) in enumerate(forge_v27.entries(d)):
+                    for pos, blob in forge_v27.decoded_blocks(d, off, size):
+                        scan_blob(blob, f'/{rel}#forge-entry{i}@{pos:x}', found)
+                        del blob
+        finally:
+            if LARGE_LOCK is not None: LARGE_LOCK.release()
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:12] == VFS3:   # PEANUTS: a Level-5 VFS3 archive (vfs3_members): its shader members, each checked against its extension
         with open(path, 'rb') as f:
