@@ -1,4 +1,4 @@
-<!-- PEANUTS: experimental profile; preparation validated on Linux, device testing pending. -->
+<!-- PEANUTS begin: experimental profile; preparation validated on Linux, device testing pending. -->
 # Outlast 2
 
 ## Status
@@ -150,3 +150,4 @@ current schema. Device testing is still required.
 
 - [UE3 512 KiB packages and inline LZ4 shader arrays](../../../docs/reference/shaders.md#ue3-512-kib-packages-and-inline-lz4-shader-arrays).
 - [Geometry ViewportIndex without its required capability](../../../docs/reference/shaders.md#geometry-viewportindex-without-its-required-capability).
+<!-- PEANUTS end -->
