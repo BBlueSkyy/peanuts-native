@@ -39,6 +39,7 @@ PRELUDE = r'''
 #include "nvn_obj.h"
 #include "dmsh_abi_vk.h"
 #define VLOG(...) ((void)0)
+#define VKA_ENV(name, def) (def)
 typedef struct { VkFormat vk, view; int kind, srgb, bpb, bw, bh; } vka_fmt;
 typedef struct image {
  nvn_texdesc d; uint32_t base, levels, lvk, vmin, depth, layers, w, h, samples;

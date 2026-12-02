@@ -6,11 +6,10 @@ static VkImage gpu_image;
 static VkCommandBuffer g_cb;
 static VkImageView views[128]; static unsigned nviews;
 static struct { int n; } PC;
-static struct { int on,classic,df,sf,swrite,nci; vka_img *cim[8]; uint32_t clv[8],cl0[8]; } R;
+static struct { int on,classic,df,sf,swrite,nci,dloop,bc_full; uint32_t bc_x0,bc_y0,bc_x1,bc_y1; vka_img *cim[8]; uint32_t clv[8],cl0[8],cnl_ci[8]; } R;
 static int g_zlog_pass,vka_gp_active;static uint64_t vka_n_rp,vka_n_sbar,vka_disp_cleared;
 static _Atomic VkCommandBuffer vka_disp_pend;
 static struct { PFN_vkCmdPipelineBarrier vkCmdPipelineBarrier; PFN_vkCmdEndRendering vkCmdEndRendering; PFN_vkCmdEndRenderPass vkCmdEndRenderPass; } vk;
-#define VKA_ENV(name, def) (def)
 #define vka_barrier_stages(cb,s,a,d,b) vka_barrier_stages_at(cb,s,a,d,b,__FILE__,__LINE__)
 static void pc_flush(void) {}
 static void vka_oq_pass_end(void) {}
@@ -24,6 +23,9 @@ static void vka_tex_feedback(vka_img **im,uint32_t *lv,int n) { (void)im;(void)l
 static int vka_nan_on(void) { return 0; }
 static void vka_nan_pass(VkCommandBuffer cb,vka_img **im,uint32_t *lv,uint32_t *ly,int n) { (void)cb;(void)im;(void)lv;(void)ly;(void)n; }
 static void vka_barrier_at(VkCommandBuffer cb,const char *file,int line) { (void)cb;(void)file;(void)line;assert(0); }
+// These fixtures have no compressed aliases; a pass ending must not queue one.
+static void vka_tex_bc_sync_queue_full(vka_img *im) { (void)im; assert(0); }
+static void vka_tex_bc_sync_queue_rect(vka_img *im,uint32_t lv,uint32_t layer,uint32_t layers,uint32_t x,uint32_t y,uint32_t w,uint32_t h) { (void)im;(void)lv;(void)layer;(void)layers;(void)x;(void)y;(void)w;(void)h;assert(0); }
 PRODUCTION_BARRIER
 PRODUCTION_PASS_END
 #define OK(call) do { VkResult result_=(call);if(result_!=VK_SUCCESS) {fprintf(stderr,"%s: %d\n",#call,result_);abort();} } while(0)

@@ -77,7 +77,8 @@ class FullScanHost(unittest.TestCase):
         self.assertIn('vka_shlib_find(L, key)', make)
         self.assertIn('s->b = vka_shlib_binds(L, e)', make)
         resolve = source.split('int vka_shaders_by_keys(', 1)[1].split('// PEANUTS end', 1)[0]
-        self.assertIn('vka_shlib_find(&g_lib, key)', resolve)
+        self.assertIn('lib_find(key, &L)', resolve)
+        self.assertIn('vka_shlib_find(&g_lib, key)', source[source.index('static const dmsh_vk_entry *lib_find('):source.index('vka_shader *vka_shader_make(')])
         self.assertNotIn('DM_PROFILE_PAIRS', source)
         self.assertIn('pl_slurp(getenv("DM_PROFILE_PAIRS")', (VK / 'vka_pso.c').read_text())
 

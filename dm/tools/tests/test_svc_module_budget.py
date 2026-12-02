@@ -28,6 +28,10 @@ static void *plat_mem_reserve(size_t n) {
     if (tail) munmap((void *)(base + n), tail);
     return (void *)base;
 }
+static void *plat_mem_reserve_shared(size_t n) { return plat_mem_reserve(n); }
+// Module-budget cases never request executable aliases; fail any unexpected alias.
+static int plat_mem_alias_at(void *at, void *addr, size_t len) { (void)at; (void)addr; (void)len; return -1; }
+static void plat_icache_invalidate(void *p, size_t len) { __builtin___clear_cache(p, (char *)p + len); }
 static void plat_mem_name_guest(void *p, size_t n) { (void)p; (void)n; }
 static int plat_maps_count(int *max) { *max = 0; return -1; }
 static int plat_mem_read(uint64_t a, void *p, size_t n) {
@@ -47,7 +51,7 @@ class ModuleBudget(unittest.TestCase):
     def test_real_dispatcher_with_sanitizers(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); host = root / 'host'; (host / 'tests').mkdir(parents=True); (host / 'plat').mkdir()
-            for name in ('dm.h', 'hle.h', 'hle_svc.c', 'hle_guestthread.c'):
+            for name in ('dm.h', 'hle.h', 'hle_svc.c', 'hle_guestthread.c', 'hle_hooks.c'):
                 shutil.copyfile(HOST / name, host / name)
             (host / 'plat/plat.h').write_text(STUB)
             shutil.copyfile(HOST / 'plat/plat_guestmap.h', host / 'plat/plat_guestmap.h')

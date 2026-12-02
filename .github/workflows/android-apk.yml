@@ -60,6 +60,8 @@ jobs:
           # Match the Python 3.14 test workflow; Zstandard is in the standard library.
           python3 -m pip install lz4 "capstone>=5,<6" fonttools
           python3 -c "from compression import zstd; import lz4.block, capstone; assert zstd.decompress(zstd.compress(b'check')) == b'check'"
+      - name: Check launcher Java types
+        run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Test pack import and export
         run: python3 dm/tools/tests/test_android_packzip.py
       - name: Test readiness
@@ -149,4 +151,3 @@ jobs:
             ${{ runner.temp }}/peanuts-packer/build/*.log
             ${{ runner.temp }}/peanuts-packer/spvtools/*.log
           if-no-files-found: ignore
-
