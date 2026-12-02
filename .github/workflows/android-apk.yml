@@ -88,6 +88,8 @@ jobs:
           DM_GAME: '0100000000010000'
         run: |
           python3 -m unittest dm/tools/tests/test_dbfz_multiversion.py dm/tools/tests/test_vulkan_loader_compat.py dm/tools/tests/test_peanuts_ue_v1.py
+      - name: Compile launcher Java against the Android SDK
+        run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Build experimental APK
         working-directory: android/app
         run: |
