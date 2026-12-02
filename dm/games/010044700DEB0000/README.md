@@ -1,6 +1,6 @@
 # Assassin's Creed: The Rebel Collection (`010044700DEB0000`)
 
-Experimental Black Flag base v0 (1.0.0), NintendoSDK 8.2.0, Anvil/Scimitar, NVN. The archive scanner, full local preparation path and index-zero relaunch are implemented. The owner completed Prepare with 33,147 shaders on Moto G100. After `6eafe9b0`, the supplied gameplay log reaches over 1,500 frames without a crash; character, vegetation and nearby terrain appear black while sky, fog and HUD draw. The owner reports 30 FPS. The cube-view correction below awaits a phone run. This is not release-supported. <!-- PEANUTS: current device startup status -->
+Experimental Black Flag base v0 (1.0.0), NintendoSDK 8.2.0, Anvil/Scimitar, NVN. The archive scanner, full local preparation path and index-zero relaunch are implemented. The owner completed Prepare with 33,147 shaders on Moto G100. The owner confirms that `13491deb` fixes black materials and ambient lighting, at approximately 30 FPS. The new Turnip v25.3.0-R8 / Vulkan 1.3.325 log reaches frame 7,641 without a crash, with 440 graphics pipelines and zero creation failures. Projected shadows are reported missing; their cause is still open. This is not release-supported. <!-- PEANUTS: current device startup status -->
 
 ## Program and build identity
 
@@ -50,6 +50,9 @@ The single-stage coverage produces 3,972 vertex/fragment pairs. Its selected fra
 - No complete dump scan, real version-2 archive, full Android Prepare memory measurement, system-driver run, Turnip run or opening combat test was possible. The APK remains an experiment for the Moto G100; later missions, Rogue and the full campaign remain unverified.
 
 ## Found on this game
+
+<!-- PEANUTS: shadow investigation. -->
+- [Missing projected shadows with no shader errors](../../../docs/reference/rendering.md#missing-projected-shadows-with-no-shader-errors).
 
 <!-- PEANUTS: rendering review. -->
 - [Compact cube ranges rejected as single-face views](../../../docs/reference/nvn-objects.md#compact-cube-ranges-rejected-as-single-face-views).
@@ -140,4 +143,32 @@ The supplied Moto G100 / Android 12 log from `6eafe9b0` confirms Vulkan 1.3.354,
 **Validation:** the exact reported registration fails against `6eafe9b0` and passes with the fix. Native UBSan tests cover cube and cube-array shapes, ordinary face views, bounded ranges, mip windows, swizzles, depth/stencil aspects, storage views, non-square/MSAA/3D incompatibility and ordinary arrays. Linux Vulkan 1.3 llvmpipe (LLVM 19.1.7) preserves distinct colors across 12 faces x 7 mip levels through 168 passes, checks transfer readback, then samples all face directions through cube, one-cube-array and two-cube-array descriptors at binding 261. Synthetic SPIR-V is assembled and validated with SPIRV-Tools; no game payload is included. A native 33,147-entry synthetic library exercises library-only keys, descriptor walking, output facts and binding-sensitive cache stamps. These checks do not measure phone FPS, establish driver coverage, validate every real lighting pass or replace Android WSI/gameplay testing. Existing UBSan content-ownership and format-list tests also pass, as does the barrier scheduler over 13,451,200 command sequences. The 36 Prepare/publication/Play regressions, readiness, loader dispatch, module-budget, three source-level API 31 checks and 11 documentation checks pass; no full APK build or real-device run was performed locally.
 
 No translator, shader ABI, chain header, profile input, scanner source or full-scan policy changed. The existing validated 33,147-shader library is reusable without another full Prepare. Launcher integrity checks, memory accounting, Android 12 loader/device compatibility and Forge/LZO optimizations remain in place.
+<!-- PEANUTS end -->
+
+<!-- PEANUTS begin: shadow investigation, diagnostic changes are not a visual fix. -->
+## Shadow investigation
+
+The owner confirms correct textures and ambient lighting after `13491deb`, with projected shadows the remaining visible problem. The supplied follow-up log identifies Moto G100, Android 12 / SDK 31, main build prefix `85F5D5AB6187F602`, SDK 8.2.0, Turnip v25.3.0-R8 / Vulkan 1.3.325, all 33,147 entries and 37,414 modules, no binding-261 rejection, 440 graphics pipelines with zero failures, and frame 7,641 before user shutdown. A long interval in this log is an explicit background pause; it is not evidence of a gameplay GPU stall.
+
+**What the attachment establishes:** a single `target 3072x768 VkFormat 129: 9515008 bytes` line means that one D24S8 image was allocated. The extra bytes are consistent with tiled allocation/compression metadata, not a content measurement. Dimensions and format alone do not identify a shadow atlas. The log contains no ordered attachment trace, sampler comparison state or depth readback, so neither atlas purpose nor whether the missing contribution fails at generation or sampling can yet be determined. There is no confirmed Black Flag shadow fix in this update.
+
+**Audit:** sampler comparison mode and the eight NVN compare functions map to Vulkan enable/op and Metal compare functions in the same order; cache identity includes those fields. The [Ryujinx Vulkan sampler backend](https://git.axenov.dev/Museum/ryujinx/src/commit/8e119a1e9694416289c4c4c7ed38c408c096f9a2/Ryujinx.Graphics.Vulkan/SamplerHolder.cs) likewise selects CompareRToTexture and converts the comparison operator. Linear depth comparison keeps its guest filter, independently of ordinary color FILTER_LINEAR support. NVN near=-w versus near=0 selects the existing clip-depth specialization; viewport and dynamic depth test/write/compare/bias paths have not been changed speculatively. The vendored Ryujinx Maxwell decoder carries its comparison reference as a separate operand and emits `OpImageSampleDrefImplicitLod`, `OpImageSampleDrefExplicitLod` or `OpImageDrefGather`; the wrapper preserves this depth dimension in library bindings. The real game modules were not attached, so this does not prove which instructions or PCF path its sun shader executes.
+
+The Mario Tennis Fever fixes are already present: strict single-layer mip-child sharing in `vka_tex.c`, plus scaled depth-copy rendering in `vka_exec.c` for formats without BLIT_DST. Sharing still requires the parent to be made first and a matching block-linear layout, format, single sample/layer and mip extent. A child made first, an array/layer alias or a differently shaped overlapping depth image is outside that proof. No such missing alias is established by the attachment, and no broad reinterpretation/copy rule has been added without evidence. Depth attachment LOAD/STORE and pass-end early/late-fragment-test dependencies are present.
+
+**Measured synthetic checks:** the new offscreen fixture rasterizes distinct 0.25/0.75 depths into D24S8 and D32, across two mip levels; LOAD/STORE passes and transfer readback preserve the results. Production samplers and view/pass functions then pass all eight compare operations, nearest and linear PCF, white-border comparison, depth-only versus stencil-only views, and mip-child view offsets: 256 comparison results. Comparison-disabled samplers remain distinct cache objects. This path passed before changing diagnostic behavior: it does not reproduce or fix the game's missing shadows. The native diagnostic test also executes production copy/completion code under UBSan, checking depth-only transfer sizes, combined-format aspect selection, aligned offsets, duplicate aliases, deferred statistics, invalid inputs and one-shot scheduling. Diagnostic images and their copy buffer remain held across a timeout and are released only after the original completion fence succeeds; the regression exercises timeout/retry. The existing native mip-layout test also passes against production `nvn_tex.c`.
+
+**Next evidence:** the [generic diagnostic update](../../../docs/reference/rendering.md#missing-projected-shadows-with-no-shader-errors) adds sampler compare/function fields and depth-only screenshot readback with min/max, zero/one and nonfinite counts. It changes no normal render state, shader input or translation chain. With the diagnostic APK, set these in the game's Extra environment before starting:
+
+```text
+DM_VK_TEX_PEEK=all
+DM_VK_TEX_PEEK_FROM=1200
+DM_VK_TEX_PEEK_LINES=1200
+DM_VK_RT_LOG=3072x768
+DM_VK_RT_LOG_LINES=800
+DM_VK_IMG_DUMP=3072x768,129
+DM_VK_IMG_DUMP_FRAME=1800
+```
+
+Enter gameplay before frame 1,800 and remain until the scheduled capture is logged. `DM_VK_IMG_DUMP_FRAME` requests one capture on the first valid presented game image at or after that frame; it does not require an adb/control-file client. Share the run log first: it contains numeric depth statistics and serials to correlate with draws/bindings. Mixed depth values prove populated texels, not that a particular caster or cascade is correct. Spatial analysis still needs the private image dump or a frame capture, and comparison samplers alone do not prove the target's lighting purpose. Remove these diagnostic settings for normal play; trace/readback costs apply only while requested. No phone run, Adreno validation or FPS measurement of this diagnostic APK was possible here. Existing validated shaders remain reusable without a full Prepare. The cube/full-library/feedback regressions, 36 Prepare/publication/Play cases, readiness, loader dispatch, memory budget, three source-level API 31 checks, 11 documentation checks and changed Python Ruff checks also pass. No full APK was built locally.
 <!-- PEANUTS end -->

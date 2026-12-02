@@ -839,6 +839,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - (Android) in handheld mode the left part of the picture is garbled in tiles 16 pixels wide: black or dark cells in every other 16-pixel column of the left half, text and menus cut through, the 3D scene in strips; docked is clean. With `DM_VK_UBWC=0` the tiles change their pattern but stay in the same place. The window and the scene targets are 1920x1080 in both modes (`[nvn] WindowInitialize … first 1920x1080`, `[nvn] WindowCrop 0,0 1280x720`), and the draws have a 1280x720 viewport. → [A multisample resolve into a smaller texture (Android)](../reference/rendering.md#a-multisample-resolve-into-a-smaller-texture-android)
 - readiness reports a custom Vulkan 1.3 driver, but replay stops with `Vulkan instance 1.1: the replay needs 1.3` on Android 12. → [Vulkan 1.1 loader with a Vulkan 1.3 device](../reference/rendering.md#vulkan-11-loader-with-a-vulkan-13-device)
 - geometry is black while sky and HUD draw; investigate whether sampled lighting targets retained earlier writes. → [Checking render-target preservation across passes](../reference/rendering.md#checking-render-target-preservation-across-passes)
+- textures and ambient lighting are correct, but projected shadows are missing; all pipelines were created and a large depth image is logged. → [Missing projected shadows with no shader errors](../reference/rendering.md#missing-projected-shadows-with-no-shader-errors)
 
 ## Shaders
 

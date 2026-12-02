@@ -1,0 +1,55 @@
+; Synthetic depth comparison and PCF observer, no game code.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main" %gid
+OpExecutionMode %main LocalSize 1 1 1
+OpDecorate %gid BuiltIn GlobalInvocationId
+OpDecorate %texture DescriptorSet 0
+OpDecorate %texture Binding 261
+OpDecorate %output DescriptorSet 0
+OpDecorate %output Binding 0
+OpDecorate %results ArrayStride 4
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block Block
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%uint = OpTypeInt 32 0
+%float = OpTypeFloat 32
+%v3u = OpTypeVector %uint 3
+%v2 = OpTypeVector %float 2
+%pin = OpTypePointer Input %v3u
+%gid = OpVariable %pin Input
+%zero = OpConstant %uint 0
+%fzero = OpConstant %float 0
+%quarter = OpConstant %float 0.25
+%half = OpConstant %float 0.5
+%threeq = OpConstant %float 0.75
+%outside = OpConstant %float -0.5
+%q = OpConstant %uint 4
+%coords = OpTypeArray %float %q
+%pcoords = OpTypePointer Private %coords
+%pfloat = OpTypePointer Private %float
+%cvals = OpConstantComposite %coords %quarter %half %threeq %outside
+%xs = OpVariable %pcoords Private %cvals
+%image = OpTypeImage %float 2D 1 0 0 1 Unknown
+%sampled = OpTypeSampledImage %image
+%psampled = OpTypePointer UniformConstant %sampled
+%texture = OpVariable %psampled UniformConstant
+%results = OpTypeRuntimeArray %float
+%block = OpTypeStruct %results
+%pblock = OpTypePointer StorageBuffer %block
+%presult = OpTypePointer StorageBuffer %float
+%output = OpVariable %pblock StorageBuffer
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%g = OpLoad %v3u %gid
+%i = OpCompositeExtract %uint %g 0
+%idx = OpAccessChain %pfloat %xs %i
+%x = OpLoad %float %idx
+%coord = OpCompositeConstruct %v2 %x %half
+%tex = OpLoad %sampled %texture
+%value = OpImageSampleDrefExplicitLod %float %tex %coord %half Lod %fzero
+%dst = OpAccessChain %presult %output %zero %i
+OpStore %dst %value
+OpReturn
+OpFunctionEnd

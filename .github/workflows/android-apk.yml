@@ -76,6 +76,7 @@ jobs:
         env:
           PN_REQUIRE_VULKAN: '1'
         run: |
+          python3 dm/tools/tests/test_vka_shadow_maps.py # PEANUTS: raster depth, comparison/PCF and depth capture
           python3 dm/tools/tests/test_vka_cube_views.py
           python3 dm/tools/tests/test_vka_full_scan_host.py
           python3 dm/tools/tests/test_vka_fb_pinned_level.py

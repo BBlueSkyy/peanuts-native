@@ -3363,3 +3363,10 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 - `vka_tex.c`: marked general cube-range conversion matching Metal's existing bounded convention, strict cube-range bounds, one-cube array classification and bounded ownership diagnostics. No new hook site or game-specific branch.
 - New marked `test_vka_cube_views.py` / `test_vka_full_scan_host.py` execute production view, pass-end barrier, library-reader and descriptor-walker code. Synthetic offscreen fixtures live under `peanuts/tests/fixtures/vulkan`; the Android APK workflow requires CPU Vulkan and installs its explicit dependencies before compilation.
 - Findings and open limits: [Black Flag rendering review](../dm/games/010044700DEB0000/README.md#rendering-review). Shader-chain, scanner, launcher and memory code are unchanged from `6eafe9b0`.
+
+## Shadow-map regression coverage and diagnostic evidence
+
+- `vka_tex.c`: marked sampler comparison descriptions and opt-in depth-aspect dump sizing, alias deduplication, offset alignment and fenced numeric statistics; pure helper `vka_depthdump.h`. Normal view/sampler creation and render state are unchanged.
+- `vka_ctl.c`: marked opt-in one-shot scheduled screenshot using the existing capture/submission path. No new Peanuts call-out hook.
+- Marked `test_vka_shadow_maps.py` executes production sampling/view/pass and dump paths. Synthetic fixtures under `peanuts/tests/fixtures/vulkan`; required in the reviewed Android APK workflow.
+- [Evidence and limitations](../dm/games/010044700DEB0000/README.md#shadow-investigation): tests establish generic contracts, not a confirmed visual shadow fix; the device trace/readback remains necessary.
