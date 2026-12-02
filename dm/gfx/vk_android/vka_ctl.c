@@ -18,6 +18,7 @@
 #include <zlib.h>
 #include <math.h>
 #include <sys/stat.h>
+#include "vka_depthdump.h"   // PEANUTS: opt-in scheduled diagnostic capture
 
 _Atomic uint32_t vka_env_gen = 1;   // 1: call sites' zeroed caches read their switch on the first call
 // The launcher's environment set (nxlaunch.c, after its setenv lines): a switch read before it (the present thread starts with the window, before the game's environment:
@@ -204,6 +205,11 @@ static int shot_bpp(VkFormat f) {
 }
 void vka_ctl_shot_record(VkCommandBuffer cb, vka_img *im, VkFormat fmt, int cx, int cy, int cw, int ch) {   // present thread, before vkEndCommandBuffer
     g_rec_shot.on = 0;
+    // PEANUTS begin: DM_VK_IMG_DUMP_FRAME schedules one capture without a control-file client.
+    // Off by default; the existing screenshot path owns its submission, fence and output.
+    static int dump_fired;
+    if (vkdd_due(vka_frame(), VKA_ENV("DM_VK_IMG_DUMP_FRAME", 0), im && im->inited, &dump_fired)) dm_gfx_shot_at(1, NULL);
+    // PEANUTS end
     if (!atomic_load_explicit(&g_shot_want, memory_order_relaxed) || !im || !im->inited) return;
     atomic_store(&g_shot_want, 0);
     { char sp[64]; void vka_tex_dump_record(VkCommandBuffer, const char *); if (vka_env_str("DM_VK_IMG_DUMP", sp, sizeof sp)) vka_tex_dump_record(cb, sp); }   // PEANUTS: DM_VK_IMG_DUMP (vka_tex.c)

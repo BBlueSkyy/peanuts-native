@@ -132,7 +132,8 @@ final class Job {
     static JSONObject apk() {
         try {
             return new JSONObject().put("engine", BuildConfig.NX_PACK_ENGINE).put("dmsh_chain", BuildConfig.NX_DMSH_CHAIN).put("dmsh_vk_chain", BuildConfig.NX_DMSH_VK_CHAIN)
-                    .put("xlate_source", BuildConfig.NX_XLATE_SOURCE).put("version_code", BuildConfig.VERSION_CODE);
+                    .put("xlate_source", BuildConfig.NX_XLATE_SOURCE).put("version_code", BuildConfig.VERSION_CODE)
+                    .put("split_source", BuildConfig.NX_SPLIT_SOURCE);   // PEANUTS: a completed split is an input too
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -141,10 +142,46 @@ final class Job {
     /** Whether the job's translated shaders came from another chain (or engine) than this APK's: then they are translated again */
     synchronized boolean apkChanged() {
         JSONObject a = o.optJSONObject("apk"), b = apk();
-        if (a == null) return true;
+        if (a == null || splitChanged()) return true;   // PEANUTS: do not reuse tables made by another reader
         for (String k : new String[] {"engine", "dmsh_chain", "dmsh_vk_chain", "xlate_source"}) if (!b.optString(k).equals(a.optString(k))) return true;
         return false;
     }
+
+    // PEANUTS: old jobs without a scanner stamp are rebuilt conservatively.
+    synchronized boolean splitChanged() {
+        JSONObject a = o.optJSONObject("apk");
+        return a == null || !BuildConfig.NX_SPLIT_SOURCE.equals(a.optString("split_source"));
+    }
+
+    // PEANUTS begin: repair only a completed job of unchanged source files, never a new scan request.
+    synchronized boolean recoverableFullScan() {
+        Profile p = Profile.of(titleId());
+        try {
+            if (dump().getCanonicalFile().equals(work().getCanonicalFile()) || dump().getCanonicalFile().equals(pack().getCanonicalFile())) return false;
+        } catch (IOException e) { return false; }
+        return p != null && p.fullScan() && !Nup.picked(dump()) && !splitChanged() && modArgs().isEmpty()
+                && "done".equals(stepState("shaders")) && created() > 0
+                && (new File(dir(), "scan-profile/" + titleId() + "/game.tsv").isFile()
+                    || new File(pack(), "shaders/v-" + BuildConfig.NX_DMSH_VK_CHAIN + "/full-scan.tsv").isFile());
+    }
+
+    synchronized boolean fullScanSourceUnchanged() {
+        return sourceUnchanged(dump(), created(), work(), pack());
+    }
+
+    private static boolean sourceUnchanged(File file, long made, File work, File pack) {
+        try {
+            File path = file.getCanonicalFile();
+            if (path.equals(work.getCanonicalFile()) || path.equals(pack.getCanonicalFile())) return true;
+            if (Files.isSymbolicLink(file.toPath())) return false;
+            if (file.isFile()) return file.lastModified() > 0 && file.lastModified() <= made;
+            File[] children = file.listFiles();
+            if (children == null) return false;
+            for (File child : children) if (!sourceUnchanged(child, made, work, pack)) return false;
+            return true;
+        } catch (IOException e) { return false; }
+    }
+    // PEANUTS end
 
     // PEANUTS begin: the in-place shader upgrade (dev.peanuts.build.ShaderUpgrade, PackService.upgrade)
     /**
@@ -153,7 +190,7 @@ final class Job {
      */
     synchronized boolean takeUpgrade() {
         JSONObject a = o.optJSONObject("apk"), b = apk();
-        if (!"done".equals(state()) || a == null || !dev.peanuts.build.ShaderUpgrade.onlyVkChainDiffers(a::optString, b::optString)) return false;
+        if (splitChanged() || !"done".equals(state()) || a == null || !dev.peanuts.build.ShaderUpgrade.onlyVkChainDiffers(a::optString, b::optString)) return false;
         try { o.put("apk", b); } catch (JSONException e) { throw new IllegalStateException(e); }
         return true;
     }
@@ -164,7 +201,7 @@ final class Job {
      * background update held during the upgrade no longer translates what the upgrade wrote). → whether it changed
      */
     synchronized boolean doneByUpgrade() {
-        if ("done".equals(state()) || adopted().isEmpty() || !modArgs().isEmpty() || !"done".equals(stepState("identify")) || !"done".equals(stepState("rewrite"))) return false;
+        if (splitChanged() || "done".equals(state()) || adopted().isEmpty() || !modArgs().isEmpty() || !"done".equals(stepState("identify")) || !"done".equals(stepState("rewrite"))) return false;
         try {
             for (String s : new String[] {"split", "shaders", "pack"}) stepState(s, "done");
             o.put("apk", apk());
@@ -179,7 +216,7 @@ final class Job {
     /** Starts the chain's steps over with this APK's versions; the caller deletes their outputs */
     synchronized void resetChainSteps() throws JSONException {
         // the split is the dump's and stays valid, but a finished job deleted it: then it is made again too
-        int from = Outputs.complete(new File(dir(), "split")) ? FIRST_CHAIN_STEP : FIRST_CHAIN_STEP - 1;
+        int from = !splitChanged() && Outputs.complete(new File(dir(), "split")) ? FIRST_CHAIN_STEP : FIRST_CHAIN_STEP - 1;   // PEANUTS: scanner change repeats split and its consumers
         for (int i = from; i < STEPS.length; i++) o.getJSONObject("steps").put(STEPS[i], new JSONObject().put("state", "pending").put("done", 0).put("total", 0).put("stage", ""));
         o.remove("shader_cache");
         o.put("apk", apk());

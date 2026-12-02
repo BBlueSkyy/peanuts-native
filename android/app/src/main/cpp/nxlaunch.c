@@ -328,6 +328,45 @@ static void log_env(const char *k, const char *v) {
 // PEANUTS end
 
 // start(args, env, log path, cwd): args[0] is the program name (main.c reads args[1] as the pack folder), env is KEY=VALUE strings. 0 = started; the host runs on
+// PEANUTS begin: ExecuteProgram hands off on a VM bridge thread, then the host
+// shuts down. The main-process broker waits for Binder death before starting it.
+#pragma weak nxhost_program_callback
+void nxhost_program_callback(int (*fn)(int, const void *, size_t));
+static jclass g_relaunch_class;
+static jmethodID g_relaunch_request;
+struct relaunch_request { int previous, accepted; const void *param; size_t n; };
+static void *program_bridge(void *opaque) {
+    struct relaunch_request *r = opaque;
+    JNIEnv *env = NULL;
+    if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK) return NULL;
+    jbyteArray data = (*env)->NewByteArray(env, (jsize)r->n);
+    if (data) {
+        if (r->n) (*env)->SetByteArrayRegion(env, data, 0, (jsize)r->n, r->param);
+        if (!(*env)->ExceptionCheck(env)) r->accepted = (*env)->CallStaticBooleanMethod(env, g_relaunch_class, g_relaunch_request, r->previous, data);
+    }
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); r->accepted = 0; }
+    (*g_vm)->DetachCurrentThread(g_vm);
+    return NULL;
+}
+static int program_handoff(int previous, const void *param, size_t n) {
+    struct relaunch_request r = {previous, 0, param, n}; pthread_t thread;
+    if (pthread_create(&thread, NULL, program_bridge, &r)) return 0;
+    pthread_join(thread, NULL); return r.accepted;
+}
+static void program_setup(JNIEnv *env) {
+    if (!nxhost_program_callback) return;
+    if (!g_vm && (*env)->GetJavaVM(env, &g_vm) != JNI_OK) return;
+    jclass cls = (*env)->FindClass(env, "dev/nxnative/android/ProgramRelaunch");
+    if (cls) {
+        g_relaunch_request = (*env)->GetStaticMethodID(env, cls, "request", "(I[B)Z");
+        if (g_relaunch_request) g_relaunch_class = (*env)->NewGlobalRef(env, cls);
+        (*env)->DeleteLocalRef(env, cls);
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (g_relaunch_class) nxhost_program_callback(program_handoff);
+}
+// PEANUTS end
+
 JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_start(JNIEnv *env, jclass cls, jobjectArray args, jobjectArray envs, jstring log, jstring cwd) {
     (void)cls;
     if (atomic_exchange(&g_started, 1)) return -1;
@@ -356,6 +395,7 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_start(JNIEnv *env, jclas
     for (int i = 0; i < g_run.argc; i++) { g_run.argv[i] = jstr(env, (jstring)(*env)->GetObjectArrayElement(env, args, i)); fprintf(stderr, "[nxlaunch] arg %d: %s\n", i, g_run.argv[i]); }
     fprintf(stderr, "[nxlaunch] hooks: window %s, input %s, lifecycle %s\n", nxhost_set_window ? "yes" : "not in this build", nxhost_input_key ? "yes" : "not in this build",
             nxhost_lifecycle ? "yes" : "not in this build");
+    program_setup(env); // PEANUTS: non-returning program handoff
     text_input_setup(env);
     user_select_setup(env);
     ctrl_setup(env);

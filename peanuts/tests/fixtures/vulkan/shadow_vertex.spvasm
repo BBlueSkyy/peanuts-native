@@ -1,0 +1,40 @@
+; Synthetic fullscreen triangle with push-constant depth, no game code.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint Vertex %main "main" %vertex %position
+OpDecorate %vertex BuiltIn VertexIndex
+OpDecorate %position BuiltIn Position
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block Block
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%int = OpTypeInt 32 1
+%float = OpTypeFloat 32
+%bool = OpTypeBool
+%v4 = OpTypeVector %float 4
+%pin = OpTypePointer Input %int
+%pout = OpTypePointer Output %v4
+%vertex = OpVariable %pin Input
+%position = OpVariable %pout Output
+%block = OpTypeStruct %float
+%ppc = OpTypePointer PushConstant %block
+%pcf = OpTypePointer PushConstant %float
+%pc = OpVariable %ppc PushConstant
+%zero = OpConstant %int 0
+%onei = OpConstant %int 1
+%one = OpConstant %float 1
+%neg = OpConstant %float -1
+%three = OpConstant %float 3
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%i = OpLoad %int %vertex
+%b1 = OpIEqual %bool %i %onei
+%b2 = OpSGreaterThan %bool %i %onei
+%x = OpSelect %float %b1 %three %neg
+%y = OpSelect %float %b2 %three %neg
+%pz = OpAccessChain %pcf %pc %zero
+%z = OpLoad %float %pz
+%v = OpCompositeConstruct %v4 %x %y %z %one
+OpStore %position %v
+OpReturn
+OpFunctionEnd

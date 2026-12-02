@@ -434,7 +434,7 @@ static VkImageViewType view_type(int target, uint32_t layers) {
     case NVN_TEXTURE_TARGET_3D: return VK_IMAGE_VIEW_TYPE_3D;
     case NVN_TEXTURE_TARGET_2D_ARRAY: case NVN_TEXTURE_TARGET_2D_MULTISAMPLE_ARRAY: return VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     case NVN_TEXTURE_TARGET_CUBEMAP: return layers >= 6 ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: return layers >= 12 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: return layers >= 6 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_2D_ARRAY;   // PEANUTS: one cube is a valid cube array
     default: return VK_IMAGE_VIEW_TYPE_2D;
     }
 }
@@ -3620,7 +3620,7 @@ void mtl_reg_samp(int id, const samp_par *p) {
     if (id < g_nsres) memset(g_sres[id], 0, sizeof g_sres[id]);   // PEANUTS: invalidate both variants
     g_sreg[id] = *p; dirty(&g_sdirty, &g_nsd, &g_sdcap, &g_sdflag, 4096 * 8, id);
     // PEANUTS: DM_VK_SAMP_LOG=1 (diagnostic, live): every sampler registration (ID with its pool's base, NVN wrap modes, filters, lod range), to tell a slot the game registers again from one it never changes
-    if (VKA_ENV("DM_VK_SAMP_LOG", 0)) VLOG("sampler registered: ID %d wrap %d,%d,%d filter min %d mag %d lod %g..%g aniso %g compare %d", id, p->ws, p->wt, p->wr, p->minf, p->magf, p->lod_min, p->lod_max, p->aniso, p->cmp_mode);
+    if (VKA_ENV("DM_VK_SAMP_LOG", 0)) VLOG("sampler registered: ID %d wrap %d,%d,%d filter min %d mag %d lod %g..%g aniso %g compare %d func %d", id, p->ws, p->wt, p->wr, p->minf, p->magf, p->lod_min, p->lod_max, p->aniso, p->cmp_mode, p->cmp_func);   // PEANUTS: retain comparison evidence
     if (!g_sver) g_sver = calloc(4096 * 8, sizeof *g_sver);
     if (g_sver) atomic_fetch_add_explicit(&g_sver[id], 1, memory_order_release);
     pthread_mutex_unlock(&g_tmu);
@@ -3719,6 +3719,21 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     int img3d = im->d.target == NVN_TEXTURE_TARGET_3D;
     uint32_t dmax = img3d ? (im->depth ? im->depth : 1) : im->layers;
     uint32_t a0 = v && v->set_layers ? v->min_layer : 0, na = v && v->set_layers && v->nlayers ? v->nlayers : (a0 < dmax ? dmax - a0 : 1);
+    // PEANUTS(upstream-candidate) begin: compact cube ranges, as tex_by_id on Metal.
+    // Texture storage counts faces. A cube-target registration can instead name
+    // cubes (0+1 for one cube). Normalize only an explicit cube-target range;
+    // a shader asking for a cube must not widen a 2D face registration. Keep
+    // whole face ranges unchanged, including default views of native cubes.
+    int tgt = v && v->set_target ? v->target : e->t.d.target, cube_units = 0;
+    if (v && v->set_layers && v->nlayers &&
+        (tgt == NVN_TEXTURE_TARGET_CUBEMAP || tgt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) && na % 6) {
+        if (img3d || a0 >= dmax / 6 || na > dmax / 6 - a0) return VK_NULL_HANDLE;
+        a0 *= 6; na *= 6; cube_units = 1;
+    }
+    // Do not clip a cube range into a different valid cube, or fill absent faces.
+    if ((tgt == NVN_TEXTURE_TARGET_CUBEMAP || tgt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) &&
+        (a0 >= dmax || na > dmax - a0)) return VK_NULL_HANDLE;
+    // PEANUTS(upstream-candidate) end
     if (l0 >= im->levels || a0 >= dmax) return VK_NULL_HANDLE;
     if (l0 + nl > im->levels) nl = im->levels - l0;
     if (a0 + na > dmax) na = dmax - a0;
@@ -3732,8 +3747,7 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
         if (g_fb_lv[i] >= l0 && g_fb_lv[i] - l0 < nl) t_fb_loop |= im->f.kind >= 3 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;   // PEANUTS: a feedback loop (above)
     }
     // PEANUTS(upstream-candidate) end
-    int tgt = v && v->set_target ? v->target : e->t.d.target;
-    VkComponentMapping m = {0};
+    VkComponentMapping m = {0};   // PEANUTS: target resolved before cube-unit normalization
     if (storage) nl = 1;
     else if (v && v->set_swizzle) m = (VkComponentMapping){swz1(v->swz[0]), swz1(v->swz[1]), swz1(v->swz[2]), swz1(v->swz[3])};
     else if (e->t.set_swz) m = (VkComponentMapping){swz1(e->t.swz & 7), swz1(e->t.swz >> 3 & 7), swz1(e->t.swz >> 6 & 7), swz1(e->t.swz >> 9 & 7)};
@@ -3765,7 +3779,13 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     } else if (vt == VK_IMAGE_VIEW_TYPE_1D || vt == VK_IMAGE_VIEW_TYPE_2D) na = 1;
     else if (vt == VK_IMAGE_VIEW_TYPE_3D) { a0 = 0; na = 1; }
     VkImageAspectFlags asp = im->aspect == VK_IMAGE_ASPECT_COLOR_BIT ? VK_IMAGE_ASPECT_COLOR_BIT : e->t.stencil || (v && v->set_dsmode && v->dsmode) ? VK_IMAGE_ASPECT_STENCIL_BIT : im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_STENCIL_BIT;
-    return image_view(im, ovr ? ovr : e->img || storage ? f.vk : f.view, vt, asp, l0, nl, a0, na, storage ? NULL : &m, strict, actual);   // PEANUTS
+    // PEANUTS begin: bounded evidence of a corrected registration, without changing its content.
+    VkImageView result = image_view(im, ovr ? ovr : e->img || storage ? f.vk : f.view, vt, asp, l0, nl, a0, na, storage ? NULL : &m, strict, actual);
+    if (cube_units && result) { static _Atomic int noted; if (atomic_fetch_add(&noted, 1) < 4)
+        VLOG("cube view serial %llu: NVN layers %u+%u -> Vulkan faces %u+%u, levels %u+%u, type %d; image initialized %d GPU-owned %d mode %d",
+             (unsigned long long)im->serial, v->min_layer, v->nlayers, a0, na, l0, nl, vt, im->inited, im->gpu_owned, im->mode); }
+    return result;
+    // PEANUTS end
 }
 
 // DM_VK_IMG_UPGRADE=0: no image intent from a binding: made and kept without storage use, the binding reads as unbound (as before); live
@@ -4576,7 +4596,7 @@ int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint
 void vka_samp_peek(int id, char *out, size_t n) {
     pthread_mutex_lock(&g_tmu);
     if (id > 0 && id < g_nsreg) { const samp_par *p = &g_sreg[id];
-        snprintf(out, n, "wrap %d,%d,%d filter min %d mag %d lod %g..%g bias %g aniso %g border %g,%g,%g,%g version %u cached %s", p->ws, p->wt, p->wr, p->minf, p->magf, p->lod_min, p->lod_max, p->lod_bias, p->aniso,
+        snprintf(out, n, "wrap %d,%d,%d filter min %d mag %d lod %g..%g bias %g aniso %g compare %u func %u border %g,%g,%g,%g version %u cached %s", p->ws, p->wt, p->wr, p->minf, p->magf, p->lod_min, p->lod_max, p->lod_bias, p->aniso, p->cmp_mode, p->cmp_func,
                  p->border[0], p->border[1], p->border[2], p->border[3], g_sver ? (unsigned)g_sver[id] : 0u, id < g_nsres && (g_sres[id][0] || g_sres[id][1]) ? "yes" : "no"); }   // PEANUTS
     else snprintf(out, n, "sampler ID %d not registered (default clamp sampler)", id);
     pthread_mutex_unlock(&g_tmu);
@@ -4584,7 +4604,21 @@ void vka_samp_peek(int id, char *out, size_t n) {
 // PEANUTS: DM_VK_IMG_DUMP=<w>x<h>[,<VkFormat number>] (live, with a ctl `screenshot`): level 0 of every live image of that size (and format) is copied to a host buffer outside a render pass
 // (vka_tex_dump_record, on the present's command buffer, as the screenshot's copy) and written by vka_tex_dump_done as imgdump-<serial>-<w>x<h>-vk<format>.bin beside the screenshot: the raw
 // blocks (compressed formats) or texels, rows top to bottom, no padding. At most 24 images and 64 MiB
-static struct { int n; struct { uint64_t serial; uint32_t w, h; int vkf; VkDeviceSize off, len; } e[24]; VkBuffer buf; VkDeviceMemory mem; uint8_t *map; } g_idump;
+// PEANUTS begin: depth aspect copies and numeric evidence, on explicit diagnostic screenshots only.
+#include "vka_depthdump.h"
+_Static_assert(VK_FORMAT_D16_UNORM == 124 && VK_FORMAT_X8_D24_UNORM_PACK32 == 125 && VK_FORMAT_D32_SFLOAT == 126 &&
+               VK_FORMAT_D16_UNORM_S8_UINT == 128 && VK_FORMAT_D24_UNORM_S8_UINT == 129 && VK_FORMAT_D32_SFLOAT_S8_UINT == 130, "depth dump format values");
+// A D24S8/D32S8 depth copy is four bytes a texel; stencil is a separate aspect, never interleaved here.
+// PEANUTS end
+static struct { int n; struct { uint64_t serial; uint32_t w, h; int vkf; VkImageAspectFlags aspect; VkDeviceSize off, len; } e[24];   // PEANUTS: capture exactly one aspect
+    VkBuffer buf; VkDeviceMemory mem; uint8_t *map; VkFence fence; vka_img *im[24]; } g_idump;   // PEANUTS: hold images through completion
+// PEANUTS begin: recording and completion both protect diagnostic source images.
+static void idump_unhold(int n) {
+    pthread_mutex_lock(&g_tmu);
+    for (int i = 0; i < n; i++) { im_unhold_locked(g_idump.im[i]); g_idump.im[i] = NULL; }
+    pthread_mutex_unlock(&g_tmu);
+}
+// PEANUTS end
 void vka_tex_dump_record(VkCommandBuffer cb, const char *spec) {
     unsigned W = 0, H = 0; int F = 0;
     if (g_idump.n || !spec || sscanf(spec, "%ux%u,%d", &W, &H, &F) < 2) return;
@@ -4593,28 +4627,37 @@ void vka_tex_dump_record(VkCommandBuffer cb, const char *spec) {
     for (int id = 0; id < g_ntreg && n < 24; id++) {   // PEANUTS(upstream-candidate)
         const treg_ent *te = treg_at(id); if (!te->t.serial) continue;
         smap_ent *m = map_get(te->t.serial); vka_img *im = m ? m->im : NULL;
-        if (!im || !im->img || !im->inited || im->w != W || im->h != H || im->samples != 1 || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || !im->f.bpb || (F && (int)im->f.vk != F)) continue;
-        int dup = 0; for (int i = 0; i < n; i++) dup |= ims[i] == im;
+        if (!im || !im->img || !im->inited || im->w != W || im->h != H || im->samples != 1 || !(im->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !im->f.bpb || (F && (int)im->f.vk != F)) continue;
+        // PEANUTS begin: depth-only bytes, exact format sizing and four-byte copy alignment.
+        unsigned depth_bpb = vkdd_bpb(im->f.vk);
+        if (im->aspect != VK_IMAGE_ASPECT_COLOR_BIT && !depth_bpb) continue;
+        int dup = 0; for (int i = 0; i < n; i++) dup |= ims[i]->img == im->img;
         if (dup) continue;
         VkDeviceSize len = (VkDeviceSize)((im->w + im->f.bw - 1) / im->f.bw) * ((im->h + im->f.bh - 1) / im->f.bh) * im->f.bpb;
+        if (depth_bpb) len = (VkDeviceSize)im->w * im->h * depth_bpb;
+        uint32_t align = depth_bpb ? 4 : im->f.bpb; if (align % 4) align *= 4;
+        tot = (tot + align - 1) / align * align;
         if (tot + len > (64u << 20)) break;
+        g_idump.e[n].aspect = depth_bpb ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+        im->holds++; g_idump.im[n] = im;
+        // PEANUTS end
         ims[n] = im; g_idump.e[n].serial = im->serial; g_idump.e[n].w = im->w; g_idump.e[n].h = im->h; g_idump.e[n].vkf = (int)im->f.vk; g_idump.e[n].off = tot; g_idump.e[n].len = len; tot += len; n++;
     }
     pthread_mutex_unlock(&g_tmu);
     if (!n) { VLOG("ctl: img dump: no live image %ux%u%s", W, H, F ? " of that format" : ""); return; }
     VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = tot, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VkMemoryRequirements mr; void *map = NULL;
-    if (vk.vkCreateBuffer(V.dev, &bi, NULL, &g_idump.buf)) { VLOG("ctl: img dump: no buffer of %llu bytes", (unsigned long long)tot); return; }
+    if (vk.vkCreateBuffer(V.dev, &bi, NULL, &g_idump.buf)) { idump_unhold(n); VLOG("ctl: img dump: no buffer of %llu bytes", (unsigned long long)tot); return; }   // PEANUTS: release holds on failure
     vk.vkGetBufferMemoryRequirements(V.dev, g_idump.buf, &mr);
     uint32_t mt = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0);
     VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = mt};
     if (mt == UINT32_MAX || vk.vkAllocateMemory(V.dev, &ai, NULL, &g_idump.mem) || vk.vkBindBufferMemory(V.dev, g_idump.buf, g_idump.mem, 0) || vk.vkMapMemory(V.dev, g_idump.mem, 0, VK_WHOLE_SIZE, 0, &map)) {
         if (g_idump.mem) vk.vkFreeMemory(V.dev, g_idump.mem, NULL);
-        vk.vkDestroyBuffer(V.dev, g_idump.buf, NULL); g_idump.buf = VK_NULL_HANDLE; g_idump.mem = VK_NULL_HANDLE; VLOG("ctl: img dump: no host-visible memory"); return; }
+        vk.vkDestroyBuffer(V.dev, g_idump.buf, NULL); g_idump.buf = VK_NULL_HANDLE; g_idump.mem = VK_NULL_HANDLE; idump_unhold(n); VLOG("ctl: img dump: no host-visible memory"); return; }   // PEANUTS: release holds on failure
     g_idump.map = map;
     vka_barrier(cb);
     for (int i = 0; i < n; i++) {
-        VkBufferImageCopy r = {g_idump.e[i].off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {ims[i]->w, ims[i]->h, 1}};   // tightly packed rows
+        VkBufferImageCopy r = {g_idump.e[i].off, 0, 0, {g_idump.e[i].aspect, 0, 0, 1}, {0, 0, 0}, {ims[i]->w, ims[i]->h, 1}};   // PEANUTS: one aspect, tightly packed rows
         vk.vkCmdCopyImageToBuffer(cb, ims[i]->img, VK_IMAGE_LAYOUT_GENERAL, g_idump.buf, 1, &r);
     }
     VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
@@ -4623,9 +4666,22 @@ void vka_tex_dump_record(VkCommandBuffer cb, const char *spec) {
 }
 void vka_tex_dump_done(VkFence fence, const char *dir) {   // after the present's submission
     if (!g_idump.n) return;
+    // PEANUTS begin: a timed-out GPU copy still owns its buffer and source images; retry on a later present.
+    if (!g_idump.fence) g_idump.fence = fence;
+    if (vk.vkWaitForFences(V.dev, 1, &g_idump.fence, VK_TRUE, 2000000000ull)) { VLOG("ctl: img dump: copy pending, resources retained until completion"); return; }
+    g_idump.fence = VK_NULL_HANDLE;
     int n = g_idump.n; g_idump.n = 0;
-    if (vk.vkWaitForFences(V.dev, 1, &fence, VK_TRUE, 2000000000ull)) VLOG("ctl: img dump: the copy did not finish in 2 s");
-    else for (int i = 0; i < n; i++) {
+    idump_unhold(n);
+    // PEANUTS end
+    for (int i = 0; i < n; i++) {
+        // PEANUTS begin: min/max and exact endpoint counts after the GPU fence, no extra readback.
+        if (g_idump.e[i].aspect == VK_IMAGE_ASPECT_DEPTH_BIT) {
+            vkdd_stats d = vkdd_scan(g_idump.e[i].vkf, g_idump.map + g_idump.e[i].off, g_idump.e[i].len);
+            VLOG("depth dump: serial %llu %ux%u VkFormat %d depth-only: %llu texels min %.9g max %.9g zero %llu one %llu nonfinite %llu",
+                 (unsigned long long)g_idump.e[i].serial, g_idump.e[i].w, g_idump.e[i].h, g_idump.e[i].vkf,
+                 (unsigned long long)d.n, d.min, d.max, (unsigned long long)d.zero, (unsigned long long)d.one, (unsigned long long)d.bad);
+        }
+        // PEANUTS end
         char p[1200]; snprintf(p, sizeof p, "%s/imgdump-%llu-%ux%u-vk%d.bin", dir, (unsigned long long)g_idump.e[i].serial, g_idump.e[i].w, g_idump.e[i].h, g_idump.e[i].vkf);
         FILE *f = fopen(p, "wb");
         if (f && fwrite(g_idump.map + g_idump.e[i].off, 1, g_idump.e[i].len, f) == g_idump.e[i].len) VLOG("ctl: img dump: image serial %llu %ux%u VkFormat %d, %llu bytes → %s", (unsigned long long)g_idump.e[i].serial, g_idump.e[i].w, g_idump.e[i].h, g_idump.e[i].vkf, (unsigned long long)g_idump.e[i].len, p);

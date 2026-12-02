@@ -183,6 +183,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - GPU memory grows with repeated `nvnTextureReadTexels` calls on a long-lived game thread, even after each readback completes. → [GPU readback without an autorelease pool](../reference/memory.md#gpu-readback-without-an-autorelease-pool)
 - process footprint and Metal allocation grow during stationary gameplay even after readback fences complete; the deferred-release queue and command allocator sizes remain bounded. → [Completion readbacks survive a guest waiter's pool](../reference/memory.md#completion-readbacks-survive-a-guest-waiters-pool)
 - readiness passes, then a black picture with audio; `pool memory ... placed map -5`, missing placed RAM and skipped index-buffer draws. Issue #47's Pokémon Sword 1.3.2 log on Mali-G57/PanVK `58f2c55854` contains 375 placement failures. `-5` is `VK_ERROR_MEMORY_MAP_FAILED`; it does not establish why that driver rejected the map. <!-- PEANUTS: guest-memory probe --> → [Advertised placed maps reject guest-buffer remaps (Android)](../reference/memory.md#advertised-placed-maps-reject-guest-buffer-remaps-android)
+- `SetHeapSize 0xc9400000 + modules 0x6a00000 > app pool 0xcd500000`, followed by a Break in `nninitStartup`. → [Startup heap request disagrees with reported used memory](../reference/memory.md#startup-heap-request-disagrees-with-reported-used-memory)
 
 ## Threads
 
@@ -375,6 +376,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - a null read at boot in `nn::os::SdkMutexType` under `nn::gs::sdk::SetGraphicsFrameLengthMode`, called from `nn::oe::SetGraphicsTargetFrameRate`. → [The target frame rate (graphics frame length)](../reference/services.md#the-target-frame-rate-graphics-frame-length)
 - gRPC in Nintendo's online library (NPLN) aborts at startup (`main+0x21f0c7c`) because its poll engine's initializer (`main+0x21f1280`) finds no wakeup fd while socket calls fail offline. → [Eventfds served offline](../reference/services.md#eventfds-served-offline)
 - crash or abort at the first gameplay transition when sending an asynchronous play report (`nn::prepo::PlayReport::Send`). → [An asynchronous play report opens prepo:u](../reference/services.md#an-asynchronous-play-report-opens-prepou)
+- ExecuteProgram returns to a guest UDF; a named VI display opener dereferences an absent service object. → [Non-returning index-zero program relaunch](../reference/services.md#non-returning-index-zero-program-relaunch)
 
 ## Movies
 
@@ -637,6 +639,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - memory ballooning (e.g. 18,930 MiB on Mac or out-of-memory crash on devices) during 3D scenes when processing bindless texture pool updates. → [A bindless pool churns finalized textures within a submission](../reference/nvn-objects.md#a-bindless-pool-churns-finalized-textures-within-a-submission)
 - intermittent 1-frame bloom / exposure brightness flashes in still scenes on both Turnip and Stock Qualcomm, accompanied by ~1,400 `nvnSamplerPoolRegisterSampler` calls per second (`DM_VK_SAMP_LOG=1`) and occasional wrong-LOD bindings (`lod 1..1`–`4..4` instead of `0..0`) on mip-chain passes. → [`NVNsampler` layout and uninitialized trailing bytes thrash sampler pool deduplication](../reference/nvn-objects.md#nvnsampler-layout-and-uninitialized-trailing-bytes-thrash-sampler-pool-deduplication)
 - game render thread spins indefinitely on an `NVNsync` wait before its first `nvnWindowAcquireTexture` instead of proceeding with frame submission. → [Unfenced nvnSyncWait returning timeout on early spin](../reference/nvn-objects.md#unfenced-nvnsyncwait-returning-timeout-on-early-spin)
+- `has no view of shape 0x3: it reads as unbound`, with a square six-layer image but a cube-target registration of `layers 0+1`. → [Compact cube ranges rejected as single-face views](../reference/nvn-objects.md#compact-cube-ranges-rejected-as-single-face-views)
 
 ## Rendering
 
@@ -888,6 +891,9 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - (Android) walking through dense UE4 areas such as Hogsmeade at 60 fps stutters and hits 1.4-3.1 s freezes (`sblk_trim` / `sblk_new`), with replay recording at 15.6 ms median (up to 42.8 ms) and GPU p50 at 14.8-19.4 ms. → [Texel buffer copy cache thrashing, GPU-write lock contention, and full-atlas BC alias copies in dense UE4 scenes (Android)](../reference/rendering.md#texel-buffer-copy-cache-thrashing-gpu-write-lock-contention-and-full-atlas-bc-alias-copies-in-dense-ue4-scenes-android)
 - (Android) UE4 landscape terrain collapses into vertical spikes (zero/stale uncompressed `BGRA8` heightmaps) and streamed `2D_ARRAY` landscape materials (`BC5`/`ASTC`) stay zero (black or magenta) after `RHIAsyncReallocateTexture2D` copies resident tail mips and writes finer levels from the CPU. → [Uncompressed SPARSE plain-pool textures and 2D_ARRAY mip copies stay zero or stale (Android)](../reference/rendering.md#uncompressed-sparse-plain-pool-textures-and-2d_array-mip-copies-stay-zero-or-stale-android)
 - (Android, Qualcomm's system driver `driverID` 8, and rarely on Turnip `driverID` 18) transient bright white or tinted blooming orbs in outdoors scenes: occasional `8x4` (32-texel) blocks saturating `VK_FORMAT_B10G11R11_UFLOAT_PACK32` to `65024` for 1–2 frames, smeared by downstream bloom. → [Cross-format in-place compute storage image aliasing (Android)](../reference/rendering.md#cross-format-in-place-compute-storage-image-aliasing-android)
+- readiness reports a custom Vulkan 1.3 driver, but replay stops with `Vulkan instance 1.1: the replay needs 1.3` on Android 12. → [Vulkan 1.1 loader with a Vulkan 1.3 device](../reference/rendering.md#vulkan-11-loader-with-a-vulkan-13-device)
+- geometry is black while sky and HUD draw; investigate whether sampled lighting targets retained earlier writes. → [Checking render-target preservation across passes](../reference/rendering.md#checking-render-target-preservation-across-passes)
+- textures and ambient lighting are correct, but projected shadows are missing; all pipelines were created and a large depth image is logged. → [Missing projected shadows with no shader errors](../reference/rendering.md#missing-projected-shadows-with-no-shader-errors)
 
 ## Shaders
 
@@ -1127,6 +1133,11 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - dashed or blocky edges, two pixels wide, along the line where a surface changes from one texture of an array to another (the border between two ground types). → [A texture array indexed per pixel draws broken edges where the index changes](../reference/shaders.md#a-texture-array-indexed-per-pixel-draws-broken-edges-where-the-index-changes)
 - a scene lit too dark (walls and characters dark, up-facing surfaces lit), and whole draws that depend on one texture missing (a depth texture read by a copy pass leaves the party health bars hidden by their own depth test). No `[RED]` line names it; the draw's `DM_VK_RT_LOG` texture lines lack the bindings. → [A texture whose handle is split over two uniform buffers reads as no texture](../reference/shaders.md#a-texture-whose-handle-is-split-over-two-uniform-buffers-reads-as-no-texture)
 - with a files mod on (a mod of RomFS files, laid over the game's), parts of its own models are missing while the game's own draw; `[RED] vk: shader … (program stage N) is not in the shader library` for keys none of which are in the profile's `shader_map.tsv`, the same keys every run of the same place. → [The models a files mod brings draw incompletely (Android)](../reference/shaders.md#the-models-a-files-mod-brings-draw-incompletely-android)
+- a loose-file scan omits shaders in compressed Scimitar v27 archives; a survey-only profile rejects or limits a later full dump. → [Bounded Forge extraction and complete local shader profiles](../reference/shaders.md#bounded-forge-extraction-and-complete-local-shader-profiles)
+- Prepare stays at one file count for minutes, before any SPIR-V work starts. → [Forge scanning stalls before translation](../reference/shaders.md#forge-scanning-stalls-before-translation)
+- Prepare finishes every shader, but Play reports that the generated input signature differs from the APK profile. → [Complete-scan shaders rejected by Play](../reference/shaders.md#complete-scan-shaders-rejected-by-play)
+- Home, game details and Play become slow after a complete Prepare, even though every shader is already compiled. → [Full-scan integrity checks stall the launcher](../reference/shaders.md#full-scan-integrity-checks-stall-the-launcher)
+- a full-scan library has more keys and pairings than the shipped survey, raising concern that draws use stale partial binding facts. → [Complete local shader metadata versus partial prewarm tables](../reference/shaders.md#complete-local-shader-metadata-versus-partial-prewarm-tables)
 
 ## Game state
 

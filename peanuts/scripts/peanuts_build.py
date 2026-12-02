@@ -35,6 +35,7 @@ PUSH_SCRIPT = REPO / 'peanuts' / 'scripts' / 'push-pack.py'
 OOZ_SRC = REPO / 'dm' / 'third_party' / 'ooz'
 OOZ_BUILD = REPO / 'peanuts' / '.build' / 'ooz'
 NXAES_SRC = REPO / 'dm' / 'peanuts' / 'pack_worker' / 'nxaes.c'
+NXLZO_SRC = REPO / 'dm' / 'peanuts' / 'pack_worker' / 'nxlzo.c'
 NXYAZ0_SRC = REPO / 'dm' / 'peanuts' / 'pack_worker' / 'nxyaz0.c'
 PYMOD_BUILD = REPO / 'peanuts' / '.build' / 'pymod'
 WINDOWS = sys.platform == 'win32'
@@ -661,6 +662,9 @@ def main():
         ue = target.resolve().parent / f'{app}-work' / 'android-shaders' / 'ue_shaders'
         pc['DM_UE_DECODE'] = str(ue)
         if not args.dry_run: ue.parent.mkdir(parents=True, exist_ok=True)
+    lzo_mod, lzo_why = build_pymod('_nxlzo', NXLZO_SRC)
+    if lzo_mod: pc['PYTHONPATH'] = str(lzo_mod) + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')
+    elif LINUX: say(f'note: {lzo_why}; the split decodes LZO1X in Python')
     pymod, why = build_nxyaz0()   # shader_split.py's Yaz0 in C, in the folder an Unreal game's _nxaes is in too
     if pymod and 'PYTHONPATH' not in pc: pc['PYTHONPATH'] = str(pymod) + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')
     elif not pymod and LINUX: say(f'note: {why}; the split decodes Yaz0 in Python, which is many times slower')

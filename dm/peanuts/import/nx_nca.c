@@ -880,6 +880,25 @@ int nx_title_control(const NxTitle *t, NxNca *ctl) {
     return nx_nca_open(ctl, t->c, e);
 }
 
+// CNMT content ID offsets associate Program, Control and Data with one program.
+// The importer prepares index zero only; record order must never select Rogue.
+int nx_cnmt_contents(NxTitle *title, const uint8_t *rows, size_t bytes, unsigned count) {
+    if (count > bytes / 0x38) { nx_err("truncated CNMT content table"); return -1; }
+    for (unsigned k = 0; k < count; k++) {
+        const uint8_t *r = rows + 0x38 * k;
+        if (r[0x37] != 0) continue;
+        char *id; uint8_t *sha; uint64_t *size;
+        if (r[0x36] == 1) { id = title->program; sha = title->program_sha; size = &title->program_size; }
+        else if (r[0x36] == 3) { id = title->control; sha = title->control_sha; size = &title->control_size; }
+        else if (r[0x36] == 2) { id = title->data; sha = title->data_sha; size = &title->data_size; }
+        else continue;
+        if (*id) { nx_err("duplicate CNMT content for program index zero"); return -1; }
+        hexid(id, r + 0x20); memcpy(sha, r, 32); *size = 0;
+        for (int q = 5; q >= 0; q--) *size = (*size << 8) | r[0x30 + q];
+    }
+    return 0;
+}
+
 int nx_container_titles(NxContainer *c, NxTitle **out, int *count) {
     NxTitle *ts = NULL; int n = 0;
     for (int i = 0; i < c->n; i++) {
@@ -897,14 +916,10 @@ int nx_container_titles(NxContainer *c, NxTitle **out, int *count) {
         t.title_id = u64(b); t.version = u32(b + 8); int type = b[0xC]; uint16_t ext = u16(b + 0xE), cc = u16(b + 0x10);
         t.kind = type == 0x80 ? 0 : type == 0x81 ? 1 : type == 0x82 ? 2 : -1;
         t.app_id = t.kind == 0 ? t.title_id : (ext >= 8 && cf->size >= 0x28 ? u64(b + 0x20) : 0);
-        for (uint32_t k = 0; k < cc; k++) {
-            size_t ro = 0x20 + ext + 0x38 * k; if (ro + 0x38 > cf->size) break;
-            const uint8_t *r = b + ro; int ct = r[0x36];
-            // a record: the content's SHA-256 (0x20), its NCA id (0x10), its size (6 bytes), its type
-            uint64_t sz = 0; for (int q = 5; q >= 0; q--) sz = sz << 8 | r[0x30 + q];
-            if (ct == 1 && !t.program[0]) { hexid(t.program, r + 0x20); memcpy(t.program_sha, r, 32); t.program_size = sz; }
-            else if (ct == 3 && !t.control[0]) { hexid(t.control, r + 0x20); memcpy(t.control_sha, r, 32); t.control_size = sz; }
-            else if (ct == 2 && !t.data[0]) { hexid(t.data, r + 0x20); memcpy(t.data_sha, r, 32); t.data_size = sz; }
+        size_t table = 0x20u + ext;
+        if (table > cf->size || nx_cnmt_contents(&t, b + table, cf->size - table, cc)) {
+            if (table > cf->size) nx_err("CNMT extended header outside file");
+            free(b); nx_node_free(root); nx_nca_close(&m); goto fail;
         }
         free(b); nx_node_free(root); nx_nca_close(&m);
         if (t.kind < 0) continue;   // system/delta metas are not titles of the library

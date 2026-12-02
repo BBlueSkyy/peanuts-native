@@ -87,6 +87,7 @@ DM_FD_LOG	developer	Diagnostics			text			both
 DM_FIXED_TIME	developer	Game			text			both						
 DM_FONT_DIR	developer	Diagnostics			text			both						
 DM_FORCE_STRICT	developer	Diagnostics			text			both						
+DM_FORGE_TEMP	internal	Diagnostics			text			both						managed by preparation or program relaunch
 DM_FPS	developer	Performance			text			both						
 DM_FPSLOCKER	developer	Performance			text			both						
 DM_FPSLOCKER_INTERVAL	developer	Performance			text			both						
@@ -141,6 +142,7 @@ DM_KBD_PLAYER	internal	Game			text			both						Mac or iOS only
 DM_KEYS	developer	Input			text			both						
 DM_LANG	advanced	Game	Game language		toggle			game		Game settings > Game language				
 DM_LAUNCHER	internal	Game			text			both						Mac or iOS only
+DM_LAUNCH_PARAM_HEX	internal	Diagnostics			text			both						managed by preparation or program relaunch
 DM_LINK_VTICK	internal	Game			text			both						Mac or iOS only
 DM_LOADHASH	developer	Diagnostics			text			both						
 DM_LONGFRAME	developer	Diagnostics			text			both						
@@ -336,6 +338,7 @@ DM_PRESENT_LATENCY	developer	Performance			text			both
 DM_PRESENT_LINK	developer	Performance			text			both						
 DM_PRESENT_SNAP	developer	Performance			text			both						
 DM_PRESENT_UPSCALE	internal	Performance			text			both						Mac or iOS only
+DM_PREV_PROGRAM	internal	Memory			text			both						managed by preparation or program relaunch
 DM_PROBE	internal	Diagnostics			text			both						Mac or iOS only
 DM_PROBE_ALL	developer	Diagnostics			text			both						
 DM_PROBE_DUMP	developer	Diagnostics			text			both						

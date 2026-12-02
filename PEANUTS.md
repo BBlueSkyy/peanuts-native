@@ -513,3 +513,15 @@ check and the upstream edit list are gone with it.
   2.0.2 with one byte changed stops with its name, where upstream main wrote a `.nup` from it. Numbers: `dm/peanuts/import/HOOKS.md`.
   2026-11-28: a compressed RomFS's hash levels are sized for its decompressed data, the hashes past its stored data zeros; only a level's blocks that hold
   hashes in use are checked now (a good Echoes of Wisdom base was refused as damaged at level 5). Round 64's follow-up.
+
+### Forge Prepare performance review
+
+Existing marked scanner and Job/build hooks now schedule validated complete Forge blocks, stamp the scanner separately from the translator, and check resumable result integrity. The APK stages the strict native LZO decoder. See [Black Flag measurements and limits](dm/games/010044700DEB0000/README.md#prepare-performance-review) and [generic mechanism](docs/reference/shaders.md#forge-scanning-stalls-before-translation).
+
+### Full-scan shader publication
+
+Marked hooks in `Profile`, `Pack`, `ShaderLibs`, `MainActivity`, `build.gradle`, `Job`, `PackService`, `Ondevice` and `scripts/pack_android.py` now share a full-scan input authority and a validation-only recovery path. This extends the existing library/Prepare hooks, without changing the shader chain. See [the mechanism](docs/reference/shaders.md#complete-scan-shaders-rejected-by-play) and [Black Flag report](dm/games/010044700DEB0000/README.md#full-scan-play-validation).
+
+### Android 12 startup and full-scan responsiveness
+
+`NxApp`'s marked hook installs the UI-thread boundary for the existing `ShaderLibs.FullScanLibrary`; `MainActivity` listens for completion and defers Play through the normal launch checks. Marked general changes in `hle_svc.c` share the module charge between report and enforcement. The Vulkan hooks in `vka_dev.c`, `vka_driver.c`, `vka_readiness.c`, `vka.h` and `Readiness` recover PR #1's loader compatibility and related diagnostics. See [Black Flag integration, tests and limits](dm/games/010044700DEB0000/README.md#startup-review). No translation/scanner invalidation or game-specific host gate was added.

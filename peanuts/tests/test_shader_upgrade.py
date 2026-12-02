@@ -95,7 +95,7 @@ class Wiring(unittest.TestCase):
         self.assertRegex(launch, r'if \(dev\.peanuts\.build\.ShaderUpgradeUi\.before\(this, g\.titleId, new File\(g\.packDir\), shaderInputs\(g\.titleId\), true, \(\) -> launchModShaders\(g, gd, dump, pickPack\)\)\) return;\s*launchModShaders\(g, gd, dump, pickPack\);')
         # then the mods' own shaders (dev.peanuts.build.ModShadersUi), and only then launch's shader check
         self.assertRegex(method(s, '    private void launchModShaders('), r'if \(dev\.peanuts\.build\.ModShadersUi\.before\(this, g\.titleId, new File\(g\.packDir\), dev\.peanuts\.build\.NspDirect\.gameHome\(gd\), true, \(\) -> launchShaders\(g, gd, dump, pickPack\)\)\) return;[^\n]*\s*launchShaders\(g, gd, dump, pickPack\);')
-        self.assertIn('return p == null ? null : p.shaderInputs;', method(s, '    private static String shaderInputs(String titleId) {'))
+        self.assertIn('return p == null || p.fullScan() ? null : p.shaderInputs;', method(s, '    private static String shaderInputs(String titleId) {'))
         rest = method(s, '    private void launchShaders(')
         self.assertLess(rest.index('isFinishing()'), rest.index('Pack.libraryProblem('))   # the old path unchanged after it
         self.assertIn('Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId);', rest)

@@ -45,7 +45,7 @@ class ShaderWork(unittest.TestCase):
             root = Path(d)
             pkg = root / 'pkg'
             pkg.mkdir()
-            profile = argparse.Namespace(id='test', dir=root)
+            profile = argparse.Namespace(id='test', dir=root, get=lambda key, default='': default)
             args = argparse.Namespace(shader_cache=root / 'cache', shader_pkg=pkg,
                                       shader_python=None, in_process=False, J=1)
 
@@ -68,7 +68,7 @@ class ShaderWork(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             pkg = root / 'pkg'; pkg.mkdir()
-            profiles = [argparse.Namespace(id=str(i), dir=root / str(i)) for i in range(2)]
+            profiles = [argparse.Namespace(id=str(i), dir=root / str(i), get=lambda key, default='': default) for i in range(2)]
             args = [argparse.Namespace(shader_cache=root / 'cache' / str(i), shader_pkg=pkg,
                                        shader_python=None, in_process=False, J=1) for i in range(2)]
             files = []
