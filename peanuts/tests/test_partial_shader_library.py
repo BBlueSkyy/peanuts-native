@@ -89,7 +89,7 @@ class PartialLibrary(unittest.TestCase):
         self.lib = self.work / 'pack' / 'shaders' / ('v-' + VK) / 'dmsh_vk.lib'; library(self.lib, [A, B, C], self.actual)
 
     def java(self, command='validate', partial_flag=True, expected=None, args=None):
-        cells = [ID, 'Test', '1', expected or self.expected, '0 main=0123456789abcdef0123456789abcdef'] + [''] * 39 + ['partial' if partial_flag else '']
+        cells = [ID, 'Test', '1', expected or self.expected, '0 main=0123456789abcdef0123456789abcdef'] + [''] * 42 + ['partial' if partial_flag else '']
         r = subprocess.run(['java', '-Dprofiles=' + '\t'.join(cells), '-cp', str(self.classes), 'dev.nxnative.android.PartialShaderLibraryJvmTest', command,
                             *(args or list(map(str, [self.baseline, self.full, self.lib, ID, expected or self.expected, CHAIN, VK, ABI])))], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

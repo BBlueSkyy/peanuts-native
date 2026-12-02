@@ -22,6 +22,7 @@ def main():
     a = p.parse_args()
     app = ROOT / 'android/app'
     sources = sorted(f for kind in ('main', 'ondevice') for f in (app / 'src' / kind / 'java').rglob('*.java'))
+    sources += sorted((ROOT / 'dm/third_party/mistel/java').rglob('*.java'))
     gradle = (app / 'build.gradle').read_text()
     # BuildConfig's types, not values, are relevant to this compile.
     fields = {name: typ for typ, name in re.findall(r"buildConfigField '(\w+)', '(\w+)'", gradle)}

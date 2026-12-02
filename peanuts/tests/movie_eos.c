@@ -41,6 +41,7 @@ int mavc_take(mavc *a, int flush, uint8_t *dst, int w, int h, int64_t *pts) {
 }
 int mavc_queued(const mavc *a) { return a->n; }
 void mavc_drop(mavc *a) { a->n = 0; }
+int mavc_colour(const mavc *a, int *bt709, int *full) { (void)a; (void)bt709; (void)full; return 0; }
 maac *maac_new(int *r, int *c, const uint8_t *p, int n) { (void)r; (void)c; (void)p; (void)n; abort(); }
 void maac_free(maac *a) { (void)a; abort(); }
 int maac_decode(maac *a, const uint8_t *p, int n, int64_t t, int16_t *v, int c) {
