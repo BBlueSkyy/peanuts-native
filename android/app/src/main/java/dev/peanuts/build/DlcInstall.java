@@ -47,7 +47,7 @@ public final class DlcInstall {
         boolean committed=false;
         try {
             Importer.cancel(false);
-            if (Importer.writeNup(out,inputs,id,(step,done,total)->{}) != 0)
+            if (Importer.writeNup(out,inputs,id,FileChoice.ALL,(step,done,total)->{}) != 0)
                 throw new IOException("DLC import failed: "+Importer.lastError());
             Set<Integer> actual=DlcContainers.indices(out,id,true);
             if (!actual.equals(expected)) throw new IOException("Imported DLC titles do not match the selected dumps");

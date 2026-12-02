@@ -224,3 +224,23 @@ current schema. Device testing is still required.
 - [Geometry ViewportIndex without its required capability](../../../docs/reference/shaders.md#geometry-viewportindex-without-its-required-capability).
 - [UE3 texture BulkData mistaken for package compression](../../../docs/reference/shaders.md#ue3-texture-bulkdata-mistaken-for-package-compression).
 <!-- PEANUTS end -->
+
+## Upstream 0.1.10 integration
+
+The official native SPIR-V post-passes remain enabled. A geometry module missing
+its ViewportIndex capability asks the existing per-module Python fallback to
+repeat that shader with the retained MultiViewport declaration fix. Unaffected
+native modules are not rewritten by this helper. The helper is a chain input;
+the generated Vulkan chain is now `5c4bfb43cb8d`, with ABI `288a138fa7d1` unchanged.
+No unverified compatibility row was added.
+
+The merged tree passes the UE3/BulkData and native/Python pass regressions, including
+real translated reference modules and a real SPIR-V validator. The previously
+supplied OLUIChapters file retains all 1,671,168 bytes and SHA-256
+`3307f8962f4b1685c513903dff6e0dbc96b77b0caa99a84a26cadf4892f68011`;
+its opaque texture BulkData is not mistaken for package compression or shaders.
+The complete launcher compiles against the Android SDK 36. Full game preparation,
+translation/byte comparison of a complete new library, and phone gameplay remain
+unavailable in this integration session. Run Prepare again for this profile after
+installing its updated APK; the earlier failed device Prepare was not a completed
+library validation.

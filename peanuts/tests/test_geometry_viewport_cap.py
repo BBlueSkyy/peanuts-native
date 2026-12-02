@@ -29,6 +29,20 @@ def module(stage=3, builtin=10, cap=None, member=False):
 
 
 class GeometryViewport(unittest.TestCase):
+    def test_native_backend_retries_only_the_missing_declaration(self):
+        import vk_android_spvn as native
+        if not native.available:
+            self.skipTest('native post-pass library unavailable: ' + native.WHY)
+        m = native.Module(module().data())
+        before = m.data()
+        with self.assertRaisesRegex(native.Fallback, 'geometry_viewport'):
+            spv_caps.geometry_viewport(m, native)
+        self.assertEqual(m.data(), before)
+        for original in (module(cap=57), module(cap=70), module(cap=5254), module(builtin=9), module(stage=0)):
+            m = native.Module(original.data()); before = m.data()
+            self.assertEqual(spv_caps.geometry_viewport(m, native), [])
+            self.assertEqual(m.data(), before)
+
     def test_declaration_only_and_idempotent(self):
         m = module(); before = m.data()
         self.assertEqual(spv_caps.geometry_viewport(m, spv), ['MultiViewport'])

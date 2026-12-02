@@ -7,6 +7,14 @@ def geometry_viewport(m, spv):
     Ryujinx's geometry path declares Geometry but omits MultiViewport. Preserve
     the builtin and all instructions; add only the missing core declaration.
     """
+    if not hasattr(m, 'ins'):
+        # The native backend owns its instruction storage. Use the established
+        # per-module Python retry only when this declaration is actually missing.
+        import vk_android_spv as python_spv
+        probe = python_spv.Module(m.data())
+        if geometry_viewport(probe, python_spv):
+            raise spv.Fallback('geometry_viewport')
+        return []
     if m.model != 'gs' or set(m.caps) & {57, 70, 5254}:
         return []
     direct = any(d.get(spv.DEC_BUILTIN) == [10] for d in m.decos.values())
