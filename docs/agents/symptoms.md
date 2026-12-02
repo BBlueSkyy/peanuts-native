@@ -617,6 +617,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - `[RED] texture bound to an image slot lacks the shader-write usage`, and compute image writes go to a dummy texture. → [Image bindings supply shader-write intent](../reference/nvn-objects.md#image-bindings-supply-shader-write-intent)
 - memory ballooning (e.g. 18,930 MiB on Mac or out-of-memory crash on devices) during 3D scenes when processing bindless texture pool updates. → [A bindless pool churns finalized textures within a submission](../reference/nvn-objects.md#a-bindless-pool-churns-finalized-textures-within-a-submission)
 - intermittent 1-frame bloom / exposure brightness flashes in still scenes on both Turnip and Stock Qualcomm, accompanied by ~1,400 `nvnSamplerPoolRegisterSampler` calls per second (`DM_VK_SAMP_LOG=1`) and occasional wrong-LOD bindings (`lod 1..1`–`4..4` instead of `0..0`) on mip-chain passes. → [`NVNsampler` layout and uninitialized trailing bytes thrash sampler pool deduplication](../reference/nvn-objects.md#nvnsampler-layout-and-uninitialized-trailing-bytes-thrash-sampler-pool-deduplication)
+- `has no view of shape 0x3: it reads as unbound`, with a square six-layer image but a cube-target registration of `layers 0+1`. → [Compact cube ranges rejected as single-face views](../reference/nvn-objects.md#compact-cube-ranges-rejected-as-single-face-views)
 
 ## Rendering
 
@@ -837,6 +838,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - On Turnip, pond water appears black while the surrounding terrain, floating plants and reflections still draw. <!-- PEANUTS(upstream-candidate) --> → [Precision of fragment depth used by an equal-depth lighting pass](../reference/rendering.md#precision-of-fragment-depth-used-by-an-equal-depth-lighting-pass)
 - (Android) in handheld mode the left part of the picture is garbled in tiles 16 pixels wide: black or dark cells in every other 16-pixel column of the left half, text and menus cut through, the 3D scene in strips; docked is clean. With `DM_VK_UBWC=0` the tiles change their pattern but stay in the same place. The window and the scene targets are 1920x1080 in both modes (`[nvn] WindowInitialize … first 1920x1080`, `[nvn] WindowCrop 0,0 1280x720`), and the draws have a 1280x720 viewport. → [A multisample resolve into a smaller texture (Android)](../reference/rendering.md#a-multisample-resolve-into-a-smaller-texture-android)
 - readiness reports a custom Vulkan 1.3 driver, but replay stops with `Vulkan instance 1.1: the replay needs 1.3` on Android 12. → [Vulkan 1.1 loader with a Vulkan 1.3 device](../reference/rendering.md#vulkan-11-loader-with-a-vulkan-13-device)
+- geometry is black while sky and HUD draw; investigate whether sampled lighting targets retained earlier writes. → [Checking render-target preservation across passes](../reference/rendering.md#checking-render-target-preservation-across-passes)
 
 ## Shaders
 
@@ -1066,6 +1068,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Prepare stays at one file count for minutes, before any SPIR-V work starts. → [Forge scanning stalls before translation](../reference/shaders.md#forge-scanning-stalls-before-translation)
 - Prepare finishes every shader, but Play reports that the generated input signature differs from the APK profile. → [Complete-scan shaders rejected by Play](../reference/shaders.md#complete-scan-shaders-rejected-by-play)
 - Home, game details and Play become slow after a complete Prepare, even though every shader is already compiled. → [Full-scan integrity checks stall the launcher](../reference/shaders.md#full-scan-integrity-checks-stall-the-launcher)
+- a full-scan library has more keys and pairings than the shipped survey, raising concern that draws use stale partial binding facts. → [Complete local shader metadata versus partial prewarm tables](../reference/shaders.md#complete-local-shader-metadata-versus-partial-prewarm-tables)
 
 ## Game state
 

@@ -48,7 +48,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev spirv-tools # PEANUTS: exercise validation-only shader recovery
+          sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev libzstd-dev spirv-tools libvulkan1 mesa-vulkan-drivers # PEANUTS: shader recovery and offscreen rendering regressions
           python3 -m pip install fonttools
           sdkmanager --version
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
@@ -71,6 +71,14 @@ jobs:
           python3 dm/tools/tests/test_android_api31.py Api31.test_no_unguarded_api33_calls Api31.test_internal_receivers Api31.test_streams_android12_paths
       - name: Test Criterion bundle reader
         run: python3 dm/tools/tests/test_split_bnd2.py
+      - name: Test cube views and complete shader-library bindings
+        # PEANUTS: real offscreen Vulkan is required here, without a window or game assets.
+        env:
+          PN_REQUIRE_VULKAN: '1'
+        run: |
+          python3 dm/tools/tests/test_vka_cube_views.py
+          python3 dm/tools/tests/test_vka_full_scan_host.py
+          python3 dm/tools/tests/test_vka_fb_pinned_level.py
       - name: Test Forge and full local shader profiles
         env:
           DM_GAME: '010044700DEB0000'

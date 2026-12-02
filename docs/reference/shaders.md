@@ -2054,3 +2054,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** production JVM tests cover simultaneous UI/service requests, unchanged-result reuse, 33,147 keys, payload/evidence corruption with preserved size and mtime, inode replacement and unexpected optional inputs. Existing Prepare recovery, publication and actual Play checks remain in the same suite.
 - **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#startup-review), Moto G100 launcher report. Executor measurements are synthetic; phone latency remains to be measured.
 <!-- PEANUTS end -->
+
+<!-- PEANUTS begin: runtime metadata audit for complete local libraries. -->
+### Complete local shader metadata versus partial prewarm tables
+
+- **Symptom:** a full-scan library has more keys and pairings than the shipped survey, raising concern that draws use stale partial binding facts.
+- **Cause:** preparation inputs and runtime PSO prewarming are different paths. `vka_prog_shaders` / `vka_shaders_by_keys` resolve runtime stage keys against the loaded complete `vka_shlib`; `vka_shader_make` obtains bindings, output masks and module metadata from that entry. `DM_PROFILE_PAIRS` is consumed by `vka_pso.c` for prewarming only. A survey can miss useful warmup pairs and cause first-use pipeline work, but does not override the stages the game binds.
+- **Check:** `test_vka_full_scan_host.py` loads a synthetic native library with 33,147 entries and no survey tables, resolves a key beyond the partial survey, walks its cube binding 261, checks output facts, and verifies that changed library bindings change descriptor resolution and the entry cache stamp. Companion source-wiring checks guard the production library lookup and prewarm separation. This verifies the host contract without claiming that the owner's unavailable full tables have been byte-compared here.
+- **Fix:** retain the library as runtime metadata authority; no translation or input-signature change is needed for [cube-view normalization](nvn-objects.md#compact-cube-ranges-rejected-as-single-face-views). Existing validated full-scan outputs remain reusable.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#rendering-review), gameplay after a 33,147-shader Prepare.
+<!-- PEANUTS end -->

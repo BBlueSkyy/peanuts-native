@@ -1881,3 +1881,13 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Check:** the recovered JVM readiness regressions accept API 31/loader 1.1/device 1.3 and reject loader 1.0/device 1.2. Controlled native loader tests execute the production initialization and required dispatch checks, including missing commands and modern loaders. The [Vulkan application-info contract](https://docs.vulkan.org/refpages/latest/refpages/source/VkApplicationInfo.html) permits separate instance/device versions starting at 1.1.
 - **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#startup-review); this compatibility implementation was previously validated by the owner on Moto G100 in PR #1. Integration in this branch still needs the phone run.
 <!-- PEANUTS end -->
+
+<!-- PEANUTS begin: evidence for render-target content and pass dependencies. -->
+### Checking render-target preservation across passes
+
+- **Symptom:** geometry is black while sky and HUD draw; investigate whether sampled lighting targets retained earlier writes.
+- **Cause:** black output alone does not distinguish an unbound descriptor, missing lighting input, discarded attachment or synchronization error. The reported cube rejection establishes a missing descriptor, not an independent attachment-loss bug.
+- **Check:** `test_vka_cube_views.py` extracts production attachment LOAD/STORE, `vka_rp_end` and its scoped barrier implementation. On headless Vulkan it clears distinct colors into 12 faces and seven mip levels, opens another LOAD/STORE pass for each subresource, then verifies readback and cube sampling at binding 261. The 168 passes exercise color-write visibility through the actual pass-end dependency. The fixture uses a synthetic compute sampler only to observe those graphics attachment writes; the game log reports zero compute pipelines. Source checks and tests also retain the existing feedback mip selection and physical face ranges.
+- **Fix:** no speculative synchronization or load/store change is justified by the supplied evidence. The concrete correction is [cube-view normalization](nvn-objects.md#compact-cube-ranges-rejected-as-single-face-views). For unresolved real passes, existing `DM_VK_TEX_PEEK`, `DM_VK_RT_LOG` and frame dumps can correlate descriptor registration, attachment order and content; the new bounded cube log includes initialization and GPU ownership. Headless llvmpipe tests do not establish all Adreno synchronization, aliasing, depth or lighting behavior.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#rendering-review); confirmed missing cube descriptor, broader material contribution remains open.
+<!-- PEANUTS end -->

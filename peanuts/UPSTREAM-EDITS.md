@@ -3357,3 +3357,9 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 - `hle_svc.c`, `t_svc_memory.c`: marked general module-accounting fix and production dispatcher regressions. GetInfo, heap and physical-map budgets share one charge; profile floors, NRO exclusion and application limits remain intact.
 - `vka_dev.c`, `vka_readiness.c`, `Readiness`, `ReadinessJvmTest`: restored `4907fe31` implementation and tests from PR #1. Related `dc998b7c`/`87e7941e` driver-status and legal feature-probe changes include `vka_driver.c`/`vka.h`. Every recovered hunk is marked here; core device 1.3 remains required. Controlled native dispatch tests supplement the recovered JVM tests.
 - Workflow adds the focused checks before APK compilation. [Integration and measured limits](../dm/games/010044700DEB0000/README.md#startup-review). No upstream shader-chain or scanner source changes.
+
+## Cube view normalization and complete-library rendering regressions
+
+- `vka_tex.c`: marked general cube-range conversion matching Metal's existing bounded convention, strict cube-range bounds, one-cube array classification and bounded ownership diagnostics. No new hook site or game-specific branch.
+- New marked `test_vka_cube_views.py` / `test_vka_full_scan_host.py` execute production view, pass-end barrier, library-reader and descriptor-walker code. Synthetic offscreen fixtures live under `peanuts/tests/fixtures/vulkan`; the Android APK workflow requires CPU Vulkan and installs its explicit dependencies before compilation.
+- Findings and open limits: [Black Flag rendering review](../dm/games/010044700DEB0000/README.md#rendering-review). Shader-chain, scanner, launcher and memory code are unchanged from `6eafe9b0`.

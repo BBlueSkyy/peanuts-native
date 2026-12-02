@@ -423,7 +423,7 @@ static VkImageViewType view_type(int target, uint32_t layers) {
     case NVN_TEXTURE_TARGET_3D: return VK_IMAGE_VIEW_TYPE_3D;
     case NVN_TEXTURE_TARGET_2D_ARRAY: case NVN_TEXTURE_TARGET_2D_MULTISAMPLE_ARRAY: return VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     case NVN_TEXTURE_TARGET_CUBEMAP: return layers >= 6 ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: return layers >= 12 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: return layers >= 6 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_2D_ARRAY;   // PEANUTS: one cube is a valid cube array
     default: return VK_IMAGE_VIEW_TYPE_2D;
     }
 }
@@ -3417,6 +3417,21 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     int img3d = im->d.target == NVN_TEXTURE_TARGET_3D;
     uint32_t dmax = img3d ? (im->depth ? im->depth : 1) : im->layers;
     uint32_t a0 = v && v->set_layers ? v->min_layer : 0, na = v && v->set_layers && v->nlayers ? v->nlayers : (a0 < dmax ? dmax - a0 : 1);
+    // PEANUTS(upstream-candidate) begin: compact cube ranges, as tex_by_id on Metal.
+    // Texture storage counts faces. A cube-target registration can instead name
+    // cubes (0+1 for one cube). Normalize only an explicit cube-target range;
+    // a shader asking for a cube must not widen a 2D face registration. Keep
+    // whole face ranges unchanged, including default views of native cubes.
+    int tgt = v && v->set_target ? v->target : e->t.d.target, cube_units = 0;
+    if (v && v->set_layers && v->nlayers &&
+        (tgt == NVN_TEXTURE_TARGET_CUBEMAP || tgt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) && na % 6) {
+        if (img3d || a0 >= dmax / 6 || na > dmax / 6 - a0) return VK_NULL_HANDLE;
+        a0 *= 6; na *= 6; cube_units = 1;
+    }
+    // Do not clip a cube range into a different valid cube, or fill absent faces.
+    if ((tgt == NVN_TEXTURE_TARGET_CUBEMAP || tgt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) &&
+        (a0 >= dmax || na > dmax - a0)) return VK_NULL_HANDLE;
+    // PEANUTS(upstream-candidate) end
     if (l0 >= im->levels || a0 >= dmax) return VK_NULL_HANDLE;
     if (l0 + nl > im->levels) nl = im->levels - l0;
     if (a0 + na > dmax) na = dmax - a0;
@@ -3430,8 +3445,7 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
         if (g_fb_lv[i] >= l0 && g_fb_lv[i] - l0 < nl) t_fb_loop |= im->f.kind >= 3 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;   // PEANUTS: a feedback loop (above)
     }
     // PEANUTS(upstream-candidate) end
-    int tgt = v && v->set_target ? v->target : e->t.d.target;
-    VkComponentMapping m = {0};
+    VkComponentMapping m = {0};   // PEANUTS: target resolved before cube-unit normalization
     if (storage) nl = 1;
     else if (v && v->set_swizzle) m = (VkComponentMapping){swz1(v->swz[0]), swz1(v->swz[1]), swz1(v->swz[2]), swz1(v->swz[3])};
     else if (e->t.set_swz) m = (VkComponentMapping){swz1(e->t.swz & 7), swz1(e->t.swz >> 3 & 7), swz1(e->t.swz >> 6 & 7), swz1(e->t.swz >> 9 & 7)};
@@ -3450,7 +3464,13 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     } else if (vt == VK_IMAGE_VIEW_TYPE_1D || vt == VK_IMAGE_VIEW_TYPE_2D) na = 1;
     else if (vt == VK_IMAGE_VIEW_TYPE_3D) { a0 = 0; na = 1; }
     VkImageAspectFlags asp = im->aspect == VK_IMAGE_ASPECT_COLOR_BIT ? VK_IMAGE_ASPECT_COLOR_BIT : e->t.stencil || (v && v->set_dsmode && v->dsmode) ? VK_IMAGE_ASPECT_STENCIL_BIT : im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_STENCIL_BIT;
-    return image_view(im, ovr ? ovr : e->img || storage ? f.vk : f.view, vt, asp, l0, nl, a0, na, storage ? NULL : &m, strict, actual);   // PEANUTS
+    // PEANUTS begin: bounded evidence of a corrected registration, without changing its content.
+    VkImageView result = image_view(im, ovr ? ovr : e->img || storage ? f.vk : f.view, vt, asp, l0, nl, a0, na, storage ? NULL : &m, strict, actual);
+    if (cube_units && result) { static _Atomic int noted; if (atomic_fetch_add(&noted, 1) < 4)
+        VLOG("cube view serial %llu: NVN layers %u+%u -> Vulkan faces %u+%u, levels %u+%u, type %d; image initialized %d GPU-owned %d mode %d",
+             (unsigned long long)im->serial, v->min_layer, v->nlayers, a0, na, l0, nl, vt, im->inited, im->gpu_owned, im->mode); }
+    return result;
+    // PEANUTS end
 }
 
 // DM_VK_IMG_UPGRADE=0: no image intent from a binding: made and kept without storage use, the binding reads as unbound (as before); live
