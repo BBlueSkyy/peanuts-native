@@ -88,6 +88,7 @@ import base64, collections, concurrent.futures as cf, functools, glob, hashlib, 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
 from typing import NoReturn, cast   # PEANUTS(upstream-candidate): profile_files validates the targeted main build IDs
 from romfs import os, open, is_image
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../peanuts/reuse')); import ue3_cache as _pn_ue3   # PEANUTS: checked legacy UE3 envelopes
 import nup
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../games')); import game as _game
 from profile_guess import glsl_sources
@@ -2931,8 +2932,8 @@ def trinity_shaders(path, rel, packs, out):
 UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
 # PEANUTS begin: upstream-candidate UE3 whole-package compression and legacy LSLG records.
 def ue3_full_package(head):
-    """A UE3 package compressed from offset zero, with the standard 128 KiB blocks."""
-    return len(head) >= 16 and head[:4] == UE3_TAG and struct.unpack_from('<I', head, 4)[0] == 0x20000
+    """A UE3 package compressed from offset zero, with 128 or 512 KiB blocks."""
+    return _pn_ue3.full_package(head, UE3_TAG)   # PEANUTS: keep the existing checked block spool
 
 
 def ue3_package(head):
@@ -2969,36 +2970,7 @@ def ue3_block(blk, raw_size, label):
 
 def ue3_blocks(d, label):
     """Yield checked UE3 blocks; never allocate the declared whole-package size."""
-    i = 0 if ue3_full_package(d) else d.find(UE3_TAG, 4)
-    if i < 0:
-        yield d[:]
-        return
-    if i:
-        yield d[:i]
-    while i < len(d):
-        if d[i:i + 4] != UE3_TAG:
-            if not any(memoryview(d)[i:]):
-                break
-            red(f'{label}: no compressed chunk at {i:#x}')
-        bs, cs, us = field(d, '<III', i + 4, label)
-        if not 0 < bs <= 0x1000000 or not us or not cs:
-            red(f'{label}: invalid chunk sizes at {i:#x}')
-        nb = (us + bs - 1) // bs
-        o = i + 16 + 8 * nb
-        if o > len(d) or cs > len(d) - o:
-            red(f'{label}: chunk at {i:#x} exceeds the file')
-        end = o + cs
-        raw_total = 0
-        for k in range(nb):
-            c, u = field(d, '<II', i + 16 + 8 * k, label)
-            if not c or u != min(bs, us - raw_total) or c > end - o:
-                red(f'{label}: invalid block {k} at {i:#x}')
-            yield ue3_block(d[o:o + c], u, label)
-            raw_total += u
-            o += c
-        if o != end or raw_total != us:
-            red(f'{label}: chunk totals do not match at {i:#x}')
-        i = end
+    yield from _pn_ue3.package_blocks(d, label, sys.modules[__name__])   # PEANUTS: summary table, never a BulkData magic search
 
 
 def ue3_body(d, label):
@@ -3082,6 +3054,7 @@ def ue3_shaders(d, label, out=None):   # PEANUTS: optional incremental sink
         if why: red(f'{label}: shader record at {c:#x} ({st}): {why}')
         out.append((f'{label}#UE3@{c:x}', st, ctl, code))
     ue3_lslg_shaders(d, label, out)   # PEANUTS(upstream-candidate): older UE3 LSLG caches
+    _pn_ue3.shaders(d, label, out, sys.modules[__name__])   # PEANUTS: checked inline LZ4 NVN records
     return out
 
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
@@ -5038,6 +5011,7 @@ def digest_sources():
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
     out.append(os.path.join(here, '../../peanuts/reuse/split_stream.py'))   # PEANUTS: streamed cache format
+    out.append(os.path.join(here, '../../peanuts/reuse/ue3_cache.py'))   # PEANUTS: checked UE3 envelopes
     return out
 
 def scan_digest(argv, jobs, sources=None):

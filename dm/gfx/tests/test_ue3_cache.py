@@ -9,6 +9,7 @@ import zlib
 os.environ.setdefault('DM_GAME', '010015100B514000')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import shader_split
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'peanuts/tests')); from ue3_package_fixtures import package as declared_package   # PEANUTS: bounded package chunk table
 
 
 def shader(seed, code_len=0x100):
@@ -25,12 +26,8 @@ def record(code, ctl, extra=False):
 
 
 def package(body, block=0x40, compress=None):
-    """An Unreal Engine 3 package of file version 864: a summary, then one compressed chunk of the body in blocks of `block` bytes"""
-    blocks = [body[i:i + block] for i in range(0, len(body), block)]
-    stored = [compress(b) if compress else b for b in blocks]
-    chunk = shader_split.UE3_TAG + struct.pack('<III', block, sum(map(len, stored)), len(body)) + b''.join(struct.pack('<II', len(s), len(b)) for s, b in zip(stored, blocks))
-    summary = shader_split.UE3_TAG + struct.pack('<HH', 864, 0x80e3) + b'summary.'
-    return summary + chunk + b''.join(stored), summary
+    """PEANUTS: version 864 with its declared summary and standard chunk table."""
+    return declared_package([body], block, compress, version=864, licensee=0x80e3, wide=False)
 
 
 class Ue3CacheTests(unittest.TestCase):
@@ -59,7 +56,7 @@ class Ue3CacheTests(unittest.TestCase):
 
     def test_chunks_must_run_to_the_end(self):
         d, _ = package(record(*shader(1)))
-        with self.assertRaisesRegex(SystemExit, 'no compressed chunk'):
+        with self.assertRaisesRegex(SystemExit, 'nonzero data after'):   # PEANUTS: declared chunk ranges still reject trailing garbage
             shader_split.ue3_body(d + b'trailing', 'p.xxx')
 
     def test_records_of_both_caches(self):

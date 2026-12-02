@@ -610,6 +610,36 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Found on:** [Bulletstorm: Duke of Switch Edition](../../dm/games/01003DD00D658000/README.md) (12,884 sample records, 11,305 unique keys; all translate and validate, device untested).
 - **Check:** `peanuts/tests/test_ue3_legacy_shaders.py`, `test_partial_shader_profile.py`, and `dm/gfx/tests/test_ue3_cache.py` (Batman regressions).
 
+### UE3 512 KiB packages and inline LZ4 shader arrays
+
+<!-- PEANUTS begin: generic checked readers; static survey, no runtime claim. -->
+- **Symptom:** a whole-file UE3 package fails on a tag inside its first compressed block; a BMSG cache and decoded packages yield zero shaders.
+- **Cause:** the outer stream uses 512 KiB blocks, while the detector only recognized 128 KiB. Shader byte arrays use a u16 header and variable u16 table followed by raw LZ4, rather than LSLG or the existing adjacent uncompressed code/control layout.
+- **Fix:** `dm/peanuts/reuse/ue3_cache.py` extends the detector and checks the inline envelope, bounded LZ4 output, NVN control/code lengths and SPH stage. The known BMSG 882/licensee 200 layout also checks every entry's absolute skip offset and exactly one shader per entry, including headerless compute. Existing spooling, incremental deduplication, runtime keys and single-stage input-cover pairing are reused. The helper participates in the resume digest and the existing Android tools payload glob. Translator and chain versions are unchanged; translation and runtime remain unverified.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md), sample: 5,309 records, 2,732 unique keys; experimental partial profile. <!-- PEANUTS: preparation validated, device untested -->
+- **Check:** `peanuts/tests/test_ue3_512k.py`, `peanuts/tests/test_ue3_inline_lz4.py`; existing Bulletstorm and UE3 cache tests pass after the changes.
+<!-- PEANUTS end -->
+
+### Geometry ViewportIndex without its required capability
+
+<!-- PEANUTS begin: preserve instructions and declare the capability required by their builtin. -->
+- **Symptom:** spirv-val rejects a geometry module: `Operand 3 of Decorate requires one of these capabilities: MultiViewport ShaderViewportIndex ShaderViewportIndexLayerEXT`.
+- **Cause:** the vendored geometry generator declares Geometry but excludes geometry from its viewport index/layer capability condition. Geometry alone does not permit ViewportIndex.
+- **Fix:** `dm/peanuts/reuse/spv_caps.py`, called by the Vulkan finalizer, adds MultiViewport only to geometry modules with direct or member ViewportIndex decorations and no equivalent capability. Instructions, builtins, interfaces and existing capabilities are preserved. The helper participates in the Vulkan chain digest; the ABI does not change. No vendored source or locked translator is altered.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md): 38 recovered geometry keys; all module payloads for the prior 2,694 valid keys are byte-identical. All 2,732 keys / 3,062 modules now validate, including library read-back. Runtime is unverified.
+- **Check:** `peanuts/tests/test_geometry_viewport_cap.py`, full sample translation and old/new module comparison. This changes library coverage, so no unchanged-chain row is added.
+<!-- PEANUTS end -->
+
+### UE3 texture BulkData mistaken for package compression
+
+<!-- PEANUTS begin: summary-directed chunks and opaque export-owned texture data. -->
+- **Symptom:** a full UE3 split fails with `no compressed chunk at 0x9c6c` in `OLUIChapters.xxx` after decoding one texture's BulkData.
+- **Cause:** the reader searched for the first compression magic anywhere after the summary, then assumed every subsequent byte belonged to a contiguous package compression stream. The summary declares zero package chunks; valid BulkData containers belong to individual exports and have serialized metadata between them.
+- **Fix:** `ue3_blocks` delegates to `dm/peanuts/reuse/ue3_cache.py`: distinguish whole-file envelopes from modern UE3 summaries, read only explicitly declared package chunk offsets, and validate table/count/range/block totals. Uncompressed packages keep their raw serialized data; export table entries and nonoverlapping object ranges are checked before bounded copies. BulkData stays inside its owning export and is not reinterpreted as package compression. Invalid summaries, offsets and decoded sizes fail; no file is silently skipped. The existing disk spool, scan lock and incremental deduplication remain.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md), Moto G100 Prepare. The supplied chapter file's 39 export ranges validate and its bytes remain identical. Earlier sample bytes/key counts are unchanged. A fresh complete device Prepare is still pending.
+- **Check:** `peanuts/tests/test_ue3_package_bulk.py` (synthetic 442-byte gap and malformed metadata), existing UE3 cache/legacy/512 KiB/inline tests, and the supplied chapter file. The older synthetic partial-package fixtures now contain real summary/chunk-table structures rather than a fake prefix requiring a magic search.
+<!-- PEANUTS end -->
+
 ### Shared shader archives in five-slot Unreal version 8 paks
 
 - **Symptom:** shared shader archives in an Unreal version 8 pak are left out of the split.
