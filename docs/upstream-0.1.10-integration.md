@@ -62,3 +62,14 @@ official tree. Platform-only host/Metal tests cannot establish Android behavior.
 Android lint, NDK/prebuilt symbol auditing and actual APK compilation require the
 SDK/stage or the branch's Android 12 workflow. No phone frame times, memory peaks,
 system-driver/Turnip gameplay parity, or Black Flag shadow correction are claimed.
+
+## Full Android launcher compile
+
+The real Android SDK 36 platform jar type-checks all 531 main/on-device/vendor Java
+sources on the Android 12 base. The generated resource IDs and BuildConfig values
+are compile-only stand-ins; this is not an APK/resource-link or device test.
+This found the standalone DLC import call that predates the upstream FileChoice
+argument. It now passes FileChoice.ALL after validating the selected DLC-only
+inputs, and the branch workflow runs the full launcher compile before its APK task.
+The initial Android 12/Crysis runs predate this correction and are superseded by
+one explicitly authorized replacement build of each final branch.
