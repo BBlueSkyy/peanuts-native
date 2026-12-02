@@ -22,7 +22,7 @@ All 4,442 shaders built for macOS and iOS. The Mac app passed strict code-signat
 
 ## Found on this game
 
-- **Resolved.** The shader split skipped the pak's shared shader archives. [Shared shader archives in five-slot Unreal version 8 paks](../../../docs/reference/shaders.md#shared-shader-archives-in-five-slot-unreal-version-8-paks)
+- **Resolved.** The shader split skipped the pak's shared shader archives. [Shared shader archives in five-slot Unreal version 8 paks](../../../docs/reference/shaders.md#unreal-engine-420-shader-code-archives-version-1-zlib)
 
 ## Open
 

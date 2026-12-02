@@ -23,6 +23,25 @@ void *plat_mem_reserve(size_t n) {
     return p == MAP_FAILED ? NULL : p;
 }
 void plat_mem_name_guest(void *p, size_t n) { (void)p; (void)n; }
+// Match the Android shared arena used by upstream's hook process views.
+static int memory_shared_fd = -1;
+static void *memory_shared_base;
+static size_t memory_shared_size;
+void *plat_mem_reserve_shared(size_t n) {
+    int fd = memfd_create("memory-test", MFD_CLOEXEC);
+    if (fd < 0) return NULL;
+    if (ftruncate(fd, n)) { close(fd); return NULL; }
+    void *p = mmap(NULL, n, PROT_NONE, MAP_SHARED, fd, 0);
+    if (p == MAP_FAILED) { close(fd); return NULL; }
+    memory_shared_fd = fd; memory_shared_base = p; memory_shared_size = n;
+    return p;
+}
+int plat_mem_alias_at(void *at, void *addr, size_t n) {
+    uintptr_t a = (uintptr_t)addr, b = (uintptr_t)memory_shared_base;
+    if (!at || memory_shared_fd < 0 || a < b || a - b > memory_shared_size || n > memory_shared_size - (a - b)) return -1;
+    return mmap(at, n, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, memory_shared_fd, a - b) == at ? 0 : -1;
+}
+void plat_icache_invalidate(void *p, size_t n) { __builtin___clear_cache(p, (char *)p + n); }
 int plat_maps_count(int *maximum) {
     FILE *f = fopen("/proc/sys/vm/max_map_count", "r");
     *maximum = 0;
