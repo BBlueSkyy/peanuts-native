@@ -50,7 +50,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev libvpx-dev # PEANUTS: portable movie EOS regression
-          python3 -m pip install fonttools lz4 capstone  # PEANUTS: real UE3 reader tests
+          python3 -m pip install fonttools lz4 capstone pycryptodome  # PEANUTS: real UE3 reader tests
           sdkmanager --version
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
@@ -108,7 +108,13 @@ jobs:
           python3 peanuts/tests/test_split_disk_stream.py
           python3 peanuts/tests/test_split_memory_java.py
           python3 peanuts/tests/test_split_reuse.py
-          python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
+      - name: Validate multiversion profiles and Vulkan loader dispatch
+        env:
+          DM_GAME: '0100000000010000'
+        run: |
+          python3 -m unittest dm/tools/tests/test_dbfz_multiversion.py dm/tools/tests/test_vulkan_loader_compat.py dm/tools/tests/test_peanuts_ue_v1.py
+      - name: Compile launcher Java against the Android SDK
+        run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Build experimental APK
         working-directory: android/app
         run: |
