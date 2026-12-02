@@ -3343,3 +3343,10 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 - `dm/gfx/tools/shader_split.py`: marked Forge work-unit planner/reader, native-decoder input identity, checksummed resumable results and transient failure retry. No translation-chain file changed.
 - `android/app/build.gradle` and `android/app/src/ondevice/java/dev/nxnative/android/Job.java`: marked scanner source stamp and completed-table invalidation; the stage requires the native LZO extension.
 - Native source/build integration stays in `dm/peanuts/pack_worker`; source sharing and bounded format validation stay in the existing Forge reader. Results and limits: [Black Flag review](../dm/games/010044700DEB0000/README.md#prepare-performance-review).
+
+## Full-scan publication and Play validation
+
+- `Pack`, `Profile`, `ShaderLibs` and `build.gradle`: marked full-scan policy field, strict published-input evidence and independent Play verification. The helper is co-located with the existing pure-Java library reader, keeping the JVM validation seam intact.
+- `PackService`, `Job` and `Ondevice`: marked validation-only recovery of a completed job, retaining provenance and compiled outputs; fresh/changed-source scans keep their normal path. `MainActivity` does not send a partial survey digest to the in-place upgrade flow.
+- `scripts/pack_android.py`: publishes the local profile evidence after copying the validated library; it can repack from that evidence. Python implementation lives in `dm/peanuts/reuse/full_scan.py`. No translator, shader ABI, chain header, Forge decoder or scan scheduler changed.
+- [Mechanism and limitations](../docs/reference/shaders.md#complete-scan-shaders-rejected-by-play).

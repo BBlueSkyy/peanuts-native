@@ -1062,6 +1062,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - dashed or blocky edges, two pixels wide, along the line where a surface changes from one texture of an array to another (the border between two ground types). → [A texture array indexed per pixel draws broken edges where the index changes](../reference/shaders.md#a-texture-array-indexed-per-pixel-draws-broken-edges-where-the-index-changes)
 - a loose-file scan omits shaders in compressed Scimitar v27 archives; a survey-only profile rejects or limits a later full dump. → [Bounded Forge extraction and complete local shader profiles](../reference/shaders.md#bounded-forge-extraction-and-complete-local-shader-profiles)
 - Prepare stays at one file count for minutes, before any SPIR-V work starts. → [Forge scanning stalls before translation](../reference/shaders.md#forge-scanning-stalls-before-translation)
+- Prepare finishes every shader, but Play reports that the generated input signature differs from the APK profile. → [Complete-scan shaders rejected by Play](../reference/shaders.md#complete-scan-shaders-rejected-by-play)
 
 ## Game state
 

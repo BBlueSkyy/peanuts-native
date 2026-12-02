@@ -1499,7 +1499,7 @@ public final class MainActivity extends Activity {
     }
 
     /** PEANUTS: the profile's shader inputs for the in-place shader upgrade (ShaderUpgradeUi: a library of other shader tables gets none), null without a profile */
-    private static String shaderInputs(String titleId) { Profile p = Profile.of(titleId); return p == null ? null : p.shaderInputs; }
+    private static String shaderInputs(String titleId) { Profile p = Profile.of(titleId); return p == null || p.fullScan() ? null : p.shaderInputs; }   // PEANUTS: a survey is not the input set of a complete-scan upgrade
 
     /** PEANUTS: launch's end, from its shader check on (split off so that it can run after an in-place shader upgrade, ShaderUpgradeUi) */
     private void launchShaders(Game g, File gd, boolean dump, Runnable pickPack) {

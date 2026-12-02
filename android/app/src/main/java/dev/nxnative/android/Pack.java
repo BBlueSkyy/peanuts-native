@@ -117,13 +117,13 @@ final class Pack {
     /** This version's library made from an older one by its header alone, when the profile's manifest has a "stamp" row for it (ShaderLibs.restamp; seconds, no job) */
     static String restamp(File dir, String titleId) {
         Profile p = Profile.of(titleId);
-        return p == null ? null : ShaderLibs.restamp(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, p.stamp);
+        return p == null || p.fullScan() ? null : ShaderLibs.restamp(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, p.stamp);   // PEANUTS: a survey manifest cannot restamp a full local scan
     }
 
     /** Shaders a delta update of this pack translates (the profile's manifest rows for the pack's older libraries, ShaderLibs.toTranslate), -1 when the manifest has none of them */
     static int deltaShaders(File dir, String titleId) {
         Profile p = Profile.of(titleId);
-        return p == null ? -1 : ShaderLibs.toTranslate(p.delta, ShaderLibs.older(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN));
+        return p == null || p.fullScan() ? -1 : ShaderLibs.toTranslate(p.delta, ShaderLibs.older(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN));   // PEANUTS: full-scan coverage is local, not the survey manifest
     }
 
     /**
@@ -131,6 +131,8 @@ final class Pack {
      * the older ABIs its host also plays, DMSH_VK_ABI_COMPAT), null when none; only asked when {@link #libraryProblem} finds this version's missing
      */
     static File playableLibrary(File dir, String titleId) {
+        Profile p = Profile.of(titleId);
+        if (p != null && p.fullScan()) return null;   // PEANUTS: an unvalidated older library cannot bypass full-scan evidence
         return ShaderLibs.playable(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
     }
 
@@ -148,13 +150,15 @@ final class Pack {
     static String libraryText(File dir, String titleId) {
         if (libraryProblem(dir, titleId) == null) return null;
         if (playableLibrary(dir, titleId) != null || legacyLibrary(dir, titleId) != null) return "Its shaders are from an earlier app version. The game plays with them until they are updated.";
+        Profile p = Profile.of(titleId);
+        if (p != null && p.fullScan() && libraryOf(dir) != null) return "Its prepared shaders need validation. Build checks them before rebuilding.";   // PEANUTS
         if (libraryOf(dir) != null) return "Its shaders were made from another version of the app's list for this game. Build makes them again.";
         return "It has no shaders for this app version yet. Build makes them.";
     }
     // PEANUTS end
 
     /** A library of another version made before versioned shader updates (no ABI): played with a warning when no playable one is there (ShaderLibs.legacy), null when none */
-    static File legacyLibrary(File dir, String titleId) { return ShaderLibs.legacy(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN); }
+    static File legacyLibrary(File dir, String titleId) { Profile p = Profile.of(titleId); return p != null && p.fullScan() ? null : ShaderLibs.legacy(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN); }   // PEANUTS: legacy headers have no full-scan proof
 
     /**
      * The first module whose code is unfinished: its &lt;module&gt;.android.key is missing (scripts/pack_android.py removes it before a rewrite and writes it last,
@@ -178,6 +182,10 @@ final class Pack {
         Profile prof = Profile.of(titleId);
         String inputs = prof == null ? "unknown" : prof.shaderInputs;
         File lib = libraryOf(dir);
+        // PEANUTS: full scans use the published local inputs and the APK's fixed policy.
+        if (lib != null && prof != null && prof.fullScan())
+            return ShaderLibs.FullScanLibrary.problem(lib.getParentFile(), titleId, prof.fullScanConfig,
+                    BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI);
         if (lib != null) {
             // Current only with the stamp of this APK's profile inputs, as pack_android.py's library_current asks: a library built from other shader tables
             // loads but lacks or misplaces shaders, and the pack step would refuse to take it

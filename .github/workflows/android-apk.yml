@@ -48,7 +48,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev
+          sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev spirv-tools # PEANUTS: exercise validation-only shader recovery
           python3 -m pip install fonttools
           sdkmanager --version
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
@@ -79,6 +79,9 @@ jobs:
           python3 dm/tools/tests/test_split_resume.py
           python3 dm/tools/tests/test_android_scan_resume.py
           python3 dm/tools/tests/test_full_scan.py
+          # PEANUTS: complete input publication, Play integrity and non-destructive recovery.
+          python3 dm/tools/tests/test_full_scan_library.py
+          python3 dm/tools/tests/test_full_scan_prepare.py
           clang -O1 -g -fsanitize=address,undefined dm/host/tests/t_program_launch.c -o "$RUNNER_TEMP/program-launch"
           "$RUNNER_TEMP/program-launch"
           cmake -S dm/peanuts/import -B "$RUNNER_TEMP/import-test" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined"

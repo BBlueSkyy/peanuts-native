@@ -51,6 +51,9 @@ The single-stage coverage produces 3,972 vertex/fragment pairs. Its selected fra
 
 ## Found on this game
 
+<!-- PEANUTS: full-scan publication/launch consistency. -->
+- [Complete-scan shaders rejected by Play](../../../docs/reference/shaders.md#complete-scan-shaders-rejected-by-play).
+
 <!-- PEANUTS: generic preparation improvements. -->
 - [Forge scanning stalls before translation](../../../docs/reference/shaders.md#forge-scanning-stalls-before-translation).
 - [Bounded Forge extraction and complete local shader profiles](../../../docs/reference/shaders.md#bounded-forge-extraction-and-complete-local-shader-profiles).
@@ -88,3 +91,14 @@ These results do not measure the full 120-file dump, the largest missing Forge, 
 ### Review validation limits
 
 The broad tool suite ran 1,807 tests (18 failures, 72 errors, 244 skips); a detached original checkout ran 1,795 with identical failure/error test names and counts. Pinned lint diagnostics likewise match the original checkout after normalization of line numbers. These are unchanged baselines, not green suites. The Peanuts suite ran 826 tests with two LeakSanitizer errors under the executor's ptrace restrictions; both affected tests passed when rerun with leak detection disabled. Focused Forge, resume, output-marker, shader-upgrade, scanner-version and documentation checks passed; native decoder sanitizers used ASan/UBSan with leak detection disabled. Mac host/Metal tests could not run in this Linux environment. No complete APK was built locally; the reviewed Android 12 workflow builds it from source after publication.
+
+## Full-scan Play validation
+
+<!-- PEANUTS: preserve completed on-device results without weakening integrity. -->
+The user reports that Prepare completed 33,147/33,147 shaders on the Moto G100 after `7aa37762`, then Play rejected library inputs `7e49a4f07b8a` against APK inputs `58e0f599411e`. The latter is reproducible from the committed partial survey. The full local library correctly uses its own scanned tables, so those signatures are not expected to match. The supplied report does not include the completed library or full local tables; its exact bytes have not been inspected here.
+
+The [generic correction](../../../docs/reference/shaders.md#complete-scan-shaders-rejected-by-play) gives complete local inputs one consistent validation/publication/launch path. No library header or input signature is rewritten. The completed job's retained `scan-profile` can supply the original tables for a validation-only recovery, provided the job's scanner stamp, source modification times, pack identity and current translation policy remain compatible. After updating the APK, Prepare offers to check the completed shaders. Successful recovery validates all existing SPIR-V, publishes evidence and preserves the library bytes and actual shader count. A new scan request or changed source files use ordinary Prepare instead.
+
+Synthetic regression coverage includes 33,147 existing shader entries; real SPIRV-Tools accepts the valid fixture and rejects invalid instructions. Tests cover actual pack publication, repacking after removal of the old work profile, JVM Play authorization, fixed-profile behavior, missing/mixed/corrupt evidence, wrong policy/header/stamp, partial libraries, old-library bypass attempts, and the service's success/failure/interruption and changed-source recovery paths. These are synthetic tool/JVM tests, not a new run on the phone or either GPU driver. The Forge/LZO scheduling, decoder and scanner signature of `7aa37762` remain unchanged.
+
+The focused full-library suite passed 32 cases, including actual JVM launch checks and the 33,147-entry fixture; the extracted production service/job methods passed success, failure, interruption, changed-source, fresh-scan and missing-provenance cases. The pack-script suite passed 86 cases, shader-upgrade checks passed 20, and documentation checks passed 11. The broad tool suite retained the original checkout's 17 failures and 71 errors (Mac/dependency fixtures), with the same failing test names; this is not a green broad suite. Pinned lint added no diagnostics relative to `7aa37762`. The scanner source stamp was independently recomputed and is identical before/after, preserving valid scan progress.

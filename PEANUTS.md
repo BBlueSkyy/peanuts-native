@@ -462,3 +462,7 @@ The script fetches, rebases `peanuts` onto the target, then checks that every `P
 ### Forge Prepare performance review
 
 Existing marked scanner and Job/build hooks now schedule validated complete Forge blocks, stamp the scanner separately from the translator, and check resumable result integrity. The APK stages the strict native LZO decoder. See [Black Flag measurements and limits](dm/games/010044700DEB0000/README.md#prepare-performance-review) and [generic mechanism](docs/reference/shaders.md#forge-scanning-stalls-before-translation).
+
+### Full-scan shader publication
+
+Marked hooks in `Profile`, `Pack`, `ShaderLibs`, `MainActivity`, `build.gradle`, `Job`, `PackService`, `Ondevice` and `scripts/pack_android.py` now share a full-scan input authority and a validation-only recovery path. This extends the existing library/Prepare hooks, without changing the shader chain. See [the mechanism](docs/reference/shaders.md#complete-scan-shaders-rejected-by-play) and [Black Flag report](dm/games/010044700DEB0000/README.md#full-scan-play-validation).

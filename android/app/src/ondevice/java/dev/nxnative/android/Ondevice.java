@@ -552,6 +552,15 @@ final class Ondevice {
                     Job j = Job.read(f.existing);
                     boolean same = j.dump().getPath().equals(r.dump.getPath()) && j.version() == r.version && (packOverride == null || packOverride.equals(j.pack()));
                     String s = j.state();
+                    // PEANUTS: retain the completed job's scan provenance for a validation-only recovery.
+                    if (same && s.equals("done") && f.build == null && f.packDir != null && GameList.samePath(f.packDir.getPath(), j.pack().getPath())
+                            && j.recoverableFullScan() && Pack.libraryOf(j.pack()) != null
+                            && !new File(Pack.libraryOf(j.pack()).getParentFile(), "full-scan.tsv").isFile()) {
+                        Job.remember(a, f.existing); job = j; show();
+                        if (start) startService(j);
+                        else confirm("Check the prepared shaders?", "The previous build completed. Check its saved shaders before building them again.", "Check", () -> startService(j));
+                        return;
+                    }
                     if (same && (s.equals("running") || s.equals("paused") || s.equals("failed") || s.equals("pending"))) {
                         Job.remember(a, f.existing);
                         job = j;

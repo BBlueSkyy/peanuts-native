@@ -94,7 +94,7 @@ class Wiring(unittest.TestCase):
         s = read(MAIN)
         launch = s[s.index('    void launch(Game card) {'):s.index('    private void launchShaders(')]
         self.assertRegex(launch, r'if \(dev\.peanuts\.build\.ShaderUpgradeUi\.before\(this, g\.titleId, new File\(g\.packDir\), shaderInputs\(g\.titleId\), true, \(\) -> launchShaders\(g, gd, dump, pickPack\)\)\) return;\s*launchShaders\(g, gd, dump, pickPack\);')
-        self.assertIn('return p == null ? null : p.shaderInputs;', method(s, '    private static String shaderInputs(String titleId) {'))
+        self.assertIn('return p == null || p.fullScan() ? null : p.shaderInputs;', method(s, '    private static String shaderInputs(String titleId) {'))
         rest = method(s, '    private void launchShaders(')
         self.assertLess(rest.index('isFinishing()'), rest.index('Pack.libraryProblem('))   # the old path unchanged after it
         self.assertIn('Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId);', rest)

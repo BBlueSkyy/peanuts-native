@@ -153,6 +153,36 @@ final class Job {
         return a == null || !BuildConfig.NX_SPLIT_SOURCE.equals(a.optString("split_source"));
     }
 
+    // PEANUTS begin: repair only a completed job of unchanged source files, never a new scan request.
+    synchronized boolean recoverableFullScan() {
+        Profile p = Profile.of(titleId());
+        try {
+            if (dump().getCanonicalFile().equals(work().getCanonicalFile()) || dump().getCanonicalFile().equals(pack().getCanonicalFile())) return false;
+        } catch (IOException e) { return false; }
+        return p != null && p.fullScan() && !Nup.picked(dump()) && !splitChanged() && modArgs().isEmpty()
+                && "done".equals(stepState("shaders")) && created() > 0
+                && (new File(dir(), "scan-profile/" + titleId() + "/game.tsv").isFile()
+                    || new File(pack(), "shaders/v-" + BuildConfig.NX_DMSH_VK_CHAIN + "/full-scan.tsv").isFile());
+    }
+
+    synchronized boolean fullScanSourceUnchanged() {
+        return sourceUnchanged(dump(), created(), work(), pack());
+    }
+
+    private static boolean sourceUnchanged(File file, long made, File work, File pack) {
+        try {
+            File path = file.getCanonicalFile();
+            if (path.equals(work.getCanonicalFile()) || path.equals(pack.getCanonicalFile())) return true;
+            if (Files.isSymbolicLink(file.toPath())) return false;
+            if (file.isFile()) return file.lastModified() > 0 && file.lastModified() <= made;
+            File[] children = file.listFiles();
+            if (children == null) return false;
+            for (File child : children) if (!sourceUnchanged(child, made, work, pack)) return false;
+            return true;
+        } catch (IOException e) { return false; }
+    }
+    // PEANUTS end
+
     // PEANUTS begin: the in-place shader upgrade (dev.peanuts.build.ShaderUpgrade, PackService.upgrade)
     /**
      * A done job whose pack's library was just upgraded in place to this APK's version: when its apk record differs from this APK's in the shader version alone
