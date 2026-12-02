@@ -458,3 +458,7 @@ The script fetches, rebases `peanuts` onto the target, then checks that every `P
   `peanuts/release-titles.txt` with Breath of the Wild first. `upstream-update.sh` keeps them out on every sync (`peanuts/upstream-dropped.txt`,
   [UPSTREAM.md](peanuts/docs/UPSTREAM.md#38-dropped-upstream-content-switch-2)). Tests that read those profiles use Switch 1 profiles or
   `peanuts/tests/fixtures/profiles/`. The shared Switch 2 support in the host and the app (NVN2, Program-n, `Edition.java`) stays.
+
+### Forge Prepare performance review
+
+Existing marked scanner and Job/build hooks now schedule validated complete Forge blocks, stamp the scanner separately from the translator, and check resumable result integrity. The APK stages the strict native LZO decoder. See [Black Flag measurements and limits](dm/games/010044700DEB0000/README.md#prepare-performance-review) and [generic mechanism](docs/reference/shaders.md#forge-scanning-stalls-before-translation).

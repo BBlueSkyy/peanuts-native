@@ -76,10 +76,11 @@ def own_sources():
     there (_nxyaz0: its bytes are the loop's or None, but a module of another build must not keep results it made). → [(name, its SHA-256)]"""
     out = [('split_reuse.py', hashlib.sha256(Path(__file__).read_bytes()).digest())]
     import importlib.util
-    spec = importlib.util.find_spec('_nxyaz0')
-    if spec is None: out.append(('_nxyaz0', b'none'))
-    elif spec.origin and os.path.isfile(spec.origin): out.append(('_nxyaz0', hashlib.sha256(Path(spec.origin).read_bytes()).digest()))
-    else: out.append(('_nxyaz0', f'module {spec.origin}'.encode()))   # (built in: no file to hash)
+    for name in ('_nxyaz0', '_nxlzo'):
+        spec = importlib.util.find_spec(name)
+        if spec is None: out.append((name, b'none'))
+        elif spec.origin and os.path.isfile(spec.origin): out.append((name, hashlib.sha256(Path(spec.origin).read_bytes()).digest()))
+        else: out.append((name, f'module {spec.origin}'.encode()))
     return out
 
 

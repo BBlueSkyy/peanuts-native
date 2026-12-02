@@ -324,6 +324,21 @@ def timeOfDayOf = { String game -> tsvRows(game, 'time_of_day').any { it.size() 
 def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1'].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), the last column
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
+// PEANUTS begin: scanner identity is separate from the shader translation ABI.
+def splitDigest = java.security.MessageDigest.getInstance('SHA-256')
+fileTree(repo) {
+    include 'dm/gfx/tools/*.py', 'dm/tools/*.py', 'dm/games/*.py'
+    include 'dm/games/*/game.tsv', 'dm/games/*/*.py'
+    include 'dm/peanuts/pack_worker/nxlzo.c', 'dm/peanuts/pack_worker/nxyaz0.c'
+    include 'dm/peanuts/reuse/split_reuse.py'
+}.files.sort { repo.toPath().relativize(it.toPath()).toString() }.each { f ->
+    splitDigest.update(repo.toPath().relativize(f.toPath()).toString().replace('\\', '/').getBytes('UTF-8'))
+    splitDigest.update((byte) 0)
+    splitDigest.update(f.bytes)
+}
+def nxSplitSource = splitDigest.digest().encodeHex().toString()
+// PEANUTS end
+
 android {
     namespace 'dev.nxnative.android'
     compileSdk 36
@@ -363,6 +378,7 @@ android {
         // The DM_ switches some part of this build reads (docs/env_switches.tsv, which dm/tools/env_switches.py keeps current), space-separated: a user line naming
         // another DM_ variable gets a [RED] line in the game's log (Readiness.unknownSwitches; GitHub #40 had DM_VK_PS0_ASYNC, a zero for the O)
         buildConfigField 'String', 'NX_ENV_SWITCHES', "\"${new File(repo, 'docs/env_switches.tsv').readLines().drop(1).collect { it.split('\t')[0].trim() }.findAll { it ==~ /DM_[A-Z0-9_]+/ }.join(' ')}\""
+        buildConfigField 'String', 'NX_SPLIT_SOURCE', "\"${nxSplitSource}\""   // PEANUTS: completed split invalidation
         buildConfigField 'String', 'NX_XLATE_SOURCE', "\"${lockOf('xlate_source')}\""
         // The rewriter's files in pack_android.py's rewrite key (its REWRITER tuple): the launcher computes the key a pack's code must have (PackCheck)
         buildConfigField 'String', 'NX_REWRITER', "\"$nxRewriter\""
@@ -507,6 +523,7 @@ if (nxPackEngine == 'native') {
     need += ['python/lib/python3.14/site-packages/lz4/frame/__init__.py', 'python/lib/python3.14/site-packages/lz4/frame/_frame.cpython-314-aarch64-linux-android.so']
     // PEANUTS: shader_split.py's Yaz0 in C (dm/peanuts/pack_worker/nxyaz0.c); a stage without it splits in Python, many times slower (peanuts/scripts/ondevice-stage.sh <work dir> zbic adds it)
     need += ['python/lib/python3.14/lib-dynload/_nxyaz0.cpython-314-aarch64-linux-android.so']
+    need += ['python/lib/python3.14/lib-dynload/_nxlzo.cpython-314-aarch64-linux-android.so']   // PEANUTS: never ship an unaccelerated Forge stage
     need.each { if (!new File(stage, it).isFile()) throw new GradleException("$stage has no $it: run android/ondevice/build.sh <work dir> (it makes <work dir>/stage)") }
     // The stage's translator must be built from this tree: vk_android_build.py check_translator refuses any other on the phone, so an APK with a stale one fails
     // every Prepare at the shaders step (2026-11-10: a stage made before a translator change). xlate_tree.py --check-lib reads the digests the library embeds

@@ -22,7 +22,7 @@ Only `main`, `DataNX_Intro.forge` and `DataNX_TitleScreen.forge` were supplied. 
 
 Intro decodes to 555,697,907 bytes. Its shaders are 3,972 vertex and 1,871 pixel keys. Main adds 76 vertex and 250 pixel keys: the real scanner produced 6,169 unique keys in total, 4,048 vertex and 2,121 pixel. Every compressed chunk in both supplied archives matched the independent lzokay decoder byte for byte. The earlier liblzo2 comparison remains historical evidence; this session's independent decoder was lzokay.
 
-The largest observed decoded block is 93,359,156 bytes. The final reader streams chunks into an unlinked temporary file and scans its mapping, closing both after each block. It does not raise the existing 128 MiB per-allocation decoding bound. Dependency byte extents, linked index tables, entry overlap, block boundaries, both chunk widths and decoded lengths are checked before use. Real samples use version-1 block headers; version 2 is verified synthetically, including sizes above 65,535 bytes. A sparse archive above 1 GiB and a block larger than the bytes-iterator budget passed the incremental-reader tests.
+The largest observed decoded block is 93,359,156 bytes. The reader streams large blocks into a named temporary file and scans its mapping, closing both after each block; small blocks remain in memory. It does not raise the existing 128 MiB per-allocation decoding bound. Dependency byte extents, linked index tables, entry overlap, block boundaries, both chunk widths and decoded lengths are checked before use. Real samples use version-1 block headers; version 2 is verified synthetically, including sizes above 65,535 bytes. A sparse archive above 1 GiB and a block larger than the bytes-iterator budget passed the incremental-reader tests. <!-- PEANUTS -->
 
 A serial cold scan of the supplied executable and both archives took 26.37 seconds and peaked at 437,132 KiB RSS (about 427 MiB), including extraction and table generation. This measures the local partial scanner, not complete Android Prepare, shader translation, or gameplay memory.
 
@@ -46,12 +46,45 @@ The single-stage coverage produces 3,972 vertex/fragment pairs. Its selected fra
 - The importer's nine native tests passed under ASan/UBSan (LeakSanitizer disabled because the executor uses ptrace). The standalone binary launch-parameter ABI passed ASan/UBSan.
 - Main and SDK Android rewrites completed. Host OE and VI sources compiled to LLVM IR using the test platform declarations; this is not a linked Android host build.
 - The broad tool suite ran 1,792 tests: 17 failures, 71 errors and 242 skips. An isolated unmodified checkout ran 1,783 tests with exactly the same failure/error signatures and counts. The revised checkout adds nine passing tool tests. The pinned lint run also had identical diagnostics to that checkout. These comparisons do not make the overall suite green.
-- **Shaders translated in this session: 0. SPIR-V modules validated: 0.** The desktop translator cannot run without .NET 10, and the Vulkan builder stops because `spirv-val` is unavailable. Translator failures cannot be investigated without running it. No successful full shader library is claimed.
+- The initial survey lacked .NET and SPIRV-Tools. The subsequent performance review below translated every supplied Intro shader and validated its modules. The complete dump remains unavailable. <!-- PEANUTS -->
 - No complete dump scan, real version-2 archive, full Android Prepare memory measurement, system-driver run, Turnip run or opening combat test was possible. The APK remains an experiment for the Moto G100; later missions, Rogue and the full campaign remain unverified.
 
 ## Found on this game
 
+<!-- PEANUTS: generic preparation improvements. -->
+- [Forge scanning stalls before translation](../../../docs/reference/shaders.md#forge-scanning-stalls-before-translation).
 - [Bounded Forge extraction and complete local shader profiles](../../../docs/reference/shaders.md#bounded-forge-extraction-and-complete-local-shader-profiles).
 - [Non-returning index-zero program relaunch](../../../docs/reference/services.md#non-returning-index-zero-program-relaunch).
 
 References: [nxnative #1248](https://github.com/seedds/nxnative/issues/1248), [#1378](https://github.com/seedds/nxnative/issues/1378), [v27 reader commit](https://github.com/seedds/nxnative/commit/5e907fb80).
+
+<!-- PEANUTS: measured scanner and translation review. -->
+## Prepare performance review
+
+The supplied Android 12 build log is from the preceding branch head. Its split started at 22:25:58 and was still at 104/120 at 22:50:22: 24 min 24 s in this attachment, with four pipe workers requested and no low-memory exit recorded for that run. It contains repeated counts rather than per-archive timings, so the precise archives occupying 72/120 and 104/120 cannot be identified retrospectively. The new [generic scanner implementation](../../../docs/reference/shaders.md#forge-scanning-stalls-before-translation) records work-unit timings and PIDs.
+
+### Measured supplied Intro scan
+
+These are Linux x86-64 / CPython 3.12 measurements against original head `dbf076b5`, without a profiler. They include planning, shader extraction, deduplication, interface cover, package/table generation, and file hashing. Both native runs reproduce every generated package and all four tables byte for byte.
+
+| Mode | Wall time | Parent peak RSS | Largest worker peak RSS | Unique keys | Pairs |
+|---|---:|---:|---:|---:|---:|
+| Original Python, serial | 12.160 s | 339.4 MiB | — | 5,843 | 3,972 |
+| Native LZO, serial work units | 1.823 s | 171.7 MiB | — | 5,843 | 3,972 |
+| Native LZO, four pipe workers | 0.741 s | 108.5 MiB | 169.8 MiB | 5,843 | 3,972 |
+
+The wall-time improvements in this sample are 6.7x and 16.4x. RSS values are per process, not aggregate memory. Four distinct worker PIDs processed the 31 Intro work units. A block-only decode/hash pass took 10.482 s in Python and 0.496 s natively (21.1x); the CPU times were 10.476 s and 0.495 s. An earlier profiled run attributed over 95% of scan time to Python decoding; its instrumented timings are not used for these speedup claims.
+
+Intro's complete decoded-stream SHA-256 is `26101da9f47cee0f23e59f42f1ad3a8cc67e69c2ce5a5716dfe4d852e05dfe0f`. All 18,878 compressed chunks across Intro, TitleScreen and both supplied DLC archives matched both the Python reference and independent lzokay decoder. Raw and zstd NUP scans of all four samples also reproduced the same shader packages and tables as loose files. The four-worker NUP runs took 0.936 s (raw) and 1.751 s (zstd), including source preparation. The outer zstd source was decoded once and shared across work units, rather than once per worker.
+
+Synthetic checks cover a sparse archive above 1 GiB, a genuinely decoded 1 GiB + 32 KiB version-2 block, wide chunk sizes, cross-chunk shaders, valid zero-size entries, corrupt indexes/dependencies/chunks, pipe-worker equality and source cleanup on failure. Native tests include deterministic malformed-stream comparisons and 500,000 bounded ASan/UBSan trials. No test relaxes the unreadable-file failure of full scan mode.
+
+### Translation and validation
+
+With the locked desktop translator running on .NET SDK 10.0.114, all 5,843 Intro shaders translated successfully: 6,714 SPIR-V modules (5,843 base plus 871 unsigned-output variants), all accepted by SPIRV-Tools 2025.1 for Vulkan 1.3. The library is approximately 18.6 MB, from 72.7 MB uncompressed SPIR-V. Independent cold baseline/current translations produced the identical 18,550,010-byte library, SHA-256 `cd737ea30245f0cad399f3fb5d2835cfff5296472643c9703137742c02772a20`. Translation is unchanged by this patch. The desktop run used four translator calls; Android still uses the existing bounded translator gate and interpreter workers. A large split speedup does not predict a translation speedup.
+
+These results do not measure the full 120-file dump, the largest missing Forge, aggregate phone memory, Android NativeAOT translation, Adreno pipeline creation, or gameplay. No phone or GPU-driver run was performed in this review. Single huge blocks remain indivisible to preserve cross-chunk shader integrity. Compressed NUP sources still require one temporary decoded copy, and large decoded Forge blocks still require temporary mapped storage. Timings on the Moto G100 must be measured with the new APK.
+
+### Review validation limits
+
+The broad tool suite ran 1,807 tests (18 failures, 72 errors, 244 skips); a detached original checkout ran 1,795 with identical failure/error test names and counts. Pinned lint diagnostics likewise match the original checkout after normalization of line numbers. These are unchanged baselines, not green suites. The Peanuts suite ran 826 tests with two LeakSanitizer errors under the executor's ptrace restrictions; both affected tests passed when rerun with leak detection disabled. Focused Forge, resume, output-marker, shader-upgrade, scanner-version and documentation checks passed; native decoder sanitizers used ASan/UBSan with leak detection disabled. Mac host/Metal tests could not run in this Linux environment. No complete APK was built locally; the reviewed Android 12 workflow builds it from source after publication.

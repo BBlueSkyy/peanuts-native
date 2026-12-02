@@ -71,6 +71,13 @@ jobs:
           DM_GAME: '010044700DEB0000'
         run: |
           python3 dm/tools/tests/test_forge_v27.py
+          # PEANUTS: compile/test the shipped native decoder before the Android stage.
+          python3 dm/tools/tests/test_forge_native.py
+          clang -O1 -g -fsanitize=address,undefined $(python3-config --includes) dm/peanuts/pack_worker/test_nxlzo.c -o "$RUNNER_TEMP/lzo-sanitize"
+          ASAN_OPTIONS=detect_leaks=0 "$RUNNER_TEMP/lzo-sanitize"
+          python3 dm/tools/tests/test_forge_jobs.py
+          python3 dm/tools/tests/test_split_resume.py
+          python3 dm/tools/tests/test_android_scan_resume.py
           python3 dm/tools/tests/test_full_scan.py
           clang -O1 -g -fsanitize=address,undefined dm/host/tests/t_program_launch.c -o "$RUNNER_TEMP/program-launch"
           "$RUNNER_TEMP/program-launch"

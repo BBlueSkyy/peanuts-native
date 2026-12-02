@@ -1,4 +1,4 @@
-"""Bounded Scimitar v27 Forge reader for LZO1X blocks (no native dependency)."""
+"""PEANUTS: bounded Scimitar v27 Forge reader with optional strict native LZO1X."""
 import struct
 import contextlib
 import mmap
@@ -11,7 +11,19 @@ MAX_BLOCK = 128 << 20  # Intro's largest decoded block is 93,359,156 bytes.
 SPOOL = 8 << 20  # Small blocks need no filesystem access; large ones stay disk-backed.
 
 
+try:
+    import _nxlzo  # pyright: ignore[reportMissingImports] # PEANUTS: optional extension, built from nxlzo.c for the APK and tests
+except ImportError:
+    _nxlzo = None
+
+
 def lzo1x(src, size):
+    if _nxlzo is not None:
+        return _nxlzo.decode(src, size)
+    return lzo1x_python(src, size)
+
+
+def lzo1x_python(src, size):
     if not 0 <= size <= MAX_BLOCK:
         raise ValueError('invalid LZO output size')
     p = 0
@@ -140,8 +152,13 @@ def block_layouts(d, off, size):
 
 def decoded_chunks(d, chunks):
     for raw, stored, at in chunks:
-        c = d[at:at+stored]
-        decoded = c if raw == stored else lzo1x(c, raw)
+        if _nxlzo is not None and raw != stored:
+            # PEANUTS: export the mapped NUP extent directly; release before its mapping closes.
+            with memoryview(d) as source, source[at:at+stored] as c:
+                decoded = lzo1x(c, raw)
+        else:
+            c = d[at:at+stored]
+            decoded = c if raw == stored else lzo1x(c, raw)
         if len(decoded) != raw: raise ValueError('Forge decoded chunk size mismatch')
         yield decoded
 
@@ -160,7 +177,7 @@ def decoded_view(d, chunks, directory=None):
         return
     directory = directory or os.environ.get('DM_FORGE_TEMP') or os.environ.get('TMPDIR') or None
     try:
-        stream = tempfile.NamedTemporaryFile(prefix='forge-', dir=directory)
+        stream = tempfile.NamedTemporaryFile(prefix=f'forge-{os.getpid()}-block-', dir=directory)  # PEANUTS: reclaim dead workers' spools
     except OSError as e:
         raise OSError(f'Forge spool create in {directory!r}: {e}') from e
     with stream:
@@ -182,3 +199,82 @@ def decoded_blocks(d, off, size):
             raise ValueError('Forge block requires incremental decoded_view')
         with decoded_view(d, chunks) as view:
             yield pos, view[:]
+
+
+# PEANUTS: one run owns decoded NUP sources; workers open immutable named files. A source
+# with codec 0 stays mapped in place, even when it is over a gigabyte.
+SOURCES = None
+
+
+@contextlib.contextmanager
+def source_cache():
+    global SOURCES
+    previous = SOURCES
+    # The app owns DM_FORGE_TEMP. Reclaim only files whose creating process is
+    # gone; a second live Prepare/worker is never disturbed.
+    directory = os.environ.get('DM_FORGE_TEMP')
+    if directory and os.path.isdir(directory):
+        for name in os.listdir(directory):
+            parts = name.split('-', 3)
+            if len(parts) != 4 or parts[0] != 'forge' or not parts[1].isdigit() or parts[2] not in ('block', 'source'): continue
+            try: os.kill(int(parts[1]), 0)
+            except ProcessLookupError:
+                try: os.unlink(os.path.join(directory, name))
+                except FileNotFoundError: pass
+            except PermissionError: pass
+    with contextlib.ExitStack() as stack:
+        SOURCES = ({}, stack)
+        try:
+            yield
+        finally:
+            SOURCES = previous
+
+
+def source_path(path):
+    """Decode a compressed NUP file once, never once per range/worker.
+
+    Names are private and live until the pool closes. Nothing survives a Prepare
+    retry as an authority: NUP identity, hash and length are checked again.
+    """
+    import hashlib
+    import nup
+    resolved = nup.resolve(path)
+    if resolved is None or resolved[0].record(resolved[1])[4] == nup.RAW:
+        return path
+    if SOURCES is None:
+        return None  # A library caller without an owning scope scans it whole.
+    sources, stack = SOURCES
+    node, key = resolved
+    size, _, _, sha, _ = node.record(key)
+    identity = (node.path, key, sha)
+    if identity not in sources:
+        directory = os.environ.get('DM_FORGE_TEMP') or os.environ.get('TMPDIR') or None
+        dest = stack.enter_context(tempfile.NamedTemporaryFile(prefix=f'forge-{os.getpid()}-source-', dir=directory))
+        digest, got = hashlib.sha256(), 0
+        with node.open(key) as src:
+            while data := src.read(8 << 20):
+                dest.write(data); digest.update(data); got += len(data)
+        dest.flush()
+        if got != size or (not getattr(node, 'synthetic', False) and digest.digest() != sha):
+            raise ValueError('Forge NUP source size or SHA-256 mismatch')
+        sources[identity] = dest.name
+        print(f'forge source: {size} bytes decoded once from NUP', flush=True)
+    return sources[identity]
+
+
+def ranges(d, budget=16 << 20):
+    """Ordered work units at complete block boundaries, weighted by decoded bytes.
+
+    Parsing every entry and chunk table precedes scheduling. A corrupt archive
+    never turns into a successful partial plan. Blocks stay whole: shader data
+    and variation pairs may span compressed chunks inside one block.
+    """
+    batch, weight = [], 0
+    for i, (off, size, name) in enumerate(entries(d)):
+        if name == 'GlobalMetaFile': continue
+        for pos, chunks in block_layouts(d, off, size):
+            raw = sum(n for n, _, _ in chunks)
+            if batch and weight + raw > budget:
+                yield tuple(batch); batch, weight = [], 0
+            batch.append((i, pos, tuple(chunks))); weight += raw
+    if batch: yield tuple(batch)

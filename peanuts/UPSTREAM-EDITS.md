@@ -3337,3 +3337,9 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 | `android/app/src/main/java/dev/nxnative/android/MainActivity.java` | 1 | the ignored adb command's toast with Developer view only | `// PEANUTS:` |
 | `android/app/src/main/java/dev/nxnative/android/SidePanel.java` | 4 | the two "DM_CTL is off" notes, the cap line and the frame generation state (`DevView.panel`, `DevView.frameGen`) | `// PEANUTS:` |
 | `android/app/src/main/java/dev/nxnative/android/Lsfg.java` | 2 | "Not in this build" and the mode line through `DevView.panel` | `// PEANUTS:` / `/* PEANUTS */` |
+
+## Forge preparation performance review
+
+- `dm/gfx/tools/shader_split.py`: marked Forge work-unit planner/reader, native-decoder input identity, checksummed resumable results and transient failure retry. No translation-chain file changed.
+- `android/app/build.gradle` and `android/app/src/ondevice/java/dev/nxnative/android/Job.java`: marked scanner source stamp and completed-table invalidation; the stage requires the native LZO extension.
+- Native source/build integration stays in `dm/peanuts/pack_worker`; source sharing and bounded format validation stay in the existing Forge reader. Results and limits: [Black Flag review](../dm/games/010044700DEB0000/README.md#prepare-performance-review).

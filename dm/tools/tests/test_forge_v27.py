@@ -159,6 +159,28 @@ class ForgeV27Tests(unittest.TestCase):
                 entry, = forge.entries(data)
                 self.assertEqual(list(forge.decoded_blocks(data, *entry[:2])), [(8, b'abc')])
 
+    def test_decoded_block_over_one_gibibyte(self):
+        # PEANUTS: a real >1 GiB decoded block, with sparse stored chunks: allocation stays
+        # bounded by a chunk, and the view includes its exact final byte.
+        import mmap, tempfile
+        count, width = 32769, 32768
+        header = (struct.pack('<II', 4, 0) + forge.BLOCK
+                  + struct.pack('<HBHHH', 2, 0, 0x8000, 0x8000, count)
+                  + struct.pack('<II', width, width) * count)
+        with tempfile.TemporaryFile() as stream:
+            stream.write(header)
+            for _ in range(count):
+                stream.write(bytes(4)); stream.seek(width, 1)
+            stream.truncate(); stream.flush()
+            with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                chunks = next(forge.block_layouts(data, 0, len(data)))[1]
+                with forge.decoded_view(data, chunks) as view:
+                    assert isinstance(view, mmap.mmap)
+                    self.assertEqual(len(view), count * width)
+                    self.assertEqual(view[:4], bytes(4))
+                    self.assertEqual(view[-4:], bytes(4))
+                self.assertTrue(view.closed)
+
     def test_v2_wide_sizes(self):
         raw = b'x' * 70000
         payload = struct.pack('<II', 4, 0) + block(raw, 2)

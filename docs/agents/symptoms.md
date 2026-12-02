@@ -1061,6 +1061,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - ground or other surfaces that pick their texture by a value the shader computes draw flat, in one placeholder colour or in tile-shaped blocks. No `[RED]` line names it, or only `has no view of shape` lines of a placeholder texture. → [Textures picked from the records of a table all read as one texture](../reference/shaders.md#textures-picked-from-the-records-of-a-table-all-read-as-one-texture)
 - dashed or blocky edges, two pixels wide, along the line where a surface changes from one texture of an array to another (the border between two ground types). → [A texture array indexed per pixel draws broken edges where the index changes](../reference/shaders.md#a-texture-array-indexed-per-pixel-draws-broken-edges-where-the-index-changes)
 - a loose-file scan omits shaders in compressed Scimitar v27 archives; a survey-only profile rejects or limits a later full dump. → [Bounded Forge extraction and complete local shader profiles](../reference/shaders.md#bounded-forge-extraction-and-complete-local-shader-profiles)
+- Prepare stays at one file count for minutes, before any SPIR-V work starts. → [Forge scanning stalls before translation](../reference/shaders.md#forge-scanning-stalls-before-translation)
 
 ## Game state
 
