@@ -537,7 +537,49 @@ static void reported_lower(void) {
     assert(info(I_TotalMem) == DM_GAME_APP_POOL && info(I_TotalNonSys) == DM_GAME_APP_POOL && info(I_UsedMem) == used);
     assert(!pages(0, alias, g_alias_cap) && !g_alias_mapped);
 }
+// PEANUTS(upstream-candidate) begin: total-minus-used must fit the enforced module budget.
+static void module_budget(void) {
+    g_nmod = 2;
+    g_mod[0] = (module_t){.size=0x9fffff};   // rounded to 10 MiB; profile floor is 2 MiB
+    g_mod[1] = (module_t){.size=0x160000000, .nro=1};
+    assert(module_charge() == 0xa00000);
+    assert(info(I_UsedMem) == 0xa00000 && info(I_UsedNonSys) == 0xa00000);
+    assert(resize(0x800000) == LIMIT);   // old total-minus-profile-floor no longer lies
+    assert(!resize(info(I_TotalMem) - info(I_UsedMem)));
+    assert(g_heap_cur == 0x600000 && info(I_UsedMem) == APP_POOL);
+    assert(pages(1, alias, P) == (DM_GAME_MEM_MAP_LIMIT ? LIMIT : 0));
+    if (!DM_GAME_MEM_MAP_LIMIT) assert(!pages(0, alias, P));
+    assert(!resize(0x400000) && !pages(1, alias, 0x200000));
+    assert(info(I_UsedMem) == (DM_GAME_MEM_MAP_LIMIT ? APP_POOL : APP_POOL - 0x200000));
+    assert(resize(0x600000) == (DM_GAME_MEM_MAP_LIMIT ? LIMIT : 0));
+    assert(!resize(0) && !pages(0, alias, 0x200000));
+    g_mod[0] = (module_t){.size=0x10000000, .file_image_len=0x100000, .patch_off=-0x2000000};
+    assert(info(I_UsedMem) == DM_GAME_MEM_USED + 0xff00000);   // large bss counted once, NRO excluded
+    g_mod[0].file_image_len = 0x800000;
+    assert(info(I_UsedMem) == image_bytes());   // actual image wins when larger than profile + bss
+    g_nmod = 0; memset(g_mod, 0, sizeof test_modules);
+    assert(info(I_UsedMem) == DM_GAME_MEM_USED);   // a profile's larger overhead is retained
+}
+// PEANUTS(upstream-candidate) end
 int main(int argc, char **argv) {
+    // PEANUTS: replay the logged startup sizes using real virtual memory, without touching 3 GiB of physical RAM.
+    if (argc == 2 && !strcmp(argv[1], "--large-module-budget")) {
+        mem_init(); g_nmod = 2;
+        g_mod[0] = (module_t){.size=0x5bd0000}; g_mod[1] = (module_t){.size=0xd7c000};
+        assert(image_bytes() == 0x6a00000 && info(I_UsedMem) == image_bytes());
+        assert(resize(0xc9400000) == LIMIT);
+        size_t request = (info(I_TotalMem) - info(I_UsedMem)) & ~(size_t)0x1fffff;
+        assert(request == 0xc6a00000 && !resize(request));
+        assert(info(I_UsedMem) == request + image_bytes() && info(I_UsedMem) <= APP_POOL);
+        assert(resize(request + 0x200000) == LIMIT && !resize(0));
+        puts("large module budget passed: 106 MiB modules, 3178 MiB heap, unchanged 3285 MiB pool"); return 0;
+    }
+    // PEANUTS: portable CI runs the actual dispatcher without unrelated platform-specific fixtures.
+    if (argc == 2 && !strcmp(argv[1], "--module-budget")) {
+        mem_init(); alias = info(I_AliasAddr); heap = info(I_HeapAddr);
+        module_budget();
+        printf("module budget passed (map limit=%d, host page=%d)\n", DM_GAME_MEM_MAP_LIMIT, memory_getpagesize()); return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--heap-probe")) {
         mem_init();
         assert(resize(g_heap_cap + 0x200000) == OOM);
@@ -558,6 +600,7 @@ int main(int argc, char **argv) {
 #endif
     assert(!g_nmap && !g_alias_mapped && !g_heap_cur);
     assert(info(I_UsedMem) == DM_GAME_MEM_USED);
+    module_budget();   // PEANUTS: shared GetInfo / heap / physical-map accounting
     // Offline NRO copies are not extra guest memory: the game allocates their buffers in its heap. Ordinary modules' large bss still counts.
     g_nmod = 2;
     g_mod[0] = (module_t){.size=0x10000000, .file_image_len=0x100000, .patch_off=-0x2000000};

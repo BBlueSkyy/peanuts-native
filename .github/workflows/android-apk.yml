@@ -63,7 +63,12 @@ jobs:
       - name: Test pack import and export
         run: python3 dm/tools/tests/test_android_packzip.py
       - name: Test readiness
-        run: python3 dm/tools/tests/test_android_readiness.py ReadinessJvm.test_decisions
+        # PEANUTS: recovered Android 12 loader/readiness checks, plus real dispatcher budget tests.
+        run: |
+          python3 dm/tools/tests/test_android_readiness.py
+          python3 dm/tools/tests/test_vulkan_loader_compat.py
+          python3 dm/tools/tests/test_svc_module_budget.py
+          python3 dm/tools/tests/test_android_api31.py Api31.test_no_unguarded_api33_calls Api31.test_internal_receivers Api31.test_streams_android12_paths
       - name: Test Criterion bundle reader
         run: python3 dm/tools/tests/test_split_bnd2.py
       - name: Test Forge and full local shader profiles

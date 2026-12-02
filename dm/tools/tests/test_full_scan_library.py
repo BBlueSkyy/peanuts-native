@@ -166,10 +166,11 @@ class Play(Fixture):
         (root / 'FullScanPlay.java').write_text('''package dev.nxnative.android;
 import java.io.File;
 public class FullScanPlay {
- public static void main(String[] a) {
+ public static void main(String[] a) throws Exception { // PEANUTS: cache regression propagates checked I/O failures
   String[] fields = new String[45]; java.util.Arrays.fill(fields, "");
   fields[0] = "010044700DEB0000"; fields[1] = "Fixture"; fields[2] = "1"; fields[3] = a[2]; fields[44] = a[1];
   BuildConfig.NX_PROFILES = String.join("\\t", fields);
+  if (a.length > 3 && a[3].equals("cache")) { FullScanCacheJvmTest.run(new File(a[0]), fields[0]); return; } // PEANUTS: actual UI/worker cache
   String result = Pack.libraryProblem(new File(a[0]), fields[0]);
   if (a.length > 3 && a[3].equals("fallback")) {
    System.out.println(Pack.playableLibrary(new File(a[0]), fields[0]) == null && Pack.legacyLibrary(new File(a[0]), fields[0]) == null ? "BLOCK" : "PLAY"); return;
@@ -178,7 +179,8 @@ public class FullScanPlay {
  }
 }''')
         classes = ('Nup', 'Nsp', 'Zstd', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Profile', 'ShaderLibs', 'PickedPath', 'CopyPlan')
-        result = subprocess.run(['javac','-Xlint:all,-try','-Werror','-d',str(cls.classes),*[str(src/(c+'.java')) for c in classes],str(root/'BuildConfig.java'),str(root/'FullScanPlay.java')],capture_output=True,text=True)
+        # PEANUTS: compile the production cache regression with the real Play reader.
+        result = subprocess.run(['javac','-Xlint:all,-try','-Werror','-d',str(cls.classes),*[str(src/(c+'.java')) for c in classes],str(root/'BuildConfig.java'),str(root/'FullScanPlay.java'),str(REPO/'android/app/src/jvmtest/java/dev/nxnative/android/FullScanCacheJvmTest.java')],capture_output=True,text=True)
         if result.returncode: raise AssertionError(result.stderr)
 
     @classmethod
@@ -191,6 +193,21 @@ public class FullScanPlay {
         result = subprocess.run(['java','-cp',str(self.classes),'dev.nxnative.android.FullScanPlay',str(pack),
                                  full_scan.config(self.source) if config is None else config, dmsh_chain.inputs(self.source) if inputs is None else inputs],capture_output=True,text=True,check=True)
         return result.stdout.strip()
+
+    def test_async_validation_and_safe_cache_for_complete_library(self):
+        # PEANUTS: the same shader count reported by the device, using synthetic modules.
+        count = 33147
+        (self.scan / 'shader_map.tsv').write_text('package\tindex\tstage\tdm_ctl_sha16\tsource\n' + ''.join(
+            f'full.bin\t{i}\tcompute\t{i+1:016x}\t/synthetic.forge\n' for i in range(count)))
+        local = full_scan.make_profile(self.source, self.scan / 'pkg', self.cache.parent / 'scan-profile')
+        self.local = game.load(str(local)); write_library(self.library, self.local, count)
+        self.publish()
+        pack = self.root / 'pack'; dst = pack / 'shaders' / self.directory.name
+        shutil.copytree(self.directory, dst)
+        result = subprocess.run(['java', '-cp', str(self.classes), 'dev.nxnative.android.FullScanPlay', str(pack),
+                                 full_scan.config(self.source), dmsh_chain.inputs(self.source), 'cache'], capture_output=True, text=True, check=True)
+        self.assertIn('one shared validation; mutation checks passed', result.stdout)
+        print(result.stdout.strip())
 
     def test_full_scan_accepts_its_real_local_signature(self):
         self.publish(); self.assertEqual(self.play(), 'PLAY')

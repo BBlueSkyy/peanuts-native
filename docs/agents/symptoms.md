@@ -176,6 +176,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - GPU memory grows with repeated `nvnTextureReadTexels` calls on a long-lived game thread, even after each readback completes. → [GPU readback without an autorelease pool](../reference/memory.md#gpu-readback-without-an-autorelease-pool)
 - process footprint and Metal allocation grow during stationary gameplay even after readback fences complete; the deferred-release queue and command allocator sizes remain bounded. → [Completion readbacks survive a guest waiter's pool](../reference/memory.md#completion-readbacks-survive-a-guest-waiters-pool)
 - readiness passes, then a black picture with audio; `pool memory ... placed map -5`, missing placed RAM and skipped index-buffer draws. Issue #47's Pokémon Sword 1.3.2 log on Mali-G57/PanVK `58f2c55854` contains 375 placement failures. `-5` is `VK_ERROR_MEMORY_MAP_FAILED`; it does not establish why that driver rejected the map. <!-- PEANUTS: guest-memory probe --> → [Advertised placed maps reject guest-buffer remaps (Android)](../reference/memory.md#advertised-placed-maps-reject-guest-buffer-remaps-android)
+- `SetHeapSize 0xc9400000 + modules 0x6a00000 > app pool 0xcd500000`, followed by a Break in `nninitStartup`. → [Startup heap request disagrees with reported used memory](../reference/memory.md#startup-heap-request-disagrees-with-reported-used-memory)
 
 ## Threads
 
@@ -835,6 +836,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - Mario Kart World on Turnip (Tab S9, Adreno 740; issue #215): after a Grand Prix race (often the second) a hard-edged black rectangle under every kart, coloured glare on alpha-blended effects, and the Mode and Character Select backgrounds missing, until the app restarts. The reporter's runs of the same cup: Turnip V39 and the defaults, the bug; `DM_VK_IMG_LIMIT_MB=3072`, no bug anywhere; `DM_VK_GPL=0` with `DM_VK_PSO_ASYNC=0`, the race effects fine and the menu backgrounds gone. → [A GPU-written image evicted and made again empty (Android)](../reference/rendering.md#a-gpu-written-image-evicted-and-made-again-empty-android)
 - On Turnip, pond water appears black while the surrounding terrain, floating plants and reflections still draw. <!-- PEANUTS(upstream-candidate) --> → [Precision of fragment depth used by an equal-depth lighting pass](../reference/rendering.md#precision-of-fragment-depth-used-by-an-equal-depth-lighting-pass)
 - (Android) in handheld mode the left part of the picture is garbled in tiles 16 pixels wide: black or dark cells in every other 16-pixel column of the left half, text and menus cut through, the 3D scene in strips; docked is clean. With `DM_VK_UBWC=0` the tiles change their pattern but stay in the same place. The window and the scene targets are 1920x1080 in both modes (`[nvn] WindowInitialize … first 1920x1080`, `[nvn] WindowCrop 0,0 1280x720`), and the draws have a 1280x720 viewport. → [A multisample resolve into a smaller texture (Android)](../reference/rendering.md#a-multisample-resolve-into-a-smaller-texture-android)
+- readiness reports a custom Vulkan 1.3 driver, but replay stops with `Vulkan instance 1.1: the replay needs 1.3` on Android 12. → [Vulkan 1.1 loader with a Vulkan 1.3 device](../reference/rendering.md#vulkan-11-loader-with-a-vulkan-13-device)
 
 ## Shaders
 
@@ -1063,6 +1065,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - a loose-file scan omits shaders in compressed Scimitar v27 archives; a survey-only profile rejects or limits a later full dump. → [Bounded Forge extraction and complete local shader profiles](../reference/shaders.md#bounded-forge-extraction-and-complete-local-shader-profiles)
 - Prepare stays at one file count for minutes, before any SPIR-V work starts. → [Forge scanning stalls before translation](../reference/shaders.md#forge-scanning-stalls-before-translation)
 - Prepare finishes every shader, but Play reports that the generated input signature differs from the APK profile. → [Complete-scan shaders rejected by Play](../reference/shaders.md#complete-scan-shaders-rejected-by-play)
+- Home, game details and Play become slow after a complete Prepare, even though every shader is already compiled. → [Full-scan integrity checks stall the launcher](../reference/shaders.md#full-scan-integrity-checks-stall-the-launcher)
 
 ## Game state
 

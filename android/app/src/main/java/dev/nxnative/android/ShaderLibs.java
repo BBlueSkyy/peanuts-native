@@ -438,7 +438,25 @@ final class ShaderLibs {
     /** Complete-scan evidence, published after validation. Neither headers nor input stamps are rewritten. */
     static final class FullScanLibrary {
         private FullScanLibrary() {}
+        static final String PENDING = "Checking prepared shaders…";
+        private static volatile Thread uiThread;
+        private static final java.util.concurrent.ExecutorService CHECKS = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "nx-shader-integrity"); t.setDaemon(true); return t;
+        });
+        private static final Map<List<String>, Check> CHECKED = new HashMap<>();
+        private static final Set<Runnable> LISTENERS = new java.util.concurrent.CopyOnWriteArraySet<>();
+        static void uiThread(Thread thread) { uiThread = thread; }
+        static void listen(Runnable listener) { LISTENERS.add(listener); listener.run(); }
+        static void unlisten(Runnable listener) { LISTENERS.remove(listener); }
+        private static final class Check {
+            final List<Object> identity;
+            final java.util.concurrent.FutureTask<String> task;
+            Check(List<Object> identity, java.util.concurrent.Callable<String> work) {
+                this.identity = identity; task = new java.util.concurrent.FutureTask<>(work);
+            }
+        }
         private static final String[] TABLES = {"shader_facts.tsv", "shader_map.tsv", "shader_map.tsv.conflicts.tsv", "shader_pairs.tsv", "pso_pairs.tsv", "bf_want.tsv", "geo_mesh.tsv", "dual_want.tsv"};
+        private static final java.util.regex.Pattern KEY = java.util.regex.Pattern.compile("[0-9a-f]{16}");
         private static final Set<String> SCANNED = new HashSet<>(Arrays.asList("shader_facts.tsv", "shader_map.tsv", "shader_pairs.tsv", "pso_pairs.tsv"));
         private static MessageDigest digest() {
             try { return MessageDigest.getInstance("SHA-256"); }
@@ -470,12 +488,54 @@ final class ShaderLibs {
             if (!java.util.Objects.equals(expected, actual)) throw new IOException("full-scan " + what + " mismatch");
         }
 
-        /** Null only when complete local inputs, APK policy, library bytes and exact key coverage agree. */
+        // Metadata is only a reuse guard for a check already made in this process.
+        // ctime (nanoseconds) and inode/device are essential: size/mtime alone
+        // allow an overwritten or atomically replaced file to reuse old trust.
+        private static Object identity(File path) throws IOException {
+            try {
+                Map<String, Object> a = Files.readAttributes(path.toPath(), "unix:dev,ino,mode,size,lastModifiedTime,ctime", java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                if (!a.containsKey("ctime") || !a.containsKey("ino") || !a.containsKey("dev")) throw new IOException("storage cannot track shader changes");
+                return a;
+            } catch (java.nio.file.NoSuchFileException e) { return "missing"; }
+        }
+        private static List<Object> generation(File directory) throws IOException {
+            List<Object> out = new ArrayList<>();
+            out.add(directory.getCanonicalPath()); out.add(identity(directory));
+            for (String name : new String[] {"full-scan.tsv", "inputs.tsv", "dmsh_vk.lib", "full-profile"}) out.add(identity(new File(directory, name)));
+            File snapshot = new File(directory, "full-profile");
+            for (String name : TABLES) out.add(identity(new File(snapshot, name)));
+            out.add(identity(new File(snapshot, "profile.rows")));
+            return out;
+        }
+
+        /** Null only for checked bytes. On the UI thread an unchecked generation stays pending. */
         public static String problem(File directory, String titleId, String config, String version, String abi) {
             try {
-                validate(directory, titleId, config, version, abi);
-                return null;
-            } catch (IOException | RuntimeException e) {
+                List<Object> before = generation(directory);
+                List<String> key = Arrays.asList(directory.getAbsolutePath(), titleId, config, version, abi);
+                Check check;
+                synchronized (CHECKED) {
+                    check = CHECKED.get(key);
+                    if (check == null || !check.identity.equals(before)) {
+                        check = new Check(before, () -> {
+                            String result;
+                            try {
+                                validate(directory, titleId, config, version, abi);
+                                if (!before.equals(generation(directory))) throw new IOException("shader files changed during validation");
+                                result = null;
+                            } catch (IOException | RuntimeException e) { result = "The prepared full-scan shaders could not be validated: " + e.getMessage(); }
+                            return result;
+                        });
+                        CHECKED.put(key, check);
+                        Check queued = check;
+                        CHECKS.execute(() -> { queued.task.run(); for (Runnable listener : LISTENERS) listener.run(); });
+                    }
+                }
+                if (Thread.currentThread() == uiThread && !check.task.isDone()) return PENDING;
+                return check.task.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt(); return "Shader validation interrupted.";
+            } catch (IOException | RuntimeException | java.util.concurrent.ExecutionException e) {
                 return "The prepared full-scan shaders could not be validated: " + e.getMessage();
             }
         }
@@ -542,7 +602,7 @@ final class ShaderLibs {
             for (String line : Files.readAllLines(new File(snapshot, "shader_map.tsv").toPath(), StandardCharsets.UTF_8)) {
                 if (line.isEmpty() || line.startsWith("#") || line.startsWith("package\t")) continue;
                 String[] row = line.split("\t", -1);
-                if (row.length < 5 || !row[0].endsWith(".bin") || !row[3].matches("[0-9a-f]{16}") || !keys.add(row[3])) throw new IOException("invalid full shader map");
+                if (row.length < 5 || !row[0].endsWith(".bin") || !KEY.matcher(row[3]).matches() || !keys.add(row[3])) throw new IOException("invalid full shader map");
             }
             if (keys.isEmpty()) throw new IOException("empty full shader map");
             equal(values.get("shaders"), String.valueOf(keys.size()), "shader count");
@@ -554,11 +614,16 @@ final class ShaderLibs {
                 equal(text(h, 116, 12), abi, "header ABI");
                 long count = u32(h, 72), offset = u32(h, 76);
                 if (count != keys.size() || offset < 128 || offset + 64 * count > stream.length()) throw new IOException("invalid library index");
-                byte[] record = new byte[64]; stream.seek(offset);
-                for (String key : keys) {
-                    stream.readFully(record);
-                    long value = u32(record, 0) | u32(record, 4) << 32;
-                    equal(String.format(java.util.Locale.ROOT, "%016x", value), key, "key coverage");
+                // Read the index in batches, not one 64-byte syscall per shader.
+                byte[] records = new byte[64 * 1024]; stream.seek(offset);
+                java.util.Iterator<String> expectedKeys = keys.iterator();
+                for (long at = 0; at < count; at += 1024) {
+                    int n = (int) Math.min(1024, count - at);
+                    stream.readFully(records, 0, n * 64);
+                    for (int i = 0; i < n; i++) {
+                        long value = u32(records, i * 64) | u32(records, i * 64 + 4) << 32;
+                        if (value != Long.parseUnsignedLong(expectedKeys.next(), 16)) throw new IOException("full-scan key coverage mismatch");
+                    }
                 }
             }
             equal(sha(receipt), receiptHash, "publication generation");

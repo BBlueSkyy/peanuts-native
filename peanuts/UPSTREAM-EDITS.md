@@ -3350,3 +3350,10 @@ view (Settings › Developer) shows the testers' toasts and the in-game menu's t
 - `PackService`, `Job` and `Ondevice`: marked validation-only recovery of a completed job, retaining provenance and compiled outputs; fresh/changed-source scans keep their normal path. `MainActivity` does not send a partial survey digest to the in-place upgrade flow.
 - `scripts/pack_android.py`: publishes the local profile evidence after copying the validated library; it can repack from that evidence. Python implementation lives in `dm/peanuts/reuse/full_scan.py`. No translator, shader ABI, chain header, Forge decoder or scan scheduler changed.
 - [Mechanism and limitations](../docs/reference/shaders.md#complete-scan-shaders-rejected-by-play).
+
+## Android 12 startup integration and full-scan checks
+
+- `NxApp`, `ShaderLibs`, `Pack`, `MainActivity`: marked background full-scan validation with shared in-process results tied to ctime/inode and all published inputs; pending checks never authorize Play or request a Prepare. The index reader uses bounded batches. Tests live beside the existing JVM/library tests.
+- `hle_svc.c`, `t_svc_memory.c`: marked general module-accounting fix and production dispatcher regressions. GetInfo, heap and physical-map budgets share one charge; profile floors, NRO exclusion and application limits remain intact.
+- `vka_dev.c`, `vka_readiness.c`, `Readiness`, `ReadinessJvmTest`: restored `4907fe31` implementation and tests from PR #1. Related `dc998b7c`/`87e7941e` driver-status and legal feature-probe changes include `vka_driver.c`/`vka.h`. Every recovered hunk is marked here; core device 1.3 remains required. Controlled native dispatch tests supplement the recovered JVM tests.
+- Workflow adds the focused checks before APK compilation. [Integration and measured limits](../dm/games/010044700DEB0000/README.md#startup-review). No upstream shader-chain or scanner source changes.

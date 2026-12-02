@@ -148,7 +148,8 @@ final class Pack {
     // libraryProblem's sentence, with its folders, is for Details and the log
     /** The build's shaders in plain words, null when they are this app version's; libraryProblem says the same with the folders, for Details */
     static String libraryText(File dir, String titleId) {
-        if (libraryProblem(dir, titleId) == null) return null;
+        String problem = libraryProblem(dir, titleId);   // PEANUTS: pending integrity checks are not missing shaders
+        if (problem == null || ShaderLibs.FullScanLibrary.PENDING.equals(problem)) return problem;
         if (playableLibrary(dir, titleId) != null || legacyLibrary(dir, titleId) != null) return "Its shaders are from an earlier app version. The game plays with them until they are updated.";
         Profile p = Profile.of(titleId);
         if (p != null && p.fullScan() && libraryOf(dir) != null) return "Its prepared shaders need validation. Build checks them before rebuilding.";   // PEANUTS

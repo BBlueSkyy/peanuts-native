@@ -556,6 +556,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        ShaderLibs.FullScanLibrary.listen(shaderChecked);   // PEANUTS: refresh after background integrity checks
         if (gameBox != null && Game.load(this).size() != games.size()) refresh();   // a card FrontendLaunch added while Home was in the background
         onResumeViews();
         Ondevice.resume(this);
@@ -574,6 +575,7 @@ public final class MainActivity extends Activity {
     /** The bananas stop while the screen is covered (a game, the self-test, settings) or off */
     @Override protected void onPause() {
         resumed = false;
+        ShaderLibs.FullScanLibrary.unlisten(shaderChecked); pendingShaderPlay = null;   // PEANUTS: no deferred launch after leaving Home
         bananas.setRunning(false);
         Ondevice.pause(this);
         ExitWatch.pause();
@@ -587,6 +589,15 @@ public final class MainActivity extends Activity {
     private final android.os.Handler updateUi = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable updateRun = this::updateTick;
     private String updateDone;
+
+    // PEANUTS begin: one pending Play, resumed only after full integrity validation.
+    private Game pendingShaderPlay;
+    private final Runnable shaderChecked = () -> updateUi.post(() -> {
+        if (!resumed || isFinishing() || isDestroyed()) return;
+        if (gameBox != null) refresh();
+        if (pendingShaderPlay != null) { Game g = pendingShaderPlay; pendingShaderPlay = null; launch(g); }
+    });
+    // PEANUTS end
 
     private void updateTick() {
         updateUi.removeCallbacks(updateRun);
@@ -765,7 +776,9 @@ public final class MainActivity extends Activity {
             s.detail = b.message + "\n\n" + b.detail + "\nPack: " + pd;
             return s;
         }
-        if (Pack.libraryProblem(pd, g.titleId) != null) {
+        String shaderProblem = Pack.libraryProblem(pd, g.titleId);   // PEANUTS: a pending check must not offer a new Prepare
+        if (ShaderLibs.FullScanLibrary.PENDING.equals(shaderProblem)) return new Problem(shaderProblem, false);   // PEANUTS
+        if (shaderProblem != null) {
             Problem s = new Problem("Shaders needed", dump);
             s.shadersOnly = true;
             s.playable = Pack.playableLibrary(pd, g.titleId) != null;
@@ -780,7 +793,7 @@ public final class MainActivity extends Activity {
                 } else {
                     s.reason = dump ? "This app version needs new shaders. Prepare shaders translates them from your dump (the game's code is kept)." : "The pack has no shaders for this app version.";
                 }
-                s.detail = Pack.libraryProblem(pd, g.titleId);
+                s.detail = shaderProblem;   // PEANUTS: reuse the same validation result
             }
             return s;
         }
@@ -1508,6 +1521,7 @@ public final class MainActivity extends Activity {
         // The host loads <pack>/shaders/v-<its DMSH_VK_CHAIN>/dmsh_vk.lib: without it the game runs but draws nothing. Say so, and offer to prepare the shaders
         // (a dump) or another pack folder
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
+        if (ShaderLibs.FullScanLibrary.PENDING.equals(lp)) { pendingShaderPlay = g; Toast.makeText(this, lp, Toast.LENGTH_SHORT).show(); return; }   // PEANUTS: resume through all launch checks on completion
         if (lp != null && Pack.playableLibrary(new File(g.packDir), g.titleId) != null) {   // the older library plays while the update makes this version's (vka_shader.c lib_load)
             if (dump) Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId);
             start(g);
@@ -1525,7 +1539,7 @@ public final class MainActivity extends Activity {
                             + "\n\n" + lp)
                     .setNeutralButton("Pick pack folder", (d, w) -> pickPack.run()).setNegativeButton("Cancel", null);
             if (dump) b.setPositiveButton("Prepare", (d, w) -> Ondevice.prepare(this, gd, false));
-            else b.setPositiveButton("Start anyway", (d, w) -> start(g));
+            else if (Profile.of(g.titleId) == null || !Profile.of(g.titleId).fullScan()) b.setPositiveButton("Start anyway", (d, w) -> start(g));   // PEANUTS: full-scan integrity failures never authorize Play
             b.show();
             return;
         }

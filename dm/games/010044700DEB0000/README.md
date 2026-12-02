@@ -1,6 +1,6 @@
 # Assassin's Creed: The Rebel Collection (`010044700DEB0000`)
 
-Experimental Black Flag base v0 (1.0.0), NintendoSDK 8.2.0, Anvil/Scimitar, NVN. The archive scanner, full local preparation path and index-zero relaunch are implemented. Android boot, relaunch and gameplay have not been tested. This is not release-supported.
+Experimental Black Flag base v0 (1.0.0), NintendoSDK 8.2.0, Anvil/Scimitar, NVN. The archive scanner, full local preparation path and index-zero relaunch are implemented. The owner completed Prepare with 33,147 shaders on Moto G100; the supplied startup log reaches the host but aborts in nninitStartup. Relaunch and gameplay remain unverified. This is not release-supported. <!-- PEANUTS: current device startup status -->
 
 ## Program and build identity
 
@@ -50,6 +50,11 @@ The single-stage coverage produces 3,972 vertex/fragment pairs. Its selected fra
 - No complete dump scan, real version-2 archive, full Android Prepare memory measurement, system-driver run, Turnip run or opening combat test was possible. The APK remains an experiment for the Moto G100; later missions, Rogue and the full campaign remain unverified.
 
 ## Found on this game
+
+<!-- PEANUTS: startup review. -->
+- [Full-scan integrity checks stall the launcher](../../../docs/reference/shaders.md#full-scan-integrity-checks-stall-the-launcher).
+- [Startup heap request disagrees with reported used memory](../../../docs/reference/memory.md#startup-heap-request-disagrees-with-reported-used-memory).
+- [Vulkan 1.1 loader with a Vulkan 1.3 device](../../../docs/reference/rendering.md#vulkan-11-loader-with-a-vulkan-13-device).
 
 <!-- PEANUTS: full-scan publication/launch consistency. -->
 - [Complete-scan shaders rejected by Play](../../../docs/reference/shaders.md#complete-scan-shaders-rejected-by-play).
@@ -102,3 +107,16 @@ The [generic correction](../../../docs/reference/shaders.md#complete-scan-shader
 Synthetic regression coverage includes 33,147 existing shader entries; real SPIRV-Tools accepts the valid fixture and rejects invalid instructions. Tests cover actual pack publication, repacking after removal of the old work profile, JVM Play authorization, fixed-profile behavior, missing/mixed/corrupt evidence, wrong policy/header/stamp, partial libraries, old-library bypass attempts, and the service's success/failure/interruption and changed-source recovery paths. These are synthetic tool/JVM tests, not a new run on the phone or either GPU driver. The Forge/LZO scheduling, decoder and scanner signature of `7aa37762` remain unchanged.
 
 The focused full-library suite passed 32 cases, including actual JVM launch checks and the 33,147-entry fixture; the extracted production service/job methods passed success, failure, interruption, changed-source, fresh-scan and missing-provenance cases. The pack-script suite passed 86 cases, shader-upgrade checks passed 20, and documentation checks passed 11. The broad tool suite retained the original checkout's 17 failures and 71 errors (Mac/dependency fixtures), with the same failing test names; this is not a green broad suite. Pinned lint added no diagnostics relative to `7aa37762`. The scanner source stamp was independently recomputed and is identical before/after, preserving valid scan progress.
+
+
+<!-- PEANUTS begin: startup review after 02740c00. -->
+## Startup review
+
+The supplied log identifies Moto G100, Android SDK 31, main build `85f5d5ab6187f60289071e09d41163e2`, SDK 8.2.0 and commit `02740c00`. The owner reports that all 33,147 shaders are compiled and Play passes the input check. The host then rejects its loader instance 1.1 despite readiness reporting Turnip device Vulkan 1.3.354, and GetInfo's 64 MiB used report makes the SDK request `0xc9400000` of heap against 106 MiB of actual modules. The three generic fixes above preserve the library format, shader chain, full-scan policy and scanner signature; no Prepare or translation is requested for an unchanged verified library.
+
+The Vulkan integration restores `4907fe31` from PR #1 and its readiness tests, plus the driver-mapping and legal memory-probe diagnostics from `dc998b7c`/`87e7941e`. The Android 12 Java stream guards, API 33 guards, internal receiver signature permissions and Binder compatibility source were already present. Later PR #1 changes for devices below Vulkan 1.3 (classic-render fallback, static state, conservative barriers and scaled depth/stencil transfer) are separate from this 1.3 Turnip path and were not imported; the device requirement stays 1.3. No other branch's profiles, gameplay modifications or shader chain files were copied.
+
+On the executor's JDK 21, the same synthetic 33,147-entry, 7,292,468-byte library was checked before/after. First blocking validation took 197.965 / 118.391 ms. Twenty repeated checks took 1,066.087 / 9.136 ms (about 117 times faster); process peak RSS for first plus repeated checks was 389,104 / 82,364 KiB. These include JVM allocations and JIT effects; they do not predict Moto G100 timings. All 33,147 keys and library bytes were preserved, SHA-256 `b8484dd9fb1dfdfb64bbd2c0e316ef35cc65b1d5e178419e4d281e8dc96ddaf2`. A separate blocked-worker test proves UI calls return pending without doing the SHA/key scan and share the service's one check. Files are not trusted from metadata until that full check has succeeded in this process.
+
+Validation includes full-scan Prepare/publication/Play regressions, real SPIRV-Tools checks, asynchronous cache corruption/replacement cases, recovered readiness decisions, native loader dispatch tests and the real memory dispatcher under UBSan. The logged module sizes now permit a 3,178 MiB heap within the unchanged 3,285 MiB pool. No Moto G100 run or complete local APK build was possible; driver WSI, actual launcher latency, relaunch and gameplay remain for device validation. The APK workflow is reviewed before the single branch-triggered build; its SDK-dependent lint/staged-binary checks run only where their prerequisites are available.
+<!-- PEANUTS end -->
