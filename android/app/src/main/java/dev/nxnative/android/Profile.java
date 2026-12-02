@@ -22,6 +22,7 @@ import java.util.Map;
 final class Profile {
     final String titleId, name, shaderInputs, builds, reqs, status;
     final int shaderTotal;
+    boolean shaderPartial;   // PEANUTS: the shipped map is a required sample; full-scan inputs are validated separately
     String delta = "";   // the shader delta manifest's "from" rows: "version=shaders to translate", ',' between them (ShaderLibs.toTranslate)
     String stamp = "";   // its "stamp" rows: "version:old SHA-256:new SHA-256", ';' between them (ShaderLibs.restamp)
     String resolution = "";   // what Game resolution sets (build.gradle resolutionOf): "window", "scale:<choice>=<scale>/<console|handheld>,…" or "" (nothing: not offered)
@@ -693,6 +694,7 @@ final class Profile {
             p.optionGroups = parseOptionGroups(c.length > 44 ? c[44] : "");   // PEANUTS: option groups
             p.localPlay = c.length > 45 ? c[45] : "";   // PEANUTS: local_play (Peanuts Local)
             p.threadTuning = c.length > 46 ? c[46] : "";   // PEANUTS: android_thread_tuning
+            p.shaderPartial = c.length > 47 && c[47].equals("partial");   // PEANUTS: absent on older tables and complete profiles
             out.add(p);
         }
         return Collections.unmodifiableList(out);

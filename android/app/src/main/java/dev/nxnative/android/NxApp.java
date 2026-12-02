@@ -7,6 +7,7 @@ public final class NxApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         PickedNup.install(this);
+        dev.peanuts.build.PartialShaderAssets.install(this);   // PEANUTS: validate full-scan profiles without starting the packer
         dev.peanuts.ui.AppScreens.install(this);   // PEANUTS: the app's pages in other processes keep the second display's page (dev.peanuts.ui.AppScreens)
         dev.peanuts.build.Kits.attach(this);   // PEANUTS: build kits: every process reads a fix release's game index (Kits.index), the packer's version check too
     }

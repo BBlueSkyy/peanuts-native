@@ -231,6 +231,8 @@ final class Pack {
         String inputs = prof == null ? "unknown" : prof.shaderInputs;
         File lib = libraryOf(dir);
         if (lib != null) {
+            // PEANUTS: a full-scan library has its own digest; verify the profile and required sample instead of relabelling its stamp.
+            if (prof != null && prof.shaderPartial) return ShaderLibs.fullScanProblem(dir, lib, titleId, inputs);
             // Current only with the stamp of this APK's profile inputs, as pack_android.py's library_current asks: a library built from other shader tables
             // loads but lacks or misplaces shaders, and the pack step would refuse to take it
             if ("unknown".equals(inputs)) return null;
