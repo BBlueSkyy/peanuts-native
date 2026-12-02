@@ -107,6 +107,9 @@ def block_layouts(d, off, size):
     """
     if not 0 <= off <= len(d) or not 0 <= size <= len(d)-off:
         raise ValueError('Forge entry outside file')
+    # DLC indexes can contain zero-length entries with opaque names.
+    # Bounds still apply, and nonempty entries require their full header.
+    if size == 0: return
     end = off + size
     if size < 8: raise ValueError('truncated Forge dependency header')
     dep = struct.unpack_from('<I', d, off)[0]

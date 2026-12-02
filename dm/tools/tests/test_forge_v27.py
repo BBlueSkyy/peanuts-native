@@ -16,16 +16,20 @@ def block(raw, version=1, encoded=None):
             + struct.pack(fmt, len(raw), len(stored)) + bytes(4) + stored)
 
 
-def archive(payload):
-    hdr, tab, idx, names = 0x20, 0x50, 0x80, 0xa0
-    off = names + 192
+def archive(payload, empty_entry=False):
+    count = 2 if empty_entry else 1
+    hdr, tab, idx, names = 0x20, 0x50, 0x80, (0xb0 if empty_entry else 0xa0)
+    off = names + 192 * count
     d = bytearray(off)
     d[:21] = forge.MAGIC + struct.pack('<IQ', 27, hdr)
-    struct.pack_into('<I', d, hdr, 1)
+    struct.pack_into('<I', d, hdr, count)
     struct.pack_into('<q', d, hdr + 36, tab)
-    struct.pack_into('<IIqqIIqq', d, tab, 1, 1, idx, -1, 0, 0, names, off)
+    struct.pack_into('<IIqqIIqq', d, tab, count, 1, idx, -1, 0, 0, names, off)
     struct.pack_into('<QQI', d, idx, off, 1, len(payload))
     d[names+44:names+48] = b'Test'
+    if empty_entry:
+        struct.pack_into('<QQI', d, idx + 20, off + len(payload), 2, 0)
+        d[names+192+44:names+192+49] = bytes.fromhex('72c8277006')
     return bytes(d) + payload
 
 
@@ -48,6 +52,26 @@ class ForgeV27Tests(unittest.TestCase):
         self.assertEqual((size, name), (len(payload), 'Test'))
         self.assertEqual(list(forge.decoded_blocks(d, off, size)),
                          [(8, b'AAAA'), (8 + len(block(b'AAAA', encoded=b'\x12A\x40\0\x11\0\0')), b'abc')])
+
+    def test_empty_index_entry_preserves_other_blocks(self):
+        payload = struct.pack('<II', 4, 0) + block(b'abc')
+        data = archive(payload, empty_entry=True)
+        real, empty = forge.entries(data)
+        self.assertEqual(empty[:2], (len(data), 0))
+        self.assertEqual(list(forge.decoded_blocks(data, *real[:2])), [(8, b'abc')])
+        self.assertEqual(list(forge.block_layouts(data, *empty[:2])), [])
+        self.assertEqual(list(forge.decoded_blocks(data, *empty[:2])), [])
+        # A zero-length entry still has to point within the archive.
+        with self.assertRaisesRegex(ValueError, 'outside file'):
+            list(forge.block_layouts(data, len(data) + 1, 0))
+        bad = bytearray(data)
+        struct.pack_into('<Q', bad, 0x80 + 20, len(data) + 1)
+        with self.assertRaisesRegex(ValueError, 'outside file'):
+            forge.entries(bad)
+        # Never treat a nonempty but truncated dependency header as empty.
+        for size in range(1, 8):
+            with self.subTest(size=size), self.assertRaisesRegex(ValueError, 'truncated Forge dependency header'):
+                list(forge.block_layouts(data, real[0], size))
 
     def test_decoded_block_budget(self):
         payload = (struct.pack('<II', 4, 0) + forge.BLOCK + struct.pack('<HBHHH', 1, 0, 0x8000, 0x8000, 2)
@@ -159,7 +183,7 @@ class ForgeV27Tests(unittest.TestCase):
                    + struct.pack('<HHHH', cut, cut, len(raw)-cut, len(raw)-cut)
                    + bytes(4) + raw[:cut] + bytes(4) + raw[cut:])
         with __import__('tempfile').TemporaryDirectory() as directory:
-            path = pathlib.Path(directory) / 'cross.forge'; path.write_bytes(archive(payload))
+            path = pathlib.Path(directory) / 'cross.forge'; path.write_bytes(archive(payload, empty_entry=True))
             rel, keys, pairs, extra = ss.scan_file((str(path), 'cross.forge'))
             # Exercise the same virtual NUP path as Android, not only loose files.
             import test_nup
