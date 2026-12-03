@@ -13,9 +13,24 @@ REPO = Path(__file__).resolve().parents[3]
 HOST = REPO / 'dm/host'
 
 
-@unittest.skipUnless(sys.platform == 'linux' and shutil.which('cc'), 'POSIX C compiler required')
+@unittest.skipUnless(sys.platform == 'linux', 'Linux POSIX services required')
 class ModuleBudget(unittest.TestCase):
     def test_real_dispatcher_with_sanitizers(self):
+        # Use the same compiler as dm/host/tests/Makefile. The Linux runner's
+        # cc can select GCC instead of the Clang used by the native fixtures.
+        compiler = shutil.which('clang')
+        if compiler is None:
+            self.fail('Clang is required for the native memory regression test')
+
+        def compile_fixture(host, binary, flags):
+            result = subprocess.run([compiler, '-D_GNU_SOURCE', '-DMINCORE_INCORE=1',
+                                     '-O1', '-g', '-Wno-format', '-Wno-pointer-sign',
+                                     '-fsanitize=undefined', *flags, '-I' + str(host),
+                                     str(host / 'tests/t_svc_memory.c'), '-pthread',
+                                     '-o', str(binary)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0,
+                             f"Compiler command: {result.args}\n{result.stdout}\n{result.stderr}")
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); host = root / 'host'; (host / 'tests').mkdir(parents=True); (host / 'plat').mkdir()
             for name in ('dm.h', 'hle.h', 'hle_svc.c', 'hle_guestthread.c', 'hle_hooks.c'):
@@ -27,8 +42,7 @@ class ModuleBudget(unittest.TestCase):
             shutil.copyfile(HOST / 'tests/memory_profile/game_profile.h', host / 'game_profile.h')
             for flags in ([], ['-DDM_GAME_MEM_MAP_LIMIT=0'], ['-DTEST_PAGE_16K']):
                 binary = root / 'memory'
-                subprocess.run(['cc', '-D_GNU_SOURCE', '-DMINCORE_INCORE=1', '-O1', '-g', '-Wall', '-Werror', '-Wno-format', '-Wno-pointer-sign', '-Wno-unused-function',
-                                '-fsanitize=undefined', *flags, '-I' + str(host), str(host / 'tests/t_svc_memory.c'), '-lpthread', '-o', str(binary)], check=True, capture_output=True, text=True)
+                compile_fixture(host, binary, ['-Wall', '-Werror', '-Wno-unused-function', *flags])
                 run = subprocess.run([str(binary), '--module-budget'], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertNotIn('runtime error:', run.stderr)
@@ -44,8 +58,7 @@ class ModuleBudget(unittest.TestCase):
                              ('0x01400000', '0x10000000'), ('0x01000000', '0xcd500000'), ('0x00200000', '0x04000000')]:
                 profile = profile.replace(old, new)
             (host / 'game_profile.h').write_text(profile)
-            subprocess.run(['cc', '-D_GNU_SOURCE', '-DMINCORE_INCORE=1', '-O1', '-g', '-Wno-format', '-Wno-pointer-sign', '-fsanitize=undefined',
-                            '-I' + str(host), str(host / 'tests/t_svc_memory.c'), '-lpthread', '-o', str(binary)], check=True, capture_output=True, text=True)
+            compile_fixture(host, binary, [])
             run = subprocess.run([str(binary), '--large-module-budget'], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertNotIn('runtime error:', run.stderr)
