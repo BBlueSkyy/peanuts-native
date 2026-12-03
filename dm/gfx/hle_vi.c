@@ -10,6 +10,14 @@ HLE_FORCE("_ZN2nn2vi10InitializeEv", "display service init; the host has no vi s
 HLE_FORCE("_ZN2nn2vi18OpenDefaultDisplayEPPNS0_7DisplayE", "open default display; the host returns a static object", Result, h_vi_OpenDisp, void **out) {
     *out = &g_display; return RES_OK;
 }
+// PEANUTS(upstream-candidate): the named opener shares the default display object.
+HLE_FORCE("_ZN2nn2vi11OpenDisplayEPPNS0_7DisplayEPKc", "open the named Default display", Result, h_vi_OpenNamed, void **out, const char *name) {
+    if (!out) return RES_FAIL;
+    *out = NULL;
+    if (!name || strnlen(name, 0x40) == 0x40) return RES_FAIL;
+    if (strcmp(name, "Default")) return RES_FAIL;
+    return h_vi_OpenDisp(out);
+}
 HLE_FORCE("_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayE", "create layer; the host returns a static object", Result, h_vi_CreateLayer, void **out, void *disp) {
     (void)disp; *out = &g_layer; return RES_OK;
 }

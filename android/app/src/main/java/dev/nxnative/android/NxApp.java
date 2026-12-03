@@ -7,6 +7,7 @@ public final class NxApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         PickedNup.install(this);
+        ShaderLibs.FullScanLibrary.uiThread(android.os.Looper.getMainLooper().getThread());   // PEANUTS: never hash full-scan libraries on any Activity's main thread
         dev.peanuts.ui.AppScreens.install(this);   // PEANUTS: the app's pages in other processes keep the second display's page (dev.peanuts.ui.AppScreens)
         dev.peanuts.build.Kits.attach(this);   // PEANUTS: build kits: every process reads a fix release's game index (Kits.index), the packer's version check too
     }

@@ -70,7 +70,7 @@ class PackageStamp(unittest.TestCase):
         """pack_shaders with a library whose profile inputs are current; → whether it started the library build"""
         root = Path(self.d.name); started = []
         args = argparse.Namespace(shader_cache=root / 'cache', shader_pkg=self.pkg, shader_python=None, in_process=False, J=1)
-        g = argparse.Namespace(id='test', dir=root / 'profile')
+        g = argparse.Namespace(id='test', dir=root / 'profile', get=lambda key, default='': default)
         def run(cmd, env):
             started.append(cmd); return argparse.Namespace(returncode=1)
         with patch.multiple(pack_android, require_shaders=lambda g: None, vk_chain=lambda: 'test', library_current=lambda *a: True,

@@ -157,6 +157,7 @@ typedef struct NxTitle {
     const NxContainer *c; const NxEntry *meta;
     char name[256], publisher[256];
 } NxTitle;
+int nx_cnmt_contents(NxTitle *title, const uint8_t *rows, size_t bytes, unsigned count); // checked index-zero content selection
 int nx_container_titles(NxContainer *c, NxTitle **out, int *count);   // every CNMT in the container (malloc'd array)
 int nx_title_control(const NxTitle *t, NxNca *control);               // opens the control NCA (-1 none)
 
