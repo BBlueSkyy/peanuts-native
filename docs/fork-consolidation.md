@@ -1,6 +1,6 @@
 # Approved fork consolidation
 
-Base: official Peanuts Native 0.1.10, commit `7fa6ddbf4ac60422320c04c3a48672d3fb11f92c`.
+Base: official Peanuts Native 0.1.11, commit `663e598b3c9381410eae6ba66be1afe7dbf587ce`.
 This is a source candidate for review, not a new APK release.
 
 ## Included changes
@@ -27,8 +27,16 @@ Heap/partial-unmap and module-accounting candidates still require their shared d
 
 ## Validation and release gates
 
-The directed consolidated run executes 26 tests: 25 pass and one existing offscreen Vulkan case is skipped because SPIRV-Tools is unavailable. It covers loader dispatch, readiness, production cube views, video EOS under ASan/UBSan, documentation, the guest Vulkan route and the touched Android12 API guards. A skipped test is not a pass. There has been no Android APK build, complete Android Java/NDK compile, new phone test, shader library rebuild or remote operation in this preparation step.
+The historical directed run on the 0.1.10 source executed 26 tests: 25 passed and one existing offscreen Vulkan case was skipped because SPIRV-Tools was unavailable. These results are retained from the earlier execution record, not presented as new 0.1.11 runs. It covers loader dispatch, readiness, production cube views, video EOS under ASan/UBSan, documentation, the guest Vulkan route and the touched Android12 API guards. A skipped test is not a pass. There has been no Android APK build, complete Android Java/NDK compile, new phone test, shader library rebuild or remote mutation in this preparation step.
 
 Before release, run the retained offscreen test in its provisioned environment, compile the real Android app and native sources, and validate initialization/presentation and representative gameplay on the target phone. Preserve the permanent certificate and package identity. The workflow is manual only; it must remain untriggered until the owner authorizes a build.
 
 No shader translator, profile input, chain header, ABI or official game selection changed. These isolated runtime changes do not themselves require rebuilding all shader libraries. No compatibility stamp is invented to bypass normal checks.
+
+## Base update to 0.1.11
+
+The update adds 67 official commits over the previous official base. All five own patches replay unchanged: `git range-diff` reports equality for each patch. The only directly overlapping path is the generated symptom index, where the 12 official additions and the three fork entries are both retained. The other 21 owned files are byte-identical immediately after rebase. Only this note is subsequently updated to describe the new base.
+
+The new default version-code calculation in `android/app/build.gradle` is retained. The explicit `nxVersionCode` property used by the private manual workflow remains supported, and the generated BuildConfig field types are unchanged. Official CRT/presentation, launcher, importer, scanner and profile changes remain intact; no old whole-file copy replaces them. No chain, ABI, vendor or profile change was introduced by this adaptation.
+
+Update-specific verification: 14 documentation and Android12 API-guard tests pass. Workflow parsing confirms a manual-only trigger, pinned actions, API31, the permanent package identity and the official game selection. Previous runtime/parser/Prepare results remain historical; the audit and completed fixes were not repeated. Android APK/NDK compilation, device runs and the previously skipped offscreen test still require their separate release validation.
