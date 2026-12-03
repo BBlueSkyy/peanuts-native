@@ -56,6 +56,8 @@ jobs:
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/app/local.properties
           echo "NX_PACK_STAGE=$RUNNER_TEMP/peanuts-packer/stage" >> "$GITHUB_ENV"
       - name: Validate Xenoverse 2 EMZ reader and profile
+        env:
+          DM_GAME: '010078D000F88000'
         run: |
           python3 -m py_compile dm/gfx/tools/shader_split.py
           python3 dm/gfx/tests/test_emz.py

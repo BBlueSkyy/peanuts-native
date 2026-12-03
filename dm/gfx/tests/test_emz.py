@@ -1,4 +1,5 @@
 """EMZ wrappers in loose files and CPK entries, using only synthetic data."""
+import os
 import struct
 import sys
 import tempfile
@@ -8,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+os.environ.setdefault('DM_GAME', '010078D000F88000')
 import shader_split as split
 
 
