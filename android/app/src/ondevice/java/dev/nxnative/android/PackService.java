@@ -963,8 +963,6 @@ public final class PackService extends Service {
                 // the build's settings that make its bytes (the zstd level of a rewritten module: the result must be a full build's byte for byte) and its threads
                 PackEngine.setenv("DMSH_VK_ZSTD_LEVEL", "3");   // as the shaders step (step below)
                 PackEngine.setenv("J", String.valueOf(Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()))));
-        PackEngine.setenv("DM_SPLIT_STREAM", "1");
-        PackEngine.setenv("DM_SPLIT_MAX_PENDING", String.valueOf(BuildMemory.splitPending(mem.workers)));
                 PackEngine.setenv("XLATE", "libdmsh_xlate.so");
                 PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");
                 PackEngine.setenv("DM_VK_UPGRADE_VALIDATE", "1");   // spirv-val on every rewritten module through the APK's SPIRV-Tools (ctypes, as the shaders step): a module that fails is no upgrade
@@ -1377,6 +1375,8 @@ public final class PackService extends Service {
         // J=1 in env.txt puts the scan back in this process
         String pyLib = engine.simulated() ? null : ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("python3.14");   // PEANUTS: …/base.apk!/lib/arm64-v8a/libpython3.14.so
         PackEngine.setenv("J", s.equals("split") ? String.valueOf(pyLib == null ? 1 : shaderWorkers) : String.valueOf(workers));   // PEANUTS
+        PackEngine.setenv("DM_SPLIT_STREAM", "1");
+        PackEngine.setenv("DM_SPLIT_MAX_PENDING", String.valueOf(BuildMemory.splitPending(pyLib == null ? 1 : shaderWorkers)));
         if (s.equals("split")) Log.i(TAG, "split workers: libpython " + pyLib + ", J " + (pyLib == null ? 1 : shaderWorkers));   // PEANUTS
         PackEngine.setenv("DM_SPLIT_WORKER", pyLib == null ? "" : "/system/bin/linker64 " + new File(PackNative.repo().getParentFile(), "python/bin/nxpack_worker").getPath());   // PEANUTS
         PackEngine.setenv("PN_REWRITE_J", String.valueOf(pyLib == null ? 1 : mem.workers));   // PEANUTS: the rewrite's module in that worker, its x18 and spin phases on this many fast cores (pack_android.py pn_rewrite_worker, issue #120)
