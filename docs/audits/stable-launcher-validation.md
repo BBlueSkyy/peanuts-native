@@ -62,3 +62,32 @@ points with one importer reservation, test cancellation and competing starts,
 and exercise immutable-container/index rollback and mounts on-device. Its
 content-only import also cannot provide missing DLC shaders; the existing UI
 warning must remain. None of those claims is established by the picker tests.
+
+## Default local account image
+
+Restores def9a094's independent profile-image fallback, retaining the current
+upstream `HLE_FORCE_BIG` user-creator entry (an important adjacent stack fix).
+The selected image is copied only when the entire image fits; failures report
+zero bytes and leave the destination untouched. Unknown users still fail.
+
+The historical commit did not include its original image generator, so its
+historical byte provenance is unproved. The new `neutral_jpeg()` regression
+independently derives all 548 embedded bytes from explicit baseline JPEG
+parameters: 256x256, zero DCT coefficients, one quantization table and DC0/EOB
+Huffman codes. Pillow independently decodes it to uniform RGB(128,128,128).
+This provides a reproducible synthetic asset without a bitmap or game input.
+
+`python3 -m unittest peanuts.tests.test_account_image -v`: 2 passed, zero skips.
+`dm/host/tests/t_account_image.c` executes the actual HLE implementation, with
+only its ARM64 entry trampoline replaced for direct host calls. Normal and
+ASan+UBSan runs passed (leak detection disabled in this environment). Cases
+include null output arguments, unknown/null user, zero/short/exact capacity,
+buffer canaries, missing custom image, selected-image short-buffer failure,
+valid selected image, exactly 128 KiB, over-limit and malformed image fallback.
+The test uses generated JPEG COM padding and leaves no image in the repository.
+These test the HLE response; an end-to-end guest account call remains untested.
+
+Additional launcher validation: `peanuts/scripts/check-launcher-java.py` with the
+real Android 36 platform jar compiled all 533 Java sources, including on-device
+PackService, successfully (Java 17/deprecation warnings only). The targeted new
+Python tests pass ruff. Pyright was unavailable in this environment.

@@ -69,6 +69,7 @@ run: $(B)/t_program_launch $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t
 	$(B)/t_motion_apple
 	$(B)/t_pad_apple
 	$(B)/t_account # PEANUTS(upstream-candidate): nxnative 84e63860
+	$(B)/t_account_image
 	$(B)/t_motion_pro
 	$(B)/t_motion_pro_mac
 	TMPDIR="$(abspath $(B))" $(B)/t_hid
@@ -317,8 +318,12 @@ $(B)/t_motion_apple: t_motion_apple.m ../motion_apple.h ../dm_input.h | $(B)
 run: $(B)/t_pad_apple
 $(B)/t_pad_apple: t_pad_apple.m ../pad_apple.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -I.. -o $@ t_pad_apple.m -framework Foundation -framework GameController
+# Generic account-image fallback and bounded copies, no game files or ARM64 entry trampoline.
+$(B)/t_account_image: t_account_image.c ../hle_account.c ../hle.h ../dm.h memory_profile/game_profile.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -DDM_TEST_MEMORY_POSIX -Imemory_profile -o $@ t_account_image.c -pthread
+
 # PEANUTS begin(upstream-candidate): nxnative 84e63860, account::GetUserId takes any handle
-run: $(B)/t_account
+run: $(B)/t_account $(B)/t_account_image
 $(B)/t_account: t_account.c ../hle_account.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(GINC) -o $@ t_account.c
 # PEANUTS end
