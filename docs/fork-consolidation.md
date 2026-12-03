@@ -1,42 +1,74 @@
-# Approved fork consolidation
+# Consolidation on Peanuts Native 0.1.11
 
-Base: official Peanuts Native 0.1.11, commit `663e598b3c9381410eae6ba66be1afe7dbf587ce`.
-This is a source candidate for review, not a new APK release.
+Base: `663e598b3c9381410eae6ba66be1afe7dbf587ce`.
+Branch: `consolidation/approved-0.1.11-20261203`.
 
-## Included changes
+The owner explicitly approved these games and reported them functional on Moto G100 / Android 12, including Bulletstorm at both 30 and 60 FPS. These reports supersede the earlier audit's lack of device evidence. This session validates integration and source behavior; it does not claim a new phone run or a shader-library rebuild. Main remains unchanged until the owner validates the consolidated APK.
 
-| Component | Scope | Evidence |
+## Included games
+
+| Game | Selected version(s) | Scope and known limits |
 | --- | --- | --- |
-| Android 12 Vulkan initialization | Loader 1.1/1.2 with a physical device supporting Vulkan 1.3; required dispatch checks and matching API31 readiness | Production-block UBSan dispatch fixture and JVM readiness checks |
-| Compact cube views | Convert explicit cube ranges to bounded face ranges; support one-cube arrays, preserving 2D face registrations | Production-view UBSan tests; existing offscreen fixture retained |
-| Video EOS timestamp | Empty video EOS retains the last decoded picture time; audio and codec reset semantics preserved | Production queue/worker ASan/UBSan regression with synthetic pictures |
-| Permanent signing | Preserve the existing app suffix and signing secrets, verify the signed APK | Prior certificate continuity established in existing successful fork workflows |
-| Manual Android workflow | Official game selection only; directed checks before the native packer; no push trigger | Workflow inspected and parsed; no execution requested |
+| Burnout Paradise Remastered | 1.0.0, v0 | Profile, BND2 reader and tables |
+| Team Sonic Racing | 1.0.3, v131072 | Existing official profile, now in the consolidated catalogue and APK |
+| Oceanhorn 2 | 1.1, v65536 | Profile, UE shader-source readers and tables |
+| Stranded Deep | 1.03, v196608 | Profile, tables and the existing virtual stack-region correction |
+| Milk Collection | 1.0/v0 and 1.1/v65536 | Both collection paths, selective UnityFS scan and complete private input tables |
+| Outlast 2 | 1.0.0, v0 | Checked UE3 package/BulkData readers, seven NROs, deferred initial SDK 4 pool state and geometry capability declaration |
+| Bulletstorm | 1.0.0, v0 | UE3 readers, EOS correction, complete private input tables; selectable 30/60 FPS, default 30 |
+| Dragon Ball FighterZ | 1.0.0/v0 and 1.50/v1703936 | Separate version snapshots, build IDs and active union of shader tables; existing texture-upload options retained |
+| Crysis Remastered | 1.6.0, v393216 | CryEngine reader, tables and functional memory fixes; known graphical issues remain |
+| Red Dead Redemption | 1.0.7, v458752 | Strict RPF6 reader and version-specific metadata/tables; known graphical issues remain |
+| Assassin's Creed IV: Black Flag | 1.0.0, v0 | Forge/LZO, complete Prepare, module accounting, program-zero relaunch and cube views; projected shadows remain absent |
 
-The EOS sanitizer fixture runs explicitly on Linux; Apple decoder tests remain in the existing `t_movie_avc` suite. The optional cube baseline comparison names the official ancestor rather than discarded experimental history.
+The catalogue, release selection, launcher assets and nxGames contain 163 titles. Other official games remain present. Xenoverse 2 is excluded from this addition.
 
-The two `DM_TEST_MEMORY_POSIX` guards in the platform header are a compile-only dependency of the portable decoder fixture. They do not enable a new production host platform. The decoder fixture uses an existing official profile and does not require the experimental Bulletstorm profile.
+## Generic and launcher changes
 
-## Deliberately separate work
+- Android 12 readiness and Vulkan initialization accept a loader reporting 1.1/1.2 when the physical device satisfies the real Vulkan 1.3 and feature requirements. Promoted entry-point aliases and required dispatch failures remain checked. The reverted physical-device Vulkan 1.1 renderer is not restored.
+- Compact cube/cube-array views preserve face bounds, mip ranges and ordinary 2D face registrations.
+- Heap alignment, retained-tail clearing, growth-only budget checks, partial unmap ownership/atomicity and module charging are reconciled on the current dispatcher. Existing upstream hook/process-view semantics remain intact.
+- Empty video EOS retains the last decoded picture timestamp, including drained reorder output. Audio and reset behavior are preserved.
+- Strict archive bounds/decompression, checked UE3 envelopes/BulkData, selective UnityFS nodes and disk-backed split transport preserve source bytes while reducing aggregate worker memory. Forge includes the native LZO extension.
+- Full Prepare recovery uses source names/types/content and referenced manifests, including removals and changes with preserved mtimes. Publication guards fail closed across interruption and are retired after a successful fresh Prepare.
+- Partial and full scan policies occupy separate trailing profile columns. Actual bytes and library records are checked. Older/legacy fallback, sample restamping and Start anyway cannot bypass dynamic input validation. Unauthenticated adoption of legacy job metadata is disabled.
+- Touch controls include individual position/size editing, visibility/appearance, finite bounds, per-screen persistence and the legacy group transforms. Official physical-controller code remains intact.
+- Individual, multiple and folder DLC selection use the official Prepare/import pipeline, with saved choices, selection/omission management, title/type checks and the existing mount behavior. These changes do not assert that every possible game DLC has been tested.
+- The default account image is reproduced from JPEG primitives, with bounded copies and selected-image fallback checks.
 
-RPF6 strict decoding and FighterZ metadata protection are on `audit-fixes/rpf6-dbfz`. Black Flag source provenance and its DLC test fixture are on `audit-fixes/black-flag-prepare`. The decoder CI dependency is also prepared on `audit-fixes/bulletstorm-ci` and `audit-fixes/milk-ci`.
+## Deliberately excluded
 
-Those lines preserve their existing experimental implementations. Their correction does not automatically approve their game support or import their inherited profiles, full-scan protocol, relaunch path or runtime experiments here. In particular, this branch contains no new game profile, partial/full-local scan acceptance path, command overflow, local UDP backend, temporary graphics diagnostics, geometry-capability change, or unvalidated 60 FPS mode. Existing official profiles and source features remain the base.
+- Xenoverse 2 stays in its original feature branch.
+- Standalone DLC installation without Prepare stays in the preserved candidate branch: its entry-only busy check does not reserve the process-wide importer against a newly started build. The official Prepare-based management remains available.
+- Crysis lifetime/filesystem probes, early host-overflow bypasses, the opt-in diagnostic UDP path, shadow dumps/capture instrumentation and superseded legacy Vulkan experiments are not production dependencies. Functional callback control is retained independently.
+- No shadows, Crysis graphics, RDR graphics or Xenoverse investigation is resumed here. Original branches retain their historical investigations.
 
-Heap/partial-unmap and module-accounting candidates still require their shared dispatcher changes to be reconciled and tested together. Touch layout and standalone DLC functionality still require their identified end-to-end validation. They are not silently replaced by older versions.
+## Validation
 
-## Validation and release gates
+The previous 1,445-test run recorded 1,427 passes, 13 skips and five environment failures. All five passed on a targeted recheck with genuine Java 17 API symbols and ASan/UBSan configured for the traced executor. Their production/test files were unchanged from the official base. Leak detection cannot run under this executor's tracer; that limitation is explicit.
 
-The historical directed run on the 0.1.10 source executed 26 tests: 25 passed and one existing offscreen Vulkan case was skipped because SPIRV-Tools was unavailable. These results are retained from the earlier execution record, not presented as new 0.1.11 runs. It covers loader dispatch, readiness, production cube views, video EOS under ASan/UBSan, documentation, the guest Vulkan route and the touched Android12 API guards. A skipped test is not a pass. There has been no Android APK build, complete Android Java/NDK compile, new phone test, shader library rebuild or remote mutation in this preparation step.
+The expanded consolidated run executed 1,469 tests. Its integration findings were missing contributor/kit metadata and two stale static wiring expectations; these were corrected and rechecked. The later dynamic/full profile-column and fallback checks execute real launcher classes. Directed validation includes:
 
-Before release, run the retained offscreen test in its provisioned environment, compile the real Android app and native sources, and validate initialization/presentation and representative gameplay on the target phone. Preserve the permanent certificate and package identity. The workflow is manual only; it must remain untriggered until the owner authorizes a build.
+- 82 launcher/Prepare/schema/upgrade/documentation cases;
+- 75 final reader, FighterZ, geometry, catalogue metadata and dynamic-library cases;
+- 61 full-scan/recovery/source/Forge/RPF6 cases;
+- 13 native importer tests;
+- equivalence of generated constants and generic runtime data for all 227 source profiles;
+- production heap/memory/dirty tracking, 12 audit modes and the account-image fixture;
+- 10 normal and 10 ASan/UBSan production command-memory cases;
+- loader/readiness/EOS and actual offscreen Vulkan cube sampling: 168 passes, 12 faces and seven mip levels;
+- real Android SDK 36 Java compilation, 539 launcher sources.
 
-No shader translator, profile input, chain header, ABI or official game selection changed. These isolated runtime changes do not themselves require rebuilding all shader libraries. No compatibility stamp is invented to bypass normal checks.
+Some counts overlap and must not be added. The memory read race requiring process_vm_readv is explicitly skipped when the executor denies it. Earlier results are reused only where the tested production implementation remains unchanged. No new Moto G100 run is claimed.
 
-## Base update to 0.1.11
+With the same pinned lint tools and interpreter, official 663e598b has 611 findings and the candidate has 606; there are zero new normalized file/rule/message findings relative to that baseline. The repository's stored lint ratchet is already stale upstream. It was not expanded to hide findings.
 
-The update adds 67 official commits over the previous official base. All five own patches replay unchanged: `git range-diff` reports equality for each patch. The only directly overlapping path is the generated symptom index, where the 12 official additions and the three fork entries are both retained. The other 21 owned files are byte-identical immediately after rebase. Only this note is subsequently updated to describe the new base.
+The Vulkan post-pass source fingerprint is updated for the geometry capability helper, with the library ABI unchanged. The helper retains native processing and its existing per-module Python fallback. Synthetic validation demonstrates the missing declaration, idempotence and unchanged unrelated modules; no game shader libraries are rebuilt in this stage.
 
-The new default version-code calculation in `android/app/build.gradle` is retained. The explicit `nxVersionCode` property used by the private manual workflow remains supported, and the generated BuildConfig field types are unchanged. Official CRT/presentation, launcher, importer, scanner and profile changes remain intact; no old whole-file copy replaces them. No chain, ABI, vendor or profile change was introduced by this adaptation.
+## APK and Prepare
 
-Update-specific verification: 14 documentation and Android12 API-guard tests pass. Workflow parsing confirms a manual-only trigger, pinned actions, API31, the permanent package identity and the official game selection. Previous runtime/parser/Prepare results remain historical; the audit and completed fixes were not repeated. Android APK/NDK compilation, device runs and the previously skipped offscreen test still require their separate release validation.
+The single Android workflow packages the consolidated catalogue, keeps minSdk 31 and the existing `dev.nxnative.android.peanutsapi31` identity, and uses version `0.1.11.1-consolidated` (versionCode 101101). It reuses the existing permanent signing secrets, verifies the previous certificate SHA-256 and publishes only the signed APK. No key is stored in the repository.
+
+A new game without a prepared pack requires Prepare. Black Flag, Bulletstorm, Milk and Outlast use dynamic input validation and must be prepared for this tool-chain fingerprint before Play is authorized. Prepare FighterZ separately for each selected game version/update/DLC set. For fixed official profiles, the existing ABI-compatible library/update mechanism remains available; the consolidation does not force rebuilding every official game's library.
+
+Publishing this branch triggers exactly one consolidated Android APK workflow. It does not merge main, open a PR or run builds for individual games. APK behavior and remaining graphics are for the owner's final Moto G100 validation.
