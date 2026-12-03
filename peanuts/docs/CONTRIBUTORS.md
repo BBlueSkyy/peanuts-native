@@ -362,6 +362,10 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 - **Host:** Movies of older SDK 4 games. (#1302)
 
+### [BBlueSkyy](https://github.com/BBlueSkyy)
+
+- **Brought to Peanuts Native:** Assassin's Creed: The Rebel Collection, Bulletstorm: Duke of Switch Edition, Burnout Paradise Remastered, Crysis Remastered, Milk inside a bag of milk and Milk outside a bag of milk, Oceanhorn 2: Knights of the Lost Realm, Outlast 2, Red Dead Redemption, Stranded Deep, Team Sonic Racing
+
 ## Features
 
 | Feature | What it is | Made by | Pull requests |
