@@ -75,6 +75,14 @@ class PartialLibrary(unittest.TestCase):
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
 
+    def test_partial_and_full_scan_schema_columns_are_independent(self):
+        cells = [ID, 'Test', '1', '0123456789ab'] + [''] * 45
+        cells[47], cells[48] = 'partial', 'a' * 64
+        run = subprocess.run(['java', '-Dprofiles=' + '\t'.join(cells), '-cp', str(self.classes),
+                              'dev.nxnative.android.PartialShaderLibraryJvmTest', 'schema', ID], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(run.stdout.strip(), 'partial|' + 'a' * 64)
+
     def setUp(self):
         self.tmpcase = tempfile.TemporaryDirectory(); self.addCleanup(self.tmpcase.cleanup); self.work = Path(self.tmpcase.name)
         self.baseline = self.work / 'baseline' / ID; self.baseline.mkdir(parents=True)

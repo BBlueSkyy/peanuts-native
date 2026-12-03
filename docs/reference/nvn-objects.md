@@ -801,9 +801,9 @@ Games read this count as a position in their own command memory and size their h
 - **Found on:** DOOM (2016) (1.4.1, profile pending).
 
 
-### Compact cube ranges in Vulkan image views
+### Compact cube ranges rejected as single-face views
 
 - **Symptom:** A cube or cube-array texture registered with a compact layer count cannot be sampled with all of its faces.
 - **Cause:** NVN registration may count cubes while the backing Vulkan image counts faces; a one-cube array is still an array.
 - **Fix:** Normalize only an explicitly registered cube-target range and reject out-of-bounds cube spans before clipping. Preserve face-based ranges and do not expand a 2D face because a shader asks for a cube. Accept cube arrays with six faces.
-- **Found on:** The fork's Black Flag rendering work (13491deb). The production-view fixture covers faces, mips, swizzles, aspects, storage descriptors and bounds; the independent offscreen fixture samples cube and cube-array faces. This isolated change does not add the experimental game profile or diagnostics.
+- **Found on:** The fork's Black Flag rendering work (13491deb). The production-view fixture covers faces, mips, swizzles, aspects, storage descriptors and bounds; the independent offscreen fixture samples cube and cube-array faces. The consolidated game profile uses this generic fix without investigation-only diagnostics.

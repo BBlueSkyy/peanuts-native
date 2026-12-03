@@ -344,7 +344,7 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Found on:** [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md).
 
 
-### Empty video EOS carries the last picture timestamp
+### Empty video end-of-stream timestamp
 
 - **Symptom:** A player stops advancing after a video whose empty end-of-stream output reports timestamp zero.
 - **Cause:** Empty video EOS reused an input packet time instead of the decoder's last valid output time, which can poison the next player's offset.

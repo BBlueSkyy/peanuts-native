@@ -1223,3 +1223,11 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Cause:** `PlayReport::Send` returns a nontrivial `AsyncContext` in the caller's x8 storage that expects an initialized state and connects to `prepo:u` if unhandled.
 - **Fix:** in `dm/host/hle_offline.c`, `h_prepo_SendU` invokes the guest's `nn::prepo::AsyncContext::AsyncContext(Result)` constructor with `RES_OK` via x8, completing the asynchronous telemetry report offline without requiring a service session.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md).
+
+
+### Non-returning index-zero program relaunch
+
+- **Symptom:** a game requests ExecuteProgram(0) and expects its current process to end before the selected program starts again.
+- **Cause:** acknowledging the request without a process lifecycle transition returns into a path expected never to return.
+- **Fix:** validate the request and retain the launch intent, end the guest through the existing shutdown path, and wait for binder death before starting the fresh game process. Preserve save paths and user identity; consume launch parameters once. Other program indices fail explicitly.
+- **Found on:** Black Flag's existing index-zero path, now approved by the owner for consolidation. The synthetic host parameter tests do not replace an Android lifecycle run.

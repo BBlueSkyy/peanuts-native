@@ -389,6 +389,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - a null read at boot in `nn::os::SdkMutexType` under `nn::gs::sdk::SetGraphicsFrameLengthMode`, called from `nn::oe::SetGraphicsTargetFrameRate`. → [The target frame rate (graphics frame length)](../reference/services.md#the-target-frame-rate-graphics-frame-length)
 - gRPC in Nintendo's online library (NPLN) aborts at startup (`main+0x21f0c7c`) because its poll engine's initializer (`main+0x21f1280`) finds no wakeup fd while socket calls fail offline. → [Eventfds served offline](../reference/services.md#eventfds-served-offline)
 - crash or abort at the first gameplay transition when sending an asynchronous play report (`nn::prepo::PlayReport::Send`). → [An asynchronous play report opens prepo:u](../reference/services.md#an-asynchronous-play-report-opens-prepou)
+- a game requests ExecuteProgram(0) and expects its current process to end before the selected program starts again. → [Non-returning index-zero program relaunch](../reference/services.md#non-returning-index-zero-program-relaunch)
 
 ## Movies
 
@@ -429,7 +430,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - `[RED] nn::codec VP9: a packet refused with 8 pictures waiting for a released buffer and 4 packets for the decode thread`, four times at a movie's start, with the movie playing. → [A packet refused while the decoder runs ahead of the player](../reference/movies.md#a-packet-refused-while-the-decoder-runs-ahead-of-the-player)
 - (Android) the first picture of every movie decoded by MediaCodec has green stripes along its top; the rest of the movie is right. The log has two `[movie] AV1 output:` lines at the start of each stream, the first with slice height 1088, the second with 1080, and `[movie] AV1 picture 1 of the stream: 3125760 bytes …` for 1920x1080. → [Green stripes at the top of a movie's first picture (Android, MediaCodec)](../reference/movies.md#green-stripes-at-the-top-of-a-movies-first-picture-android-mediacodec)
 - (Android, reported on first plays of Ocarina of Time since v0.2.6; not reproduced here) the game stays at the movie right after the main menu: a black screen, the game at 60 fps, the movie never ends. In the log the stream's `[codec] AV1 decoder N: first picture …` line is missing, or the `DM_CODEC_STATS` lines show 0 pictures filled while packets go in; at most one `[RED] movie: … takes no input (first case)` or `… outputs colour format …, which the host cannot read`. → [A hardware AV1 decoder that fails inside a stream (Android, MediaCodec)](../reference/movies.md#a-hardware-av1-decoder-that-fails-inside-a-stream-android-mediacodec)
-- A player stops advancing after a video whose empty end-of-stream output reports timestamp zero. → [Empty video EOS carries the last picture timestamp](../reference/movies.md#empty-video-eos-carries-the-last-picture-timestamp)
+- A player stops advancing after a video whose empty end-of-stream output reports timestamp zero. → [Empty video end-of-stream timestamp](../reference/movies.md#empty-video-end-of-stream-timestamp)
 
 ## Audio
 
@@ -652,7 +653,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - memory ballooning (e.g. 18,930 MiB on Mac or out-of-memory crash on devices) during 3D scenes when processing bindless texture pool updates. → [A bindless pool churns finalized textures within a submission](../reference/nvn-objects.md#a-bindless-pool-churns-finalized-textures-within-a-submission)
 - intermittent 1-frame bloom / exposure brightness flashes in still scenes on both Turnip and Stock Qualcomm, accompanied by ~1,400 `nvnSamplerPoolRegisterSampler` calls per second (`DM_VK_SAMP_LOG=1`) and occasional wrong-LOD bindings (`lod 1..1`–`4..4` instead of `0..0`) on mip-chain passes. → [`NVNsampler` layout and uninitialized trailing bytes thrash sampler pool deduplication](../reference/nvn-objects.md#nvnsampler-layout-and-uninitialized-trailing-bytes-thrash-sampler-pool-deduplication)
 - game render thread spins indefinitely on an `NVNsync` wait before its first `nvnWindowAcquireTexture` instead of proceeding with frame submission. → [Unfenced nvnSyncWait returning timeout on early spin](../reference/nvn-objects.md#unfenced-nvnsyncwait-returning-timeout-on-early-spin)
-- A cube or cube-array texture registered with a compact layer count cannot be sampled with all of its faces. → [Compact cube ranges in Vulkan image views](../reference/nvn-objects.md#compact-cube-ranges-in-vulkan-image-views)
+- A cube or cube-array texture registered with a compact layer count cannot be sampled with all of its faces. → [Compact cube ranges rejected as single-face views](../reference/nvn-objects.md#compact-cube-ranges-rejected-as-single-face-views)
 
 ## Rendering
 
@@ -905,6 +906,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - (Android) UE4 landscape terrain collapses into vertical spikes (zero/stale uncompressed `BGRA8` heightmaps) and streamed `2D_ARRAY` landscape materials (`BC5`/`ASTC`) stay zero (black or magenta) after `RHIAsyncReallocateTexture2D` copies resident tail mips and writes finer levels from the CPU. → [Uncompressed SPARSE plain-pool textures and 2D_ARRAY mip copies stay zero or stale (Android)](../reference/rendering.md#uncompressed-sparse-plain-pool-textures-and-2d_array-mip-copies-stay-zero-or-stale-android)
 - (Android, Qualcomm's system driver `driverID` 8, and rarely on Turnip `driverID` 18) transient bright white or tinted blooming orbs in outdoors scenes: occasional `8x4` (32-texel) blocks saturating `VK_FORMAT_B10G11R11_UFLOAT_PACK32` to `65024` for 1–2 frames, smeared by downstream bloom. → [Cross-format in-place compute storage image aliasing (Android)](../reference/rendering.md#cross-format-in-place-compute-storage-image-aliasing-android)
 - Android 12 rejects Vulkan initialization because the loader reports 1.1 or 1.2, although the selected physical device supports 1.3. → [Vulkan 1.1 loader with a Vulkan 1.3 device](../reference/rendering.md#vulkan-11-loader-with-a-vulkan-13-device)
+- an attachment sampled after several passes must retain the faces and mip levels written earlier. → [Checking render-target preservation across passes](../reference/rendering.md#checking-render-target-preservation-across-passes)
 
 ## Shaders
 

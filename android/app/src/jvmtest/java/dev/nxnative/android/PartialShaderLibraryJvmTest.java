@@ -11,6 +11,12 @@ public final class PartialShaderLibraryJvmTest {
             for (int i = 1; i < args.length; i++) System.out.println(PartialShaderLibrary.digest(PartialShaderLibrary.folder(new File(args[i]))));
             return;
         }
+        if (args[0].equals("schema")) {
+            Profile profile = Profile.of(args[1]);
+            if (profile == null) throw new AssertionError("profile missing");
+            System.out.println((profile.shaderPartial ? "partial" : "fixed") + "|" + profile.fullScanConfig);
+            return;
+        }
         File baseline = new File(args[1]), full = new File(args[2]), lib = new File(args[3]);
         String id = args[4], expected = args[5], chain = args[6], vk = args[7], abi = args[8];
         if (args[0].equals("validate")) {

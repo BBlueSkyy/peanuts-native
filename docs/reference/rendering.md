@@ -2147,3 +2147,11 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Cause:** The loader's supported instance version was used as the device capability gate.
 - **Fix:** Accept a loader of at least 1.1 while requesting the application's Vulkan API and retaining device 1.3 and feature checks. Check required instance dispatch and promoted device commands before use; optional commands remain feature gated. Readiness uses the same application target and Android API 31 minimum. No physical Vulkan 1.1 device fallback is enabled.
 - **Found on:** The personal fork's Android 12 initialization path, originally 4907fe31; source dispatch and readiness regressions are in `test_vulkan_loader_compat.py` and `test_android_readiness.py`. These CPU/JVM checks do not validate Android presentation.
+
+
+### Checking render-target preservation across passes
+
+- **Symptom:** an attachment sampled after several passes must retain the faces and mip levels written earlier.
+- **Cause:** incorrect view subresource ranges can bind or discard different image layers.
+- **Fix:** retain bounded cube and cube-array face ranges. The existing offscreen fixture renders and samples 12 faces across seven mip levels, including binding 261, without adding production dumps or probes.
+- **Found on:** the existing Black Flag cubemap correction; `test_vka_cube_views.py` validates 168 offscreen passes. Missing projected shadows remain a known limitation and are outside this consolidation's investigation scope.
