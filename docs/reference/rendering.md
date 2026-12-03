@@ -2139,3 +2139,11 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
   - **Why a copy rather than SPIR-V `Aliased` + `Coherent`:** which storage bindings alias depends on runtime texture IDs, so marking them in SPIR-V would require either decorating every multi-storage compute shader in the offline chain (forcing a chain rebuild and losing non-aliasing optimizations everywhere) or compiling pipeline variants on first alias hit. Moreover, `Aliased` and `Coherent` only constrain compiler reordering and cache visibility rather than preventing cross-wave/cross-format read-vs-write hazards on shared Adreno tiles/UBWC blocks or scaled coordinates without an execution barrier across waves. Copying the read-only subresource upfront guarantees pre-dispatch snapshot semantics with no SPIR-V rewrite (`Aliased` + `Coherent` was not A/B-tested on Qualcomm's driver).
 - **Found on:** DOOM (2016), `0100416004C00000` (its note comes with the game's bring-up).
 <!-- PEANUTS end -->
+
+
+### Vulkan 1.1 loader with a Vulkan 1.3 device
+
+- **Symptom:** Android 12 rejects Vulkan initialization because the loader reports 1.1 or 1.2, although the selected physical device supports 1.3.
+- **Cause:** The loader's supported instance version was used as the device capability gate.
+- **Fix:** Accept a loader of at least 1.1 while requesting the application's Vulkan API and retaining device 1.3 and feature checks. Check required instance dispatch and promoted device commands before use; optional commands remain feature gated. Readiness uses the same application target and Android API 31 minimum. No physical Vulkan 1.1 device fallback is enabled.
+- **Found on:** The personal fork's Android 12 initialization path, originally 4907fe31; source dispatch and readiness regressions are in `test_vulkan_loader_compat.py` and `test_android_readiness.py`. These CPU/JVM checks do not validate Android presentation.
