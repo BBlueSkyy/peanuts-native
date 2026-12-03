@@ -2158,3 +2158,10 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Fix:** `GameSettings.shaderUpdateCard` shows the answer last read for the pack and asks again on a worker (`dev.peanuts.ui.OffMain`, now public). When the answer changed and the page still shows the game (`MainActivity.gameSettingsAgainFor`), the page is built once more. The same answer builds nothing, so the page does not loop.
 - **Check:** `peanuts/tests/test_shader_update_off_main.py` (no file read left in the card's main-thread part; rebuilt only on a changed answer, for the game still shown). Not run on a device.
 - **Found on:** [Hades](../../dm/games/0100535012974000/README.md) on 0.1.10 (a Discord build log, Xiaomi M2102J20SG, Android 13, the game on an SD card); a launcher mechanism, for every game with an older shader library.
+
+### Geometry ViewportIndex capability
+
+- **Symptom:** SPIR-V validation rejects a geometry module declaring ViewportIndex without MultiViewport or an equivalent capability.
+- **Cause:** the translated builtin survives the geometry post-pass without its required declaration.
+- **Fix:** add only the missing capability; preserve instructions and builtins. Retain the official native post-pass and its per-module Python fallback when native storage requires the declaration fix. Include the helper in the Vulkan tool-chain fingerprint; keep the library ABI unchanged.
+- **Found on:** the existing Outlast 2 geometry-reader implementation and synthetic validator regressions in `test_geometry_viewport_cap.py`. These tests cover unaffected modules and byte-preserving idempotence; no game shader libraries are rebuilt in this consolidation.

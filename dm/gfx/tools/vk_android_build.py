@@ -41,6 +41,7 @@ from typing import Any   # PEANUTS(upstream-candidate): borrowed functions join 
 HERE = os.path.dirname(os.path.abspath(__file__)); GFX = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import dmsh_chain, dmsh_abi as abi, dmsh_ampere, split_pool, tool_lock, vk_android_spv as spv, vk_android_delta as delta
+sys.path.insert(0, os.path.join(HERE, '../../peanuts/reuse')); import spv_caps as pn_spv_caps
 import vk_android_spvn as spvn   # PEANUTS: the post-passes in C (libdmsh_spvn), the same modules; vk_android_spv.py when the library is absent (finish)
 
 try: from compression import zstd   # Python 3.14; before it, pip install backports.zstd (shader_split.py needs it too)
@@ -49,7 +50,7 @@ except ImportError:
     except ImportError: zstd = None
 ABI_VK = os.path.join(GFX, 'nvn', 'dmsh_abi_vk.h'); HEADER_VK = os.path.join(GFX, 'nvn', 'dmsh_chain_vk.h')
 VK_FILES = ['tools/vk_android_build.py', 'tools/vk_android_spv.py', 'tools/vk_android_delta.py', 'nvn/dmsh_abi_vk.h',
-            'tools/vk_android_spvn.py', 'tools/vk_android_spv_native/spvn.c']   # PEANUTS: the native post-passes make the modules too
+            'tools/vk_android_spvn.py', 'tools/vk_android_spv_native/spvn.c', '../peanuts/reuse/spv_caps.py']   # PEANUTS: the native post-passes make the modules too
 SAME_TSV = os.path.join(HERE, 'vk_android_same.tsv')
 vk_values = delta.vk_values
 
@@ -717,6 +718,7 @@ def finish_with(S, key, w, job, c1, data):
     if stage == 'vs': S.split_input_arrays(m)   # PEANUTS(upstream-candidate): an input array as one input per attribute, which the replay can retype (vk_android_spv.py split_input_arrays)
     dropped = S.strip_unused_caps(m)
     added = S.formatless_storage_caps(m)
+    added += pn_spv_caps.geometry_viewport(m, S)
     added += S.extended_format_caps(m)   # PEANUTS: the capability of an image format outside the base set (vk_android_spv.py)
     S.workgroup_plain_arrays(m)   # PEANUTS: no ArrayStride on a workgroup variable's type (vk_android_spv.py)
     n_precise = S.precise_minmax(m)
