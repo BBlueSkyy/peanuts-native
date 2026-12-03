@@ -15,6 +15,7 @@ import game
 import shader_split
 
 spec = importlib.util.spec_from_file_location('dbfz_pack_android', REPO / 'scripts/pack_android.py')
+assert spec is not None and spec.loader is not None
 packer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(packer)
 

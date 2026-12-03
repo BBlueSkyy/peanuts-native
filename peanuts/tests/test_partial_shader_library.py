@@ -128,6 +128,18 @@ class PartialLibrary(unittest.TestCase):
     def test_partial_profile_fails_closed_without_startup_hook(self):
         self.assertIn('source is unavailable', self.java('missing-hook'))
 
+    def test_old_library_and_survey_manifest_cannot_bypass_partial_validation(self):
+        old = self.lib.parent.with_name('v-0123456789ab') / self.lib.name
+        old.parent.mkdir()
+        payload = bytearray(self.lib.read_bytes())
+        payload[24:40] = b'0123456789ab' + bytes(4)
+        old.write_bytes(payload)
+        self.lib.unlink()
+        self.assertEqual(self.java('fallback'), 'CLOSED')
+        payload[116:128] = bytes(12)
+        old.write_bytes(payload)
+        self.assertEqual(self.java('fallback'), 'CLOSED')
+
     def test_missing_metadata_and_bad_embedded_metadata_do_not_fall_back(self):
         moved = self.full.with_name('temporarily-away'); self.full.rename(moved)
         self.assertIn('metadata is missing', self.java('pack'))

@@ -124,13 +124,13 @@ final class Pack {
     /** This version's library made from an older one by its header alone, when the profile's manifest has a "stamp" row for it (ShaderLibs.restamp; seconds, no job) */
     static String restamp(File dir, String titleId) {
         Profile p = Profile.of(titleId);
-        return p == null || p.fullScan() ? null : ShaderLibs.restamp(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, p.stamp);   // PEANUTS: a survey manifest cannot restamp a full local scan
+        return p == null || p.dynamicShaders() ? null : ShaderLibs.restamp(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, p.stamp);   // PEANUTS: a survey manifest cannot restamp a full local scan
     }
 
     /** Shaders a delta update of this pack translates (the profile's manifest rows for the pack's older libraries, ShaderLibs.toTranslate), -1 when the manifest has none of them */
     static int deltaShaders(File dir, String titleId) {
         Profile p = Profile.of(titleId);
-        return p == null || p.fullScan() ? -1 : ShaderLibs.toTranslate(p.delta, ShaderLibs.older(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN));   // PEANUTS: full-scan coverage is local, not the survey manifest
+        return p == null || p.dynamicShaders() ? -1 : ShaderLibs.toTranslate(p.delta, ShaderLibs.older(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN));   // PEANUTS: full-scan coverage is local, not the survey manifest
     }
 
     /**
@@ -140,7 +140,7 @@ final class Pack {
     static File playableLibrary(File dir, String titleId) {
         if (guestVulkan(titleId)) return null;   // PEANUTS: an NVN library cannot replace the guest's embedded shaders.
         Profile p = Profile.of(titleId);
-        if (p != null && p.fullScan()) return null;   // PEANUTS: an unvalidated older library cannot bypass full-scan evidence
+        if (p != null && p.dynamicShaders()) return null;   // PEANUTS: an unvalidated older library cannot bypass full-scan evidence
         return ShaderLibs.playable(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI, BuildConfig.NX_DMSH_VK_ABI_COMPAT);
     }
 
@@ -160,14 +160,14 @@ final class Pack {
         if (problem == null || ShaderLibs.FullScanLibrary.PENDING.equals(problem)) return problem;
         if (playableLibrary(dir, titleId) != null || legacyLibrary(dir, titleId) != null) return "Its shaders are from an earlier app version. The game plays with them until they are updated.";
         Profile p = Profile.of(titleId);
-        if (p != null && p.fullScan() && libraryOf(dir) != null) return "Its prepared shaders need validation. Build checks them before rebuilding.";   // PEANUTS
+        if (p != null && p.dynamicShaders() && libraryOf(dir) != null) return "Its prepared shaders need validation. Build checks them before rebuilding.";   // PEANUTS
         if (libraryOf(dir) != null) return "Its shaders were made from another version of the app's list for this game. Build makes them again.";
         return "It has no shaders for this app version yet. Build makes them.";
     }
     // PEANUTS end
 
     /** A library of another version made before versioned shader updates (no ABI): played with a warning when no playable one is there (ShaderLibs.legacy), null when none */
-    static File legacyLibrary(File dir, String titleId) { Profile p = Profile.of(titleId); return guestVulkan(titleId) || p != null && p.fullScan() ? null : ShaderLibs.legacy(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN); }   // PEANUTS
+    static File legacyLibrary(File dir, String titleId) { Profile p = Profile.of(titleId); return guestVulkan(titleId) || p != null && p.dynamicShaders() ? null : ShaderLibs.legacy(dir, titleId, BuildConfig.NX_DMSH_VK_CHAIN); }   // PEANUTS
 
     // PEANUTS: a guest Vulkan pack has no translated shader library. Verify its identity and the embedded bytes.
     static boolean guestVulkan(String id) {

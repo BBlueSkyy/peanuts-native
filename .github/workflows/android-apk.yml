@@ -1,6 +1,8 @@
 name: Android consolidated APK
 
 on:
+  push:
+    branches: [consolidation/approved-0.1.11-20261203]
   workflow_dispatch:
 
 permissions:
@@ -47,7 +49,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev libvpx-dev spirv-tools libvulkan1 mesa-vulkan-drivers
-          python3 -m pip install fonttools lz4 capstone pycryptodome
+          python3 -m pip install fonttools lz4 capstone pycryptodome pillow
           sdkmanager --version
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
@@ -67,6 +69,10 @@ jobs:
           python3 dm/tools/tests/test_android_readiness.py
           python3 dm/tools/tests/test_vka_cube_views.py
           python3 peanuts/tests/test_movie_eos.py
+          python3 -m unittest dm.tools.tests.test_svc_module_budget dm.tools.tests.test_rpf6 dm.tools.tests.test_dbfz_multiversion dm.tools.tests.test_android_touch_layout dm.tools.tests.test_full_scan_prepare dm.tools.tests.test_full_scan_sources dm.tools.tests.test_full_scan_library peanuts.tests.test_dlc_picker peanuts.tests.test_dlc_inputs peanuts.tests.test_account_image peanuts.tests.test_bulletstorm_fps peanuts.tests.test_partial_shader_profile peanuts.tests.test_partial_shader_library peanuts.tests.test_geometry_viewport_cap dm.gfx.tests.test_nvn_command_memory
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 make -C dm/host/tests memory memory-audit memory-profile heap_size memory-dirty account-image
+          python3 dm/tools/env_switches.py --check
+          python3 -m unittest dm.tools.tests.test_docs
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Cache native packer
@@ -74,7 +80,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/peanuts-packer/stage
-          key: packer-linux-ndk28-dotnet10-v1-${{ hashFiles('android/ondevice/**', 'peanuts/scripts/ondevice-stage.sh', 'dm/peanuts/pack_worker/**', 'dm/gfx/tools/**', 'dm/third_party/ryujinx/**', 'dm/third_party/zstd-zbic/**') }}
+          key: packer-linux-ndk28-dotnet10-v1-${{ hashFiles('android/ondevice/**', 'peanuts/scripts/ondevice-stage.sh', 'dm/peanuts/pack_worker/**', 'dm/gfx/tools/**', 'dm/third_party/ryujinx/**', 'dm/third_party/zstd-zbic/**', 'dm/peanuts/reuse/**') }}
       - name: Build native packer
         if: steps.stage.outputs.cache-hit != 'true'
         run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/peanuts-packer"
@@ -82,9 +88,9 @@ jobs:
         working-directory: android/app
         run: |
           chmod +x gradlew
-          # Package only the approved official catalogue; no experimental profile union.
+          # Package the consolidated catalogue, including the eleven owner-approved titles.
           games="$(sed -n 's/^nxGames=//p' gradle.properties)"
-          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersionCode=${{ github.run_number }} -PnxMinSdk=31 -PnxGenericHost=true apk
+          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.1.11.1-consolidated -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key
         env:
           PEANUTS_KEYSTORE_B64: ${{ secrets.PEANUTS_KEYSTORE_B64 }}
@@ -99,7 +105,11 @@ jobs:
           apk=android/app/out/nxnative-android-peanuts.apk
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$signer" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias peanuts --ks-pass env:PEANUTS_KEYSTORE_PASSWORD --key-pass env:PEANUTS_KEYSTORE_PASSWORD --v4-signing-enabled false --out "$apk.signed" "$apk"
-          "$signer" verify --verbose --print-certs "$apk.signed"
+          verification="$("$signer" verify --verbose --print-certs "$apk.signed")"
+          printf '%s\n' "$verification"
+          expected=482ff0be91435830db6b1b2fc68f8836326ddb18c01d0da0f3486bb8e4fe1bfc
+          actual="$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr 'A-F' 'a-f')"
+          [[ "$actual" == "$expected" ]] || { echo "::error::Permanent signing certificate mismatch"; exit 1; }
           mv "$apk.signed" "$apk"
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

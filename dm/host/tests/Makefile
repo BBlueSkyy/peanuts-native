@@ -322,6 +322,10 @@ $(B)/t_pad_apple: t_pad_apple.m ../pad_apple.h ../dm_input.h | $(B)
 $(B)/t_account_image: t_account_image.c ../hle_account.c ../hle.h ../dm.h memory_profile/game_profile.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -DDM_TEST_MEMORY_POSIX -Imemory_profile -o $@ t_account_image.c -pthread
 
+.PHONY: account-image
+account-image: $(B)/t_account_image
+	$(B)/t_account_image
+
 # PEANUTS begin(upstream-candidate): nxnative 84e63860, account::GetUserId takes any handle
 run: $(B)/t_account $(B)/t_account_image
 $(B)/t_account: t_account.c ../hle_account.c ../hle.h ../dm.h $(GAME_H) | $(B)

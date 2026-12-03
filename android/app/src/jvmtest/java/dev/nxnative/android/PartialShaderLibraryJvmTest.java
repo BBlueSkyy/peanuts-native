@@ -31,6 +31,13 @@ public final class PartialShaderLibraryJvmTest {
         if (!args[0].equals("missing-hook")) ShaderLibs.fullScanCheck = (pack, file, title, inputs) ->
                 PartialShaderLibrary.problem(pack, file, title, inputs, chain, vk, abi);
         File pack = lib.getParentFile().getParentFile().getParentFile();
+        if (args[0].equals("fallback")) {
+            if (Pack.playableLibrary(pack, id) != null || Pack.legacyLibrary(pack, id) != null
+                    || Pack.restamp(pack, id) != null || Pack.deltaShaders(pack, id) != -1)
+                throw new AssertionError("sample metadata authorized an unvalidated library fallback");
+            System.out.println("CLOSED");
+            return;
+        }
         String why = Pack.libraryProblem(pack, id);
         // PackCheck.shaders delegates to this same method.
         System.out.println(why == null ? "OK" : why);

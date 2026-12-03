@@ -24,6 +24,7 @@ final class Profile {
     final int shaderTotal;
     String fullScanConfig = "";   // PEANUTS: APK policy for complete local input tables; empty means fixed profile
     boolean fullScan() { return !fullScanConfig.isEmpty(); }
+    boolean dynamicShaders() { return fullScan() || shaderPartial; }
     boolean shaderPartial; // shipped keys are a minimum sample, not the full scan
     String delta = "";   // the shader delta manifest's "from" rows: "version=shaders to translate", ',' between them (ShaderLibs.toTranslate)
     String stamp = "";   // its "stamp" rows: "version:old SHA-256:new SHA-256", ';' between them (ShaderLibs.restamp)

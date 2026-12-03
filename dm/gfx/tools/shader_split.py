@@ -88,7 +88,7 @@ import base64, collections, concurrent.futures as cf, functools, glob, hashlib, 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
 from typing import NoReturn, cast   # PEANUTS(upstream-candidate): profile_files validates the targeted main build IDs
 from romfs import os, open, is_image
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../peanuts/reuse')); import ue3_cache as _pn_ue3   # PEANUTS: checked legacy UE3 envelopes
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../peanuts/reuse')); import ue3_cache as _pn_ue3   # PEANUTS: checked legacy UE3 envelopes  # pyright: ignore[reportMissingImports] -- packaged helper directory is added above
 import nup
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../games')); import game as _game
 from profile_guess import glsl_sources
@@ -2059,6 +2059,7 @@ def nlg_shaders(path, label, out):
     for v, (top, secs) in enumerate(recs):
         if any(chunks[ci][3] not in files for ci in [v] + [c for c in secs if c]): continue   # a variant of a file the game does not ship
         if mask >> v & 1:
+            assert patch is not None  # the patch header was required above
             r = struct.unpack_from('<4I48I', patch, 0x18 + 0xd0 * bin(mask & ((1 << v) - 1)).count('1'))
             tab = bytearray(zlib.decompress(patch[r[0]:r[0] + r[1]]))
             if len(tab) != 12 * r[2]: red(f'{label}: variant {v} patch table has {len(tab)} bytes for {r[2]} entries')
@@ -3777,7 +3778,7 @@ def rpf_jobs(files, mains, parts=64):
     import rpf6
     rp = [(p, r) for p, r in files if rpf6.header(p) is not None]
     if not rp: return [], set()
-    encrypted = next((p for p, _ in rp if rpf6.header(p)[2]), None)
+    encrypted = next((p for p, _ in rp if (h := rpf6.header(p)) is not None and h[2]), None)
     key = next((k for m in reversed(mains) if (k := rpf6.find_key(m, encrypted)) is not None), None) if encrypted else None
     if encrypted and key is None: red('RPF6: no key found in the supplied main modules')
     arcs = [(p, r, rpf6.Rpf(p, key).files) for p, r in rp]
@@ -5090,7 +5091,7 @@ def scan_digest(argv, jobs, sources=None):
 # PEANUTS begin: bounded split storage and transport, shared by host and Android.
 def stream_module():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../peanuts/reuse'))
-    import split_stream
+    import split_stream  # pyright: ignore[reportMissingImports] -- packaged helper directory is added above
     return split_stream
 
 def stream_enabled(): return os.environ.get('DM_SPLIT_STREAM') != '0'

@@ -41,7 +41,7 @@ from typing import Any   # PEANUTS(upstream-candidate): borrowed functions join 
 HERE = os.path.dirname(os.path.abspath(__file__)); GFX = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import dmsh_chain, dmsh_abi as abi, dmsh_ampere, split_pool, tool_lock, vk_android_spv as spv, vk_android_delta as delta
-sys.path.insert(0, os.path.join(HERE, '../../peanuts/reuse')); import spv_caps as pn_spv_caps
+sys.path.insert(0, os.path.join(HERE, '../../peanuts/reuse')); import spv_caps as pn_spv_caps  # pyright: ignore[reportMissingImports] -- helper directory is added above
 import vk_android_spvn as spvn   # PEANUTS: the post-passes in C (libdmsh_spvn), the same modules; vk_android_spv.py when the library is absent (finish)
 
 try: from compression import zstd   # Python 3.14; before it, pip install backports.zstd (shader_split.py needs it too)

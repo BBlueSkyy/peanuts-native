@@ -110,7 +110,7 @@ on Horizon, and the game takes its heap from the 3.25 GB heap region. The provis
 
 The story-mode cutscenes and parts of the lobby and versus screens came out black or miscoloured, while the
 game ran at a steady 60 fps with no `[RED]` line — a stale-texture problem, not a decode or pipeline one. A
-`DM_NVN_FZDIAG` pass (a temporary per-texture print after `tex_from_storage` in `nvn_mtl.m`, since removed)
+DM_NVN_FZDIAG pass (a temporary per-texture print after `tex_from_storage` in `nvn_mtl.m`, since removed)
 showed all 2,784 textures in pools with flags `0xe2` (CPU_UNCACHED | GPU_CACHED | SHADER_CODE | COMPRESSIBLE),
 and every one `pkg=0` — none taken from its storage. Many of them, including the DXT character/UI textures and
 a 1920×1080 R8 and a 960×540 RG8, held data in their storage (`nz=1`) yet were never uploaded: the game

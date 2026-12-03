@@ -1,5 +1,6 @@
 """Synthetic Scimitar v27 and dependency-free LZO1X reader checks."""
 import pathlib
+import mmap
 import struct
 import sys
 import unittest
@@ -118,6 +119,7 @@ class ForgeV27Tests(unittest.TestCase):
             layouts = list(forge.block_layouts(payload, 0, len(payload)))
             with forge.decoded_view(payload, layouts[0][1]) as view:
                 self.assertEqual(view[:], b'abcdef')
+            assert isinstance(view, mmap.mmap)
             self.assertTrue(view.closed)
             with self.assertRaises(ValueError): list(forge.decoded_blocks(payload, 0, len(payload)))
 
@@ -127,6 +129,7 @@ class ForgeV27Tests(unittest.TestCase):
         with self.assertRaises(RuntimeError), mock.patch.object(forge, 'SPOOL', 0):
             with forge.decoded_view(payload, chunks) as view:
                 raise RuntimeError('scanner failed')
+        assert isinstance(view, mmap.mmap)
         self.assertTrue(view.closed)
 
     def test_small_blocks_need_no_temporary_files(self):
@@ -144,6 +147,7 @@ class ForgeV27Tests(unittest.TestCase):
             with mock.patch('shutil.disk_usage', side_effect=FileNotFoundError):
                 with forge.decoded_view(payload, chunks, directory) as view:
                     self.assertEqual(view[:], b'abc')
+            assert isinstance(view, mmap.mmap)
             self.assertTrue(view.closed)
             self.assertEqual(list(pathlib.Path(directory).iterdir()), [])
 
@@ -179,6 +183,7 @@ class ForgeV27Tests(unittest.TestCase):
                     self.assertEqual(len(view), count * width)
                     self.assertEqual(view[:4], bytes(4))
                     self.assertEqual(view[-4:], bytes(4))
+                assert isinstance(view, mmap.mmap)
                 self.assertTrue(view.closed)
 
     def test_v2_wide_sizes(self):

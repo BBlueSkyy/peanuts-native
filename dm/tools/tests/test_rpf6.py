@@ -129,7 +129,9 @@ class Archive(unittest.TestCase):
         archive(self.path, encrypted=False)
         d = bytearray(Path(self.path).read_bytes())
         # An empty file can use the name table's offset without owning bytes.
-        names_at = rpf6.header(self.path)[1]
+        header = rpf6.header(self.path)
+        assert header is not None
+        names_at = header[1]
         struct.pack_into('>3I', d, 0x10 + 20 + 4, 0, names_at // 8, 0)
         Path(self.path).write_bytes(d)
         r = rpf6.Rpf(self.path, None)
