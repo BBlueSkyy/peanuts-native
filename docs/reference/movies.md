@@ -342,3 +342,11 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - Unity's `Hidden/VideoDecode` samples luma as `.w` of an `R8` texture with the swizzle `(0, 0, 0, R)` (Unity's Alpha8) and chroma from an `RG8` texture at half size; both are CPU-written block-linear textures ([nvn-objects.md](nvn-objects.md)).
 - **Check:** to check the movie path apart from the decoder, fill the frames with a gradient in `hle_movie.c`; it should appear on screen.
 - **Found on:** [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md).
+
+
+### Empty video EOS carries the last picture timestamp
+
+- **Symptom:** A player stops advancing after a video whose empty end-of-stream output reports timestamp zero.
+- **Cause:** Empty video EOS reused an input packet time instead of the decoder's last valid output time, which can poison the next player's offset.
+- **Fix:** Retain each valid picture timestamp, including reordered drain output, and use it for empty video EOS. Flush retains codec time, closing resets it, and audio keeps its existing protocol. The Linux ASan/UBSan regression uses synthetic decoded pictures and the production queue/worker; its POSIX platform guard affects test compilation only.
+- **Found on:** The fork's Bulletstorm movie fix (db5efe04), independently of its UE3 reader, game profile and selectable framerate.

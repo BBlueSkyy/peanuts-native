@@ -16,7 +16,7 @@
 #define PLAT_ANDROID 0
 #define PLAT_MAC TARGET_OS_OSX
 #define PLAT_IOS TARGET_OS_IPHONE
-#elif defined(__ANDROID__) && defined(__aarch64__)
+#elif (defined(__ANDROID__) && defined(__aarch64__)) || defined(DM_TEST_MEMORY_POSIX)
 #include <ucontext.h>
 #define PLAT_APPLE 0
 #define PLAT_ANDROID 1
@@ -180,7 +180,7 @@ PLAT_FN void plat_on_signal(int sig, void (*fn)(void *), void *ctx);       // fn
 #define PLAT_UC_FPSR(uc) ((uc)->uc_mcontext->__ns.__fpsr)
 #define PLAT_UC_FPCR(uc) ((uc)->uc_mcontext->__ns.__fpcr)
 #define PLAT_UC_ESR(uc) ((uc)->uc_mcontext->__es.__esr)
-#else
+#elif !defined(DM_TEST_MEMORY_POSIX)
 #include <asm/sigcontext.h>
 struct fpsimd_context *plat_uc_fpsimd(ucontext_t *uc);
 uint64_t plat_uc_esr(ucontext_t *uc);
