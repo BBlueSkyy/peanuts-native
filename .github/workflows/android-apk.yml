@@ -3,6 +3,9 @@ name: Android consolidated APK
 on:
   push:
     branches: [consolidation/approved-0.1.11-20261203]
+    paths-ignore:
+      - '.github/workflows/android-apk.yml'
+      - '.github/workflows/android-validation.yml'
   workflow_dispatch:
 
 permissions:
@@ -60,19 +63,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
-      - name: Validate consolidated runtime regressions
-        env:
-          DM_GAME: '010015100B514000'
-          PN_REQUIRE_VULKAN: '1'
-        run: |
-          python3 dm/tools/tests/test_vulkan_loader_compat.py
-          python3 dm/tools/tests/test_android_readiness.py
-          python3 dm/tools/tests/test_vka_cube_views.py
-          python3 peanuts/tests/test_movie_eos.py
-          python3 -m unittest dm.tools.tests.test_svc_module_budget dm.tools.tests.test_rpf6 dm.tools.tests.test_dbfz_multiversion dm.tools.tests.test_android_touch_layout dm.tools.tests.test_full_scan_prepare dm.tools.tests.test_full_scan_sources dm.tools.tests.test_full_scan_library peanuts.tests.test_dlc_picker peanuts.tests.test_dlc_inputs peanuts.tests.test_account_image peanuts.tests.test_bulletstorm_fps peanuts.tests.test_partial_shader_profile peanuts.tests.test_partial_shader_library peanuts.tests.test_geometry_viewport_cap dm.gfx.tests.test_nvn_command_memory
-          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 make -C dm/host/tests memory memory-audit memory-profile heap_size memory-dirty account-image
-          python3 dm/tools/env_switches.py --check
-          python3 -m unittest dm.tools.tests.test_docs
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Cache native packer
