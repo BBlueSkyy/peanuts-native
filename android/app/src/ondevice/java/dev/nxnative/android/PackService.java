@@ -963,6 +963,8 @@ public final class PackService extends Service {
                 // the build's settings that make its bytes (the zstd level of a rewritten module: the result must be a full build's byte for byte) and its threads
                 PackEngine.setenv("DMSH_VK_ZSTD_LEVEL", "3");   // as the shaders step (step below)
                 PackEngine.setenv("J", String.valueOf(Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()))));
+        PackEngine.setenv("DM_SPLIT_STREAM", "1");
+        PackEngine.setenv("DM_SPLIT_MAX_PENDING", String.valueOf(BuildMemory.splitPending(mem.workers)));
                 PackEngine.setenv("XLATE", "libdmsh_xlate.so");
                 PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");
                 PackEngine.setenv("DM_VK_UPGRADE_VALIDATE", "1");   // spirv-val on every rewritten module through the APK's SPIRV-Tools (ctypes, as the shaders step): a module that fails is no upgrade
@@ -1500,6 +1502,7 @@ public final class PackService extends Service {
         if (checking && code == 3) return null;   // PEANUTS: shader_reuse.py full_check's DIFFER: the check is done (it replaced the library where the pack held it), no tool failure
         if (code != 0) {
             String why = tail.reason();   // the last [RED] line, or a traceback's last line after it (PrepareText.StopReason)
+            if (BuildMemory.splitMemoryFailure(s, why)) j.memLevelUp(); // retry keeps completed inputs, with fewer workers
             failure = PrepareText.toolStopped(Job.STEP_TEXT[i], code, why, log.getPath());
             return s + " stopped with code " + code + (why != null ? ": " + why.replaceFirst("^\\[RED\\] ", "") : "") + " (log: " + log + ")";
         }
