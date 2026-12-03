@@ -720,3 +720,20 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** the dispatcher reported `mem_used + large BSS`, but enforced the full image size through a separate path.
 - **Fix:** report and enforce `max(mem_used + large BSS, ordinary image size)` in heap growth, physical mapping and memory queries. Exclude NRO buffers already charged to the heap. Combine this accounting with growth-only budget checks so shrinking an existing heap still succeeds under pressure.
 - **Found on:** the existing Black Flag startup module-size record, reproduced with synthetic module descriptors by `test_svc_module_budget.py`; this is a generic accounting correction, independent of its experimental profile.
+### Startup heap request disagrees with reported used memory
+
+- **Symptom:** `SetHeapSize 0xc9400000 + modules 0x6a00000 > app pool 0xcd500000`, followed by a Break in `nninitStartup`.
+- **Cause:** GetInfo reported the profile's default 64 MiB plus large bss, while SetHeapSize charged 106 MiB of loaded modules. An SDK calculating total minus used therefore requested a heap that the host itself refused.
+- **Fix:** one module charge is shared by GetInfo UsedMemorySize/UsedNonSystemMemorySize, SetHeapSize and MapPhysicalMemory: the greater of the aligned loaded NSO footprint and the profile overhead floor plus large bss. NRO buffers remain excluded because their backing is already in the guest heap; bss is not added twice. The application pool, address-space cap, map-limit policy, error results and low-RAM total reporting remain intact. Existing larger `mem_used` values still reserve their overhead; a profile below the loaded footprint no longer underreports it.
+- **Check:** the production dispatcher runs under UBSan with real mmap/mprotect at 4K/16K granularity, with physical-map limits enabled/disabled, NROs and large bss. Replaying the logged module sizes rejects the old request and accepts 3,178 MiB, within the unchanged 3,285 MiB pool; this reserves virtual memory without filling 3 GiB of RAM.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#startup-review). Boot after this correction is pending phone validation.
+<!-- PEANUTS end -->
+
+### Shader split runs out of memory while unspilling completed files
+
+- **Symptom:** Prepare finishes rewriting the modules, then shader discovery raises `MemoryError` in `unspill` at `ResultUnpickler(f).load()`. Retrying announces hundreds of cached files but fails again.
+- **Cause:** completed file results, including duplicate control sections and shader code, stayed in `pooled` and `ScanCache` until global deduplication. All futures were submitted together and retained; a worker built and pickled an entire batch, and the parent unpickled the entire batch. Resume eagerly loaded all cached payloads again. This is separate from a single reader's memory peak.
+- **Fix:** `dm/peanuts/reuse/split_stream.py`: one input per task, at most twice the worker count pending, disk transport with independent shader frames, a lazy per-input resume index, content-addressed full payloads, and only analysis prefixes/signatures in the global table. UE3's spool reader deduplicates while reading. The formatter preserves scan order, conflict checks, DLC precedence, pairs and metadata; the package writer expands one shader at a time. A worker allocation failure stops extraction without caching the failed input. Completed inputs survive; Android's next Retry lowers its worker plan. Low available memory also lowers task admission during the scan.
+- **Check:** [measurements and limits](../../peanuts/docs/SHADER-SPLIT-MEMORY.md), `peanuts/tests/test_split_disk_stream.py`, `peanuts/tests/test_split_reuse.py`, JVM retry-plan tests. Full RomFS and device validation remain open.
+- **Found on:** [Bulletstorm](../../dm/games/01003DD00D658000/README.md#found-on-this-game), Moto G100 / Android 12, four split workers.
+<!-- PEANUTS end -->

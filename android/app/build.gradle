@@ -396,7 +396,7 @@ def handheldGames = nxGames.findAll { g -> tsvRows(g, 'op_mode').any { it.size()
 def cheatsOf = { String game -> tsvRows(game, 'cheats').isEmpty() ? '' : '1' }
 def timeOfDayOf = { String game -> tsvRows(game, 'time_of_day').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }   // the Game tab's Time of day row only for profiles whose day/night cycle follows the user clock
 // PEANUTS: include each game's supported options in the launcher profile.
-def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g),fullScanConfigOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning)
+def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g), tsvRows(g, 'shader_coverage').any { it.size() > 1 && it[1].trim() == 'partial' } ? 'partial' : '', fullScanConfigOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning)
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
 
 // PEANUTS begin: scanner identity is separate from the shader translation ABI.
@@ -522,6 +522,21 @@ def nxDigest = tasks.register('nxDigestAssets', Sync) {
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxdigest/assets'))
 tasks.named('preBuild') { dependsOn nxDigest }
 
+// PEANUTS begin: baseline metadata for partial-profile validation, independent of the native packer.
+def nxPartialProfiles = tasks.register('nxPartialProfiles', Sync) {
+    from(new File(repo, 'dm/games')) {
+        nxGames.findAll { g -> tsvRows(g, 'shader_coverage').any { it.size() > 1 && it[1].trim() == 'partial' } }.each { g ->
+            include "$g/game.tsv", "$g/shader_facts.tsv", "$g/shader_map.tsv", "$g/shader_map.tsv.conflicts.tsv",
+                    "$g/shader_pairs.tsv", "$g/pso_pairs.tsv", "$g/bf_want.tsv", "$g/geo_mesh.tsv", "$g/dual_want.tsv"
+        }
+        if (!nxGames.any { g -> tsvRows(g, 'shader_coverage').any { it.size() > 1 && it[1].trim() == 'partial' } }) exclude '**'
+    }
+    into layout.buildDirectory.dir('generated/nxpartial/assets/partial-profiles')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxpartial/assets'))
+tasks.named('preBuild') { dependsOn nxPartialProfiles }
+// PEANUTS end
+
 // The Advanced pages' table (AdvancedTable.java): docs/advanced_settings.tsv (and env_switches.tsv, for the developer rows' meanings), copied at every build into the APK's assets/advanced/ (dm/tools/advanced_switches.py keeps it
 // in step with docs/env_switches.tsv)
 def nxAdvanced = tasks.register('nxAdvancedAssets', Sync) {
@@ -605,7 +620,7 @@ if (nxPackEngine == 'native') {
     need += ['lib/libdmsh_rwspin.so']   // PEANUTS: the rewriter's spin wait search in C (zbic makes it too); in Python it was most of the phone's rewrite
     need += ['lib/libunoodle.so']   // PEANUTS: the split's Oodle decoder (zbic makes it too); without it the split waits for the rewrite beside it at its first Oodle stream
     // PEANUTS: HAL's .cmp containers need lz4.frame; an older stage silently lost Kirby's 9,693 particle shaders (issue #78).
-    need += ['python/lib/python3.14/site-packages/lz4/frame/__init__.py', 'python/lib/python3.14/site-packages/lz4/frame/_frame.cpython-314-aarch64-linux-android.so']
+    need += ['python/lib/python3.14/site-packages/lz4/block/__init__.py', 'python/lib/python3.14/site-packages/lz4/block/_block.cpython-314-aarch64-linux-android.so', 'python/lib/python3.14/site-packages/lz4/frame/__init__.py', 'python/lib/python3.14/site-packages/lz4/frame/_frame.cpython-314-aarch64-linux-android.so']
     // PEANUTS: shader_split.py's Yaz0 in C (dm/peanuts/pack_worker/nxyaz0.c); a stage without it splits in Python, many times slower (peanuts/scripts/ondevice-stage.sh <work dir> zbic adds it)
     need += ['python/lib/python3.14/lib-dynload/_nxyaz0.cpython-314-aarch64-linux-android.so']
     need += ['python/lib/python3.14/lib-dynload/_nxlzo.cpython-314-aarch64-linux-android.so']   // PEANUTS: never ship an unaccelerated Forge stage

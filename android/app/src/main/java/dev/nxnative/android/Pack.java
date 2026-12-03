@@ -240,6 +240,7 @@ final class Pack {
             return ShaderLibs.FullScanLibrary.problem(lib.getParentFile(), titleId, prof.fullScanConfig,
                     BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI);
         if (lib != null) {
+            if (prof != null && prof.shaderPartial) return ShaderLibs.fullScanProblem(dir, lib, titleId, inputs);
             // Current only with the stamp of this APK's profile inputs, as pack_android.py's library_current asks: a library built from other shader tables
             // loads but lacks or misplaces shaders, and the pack step would refuse to take it
             if ("unknown".equals(inputs)) return null;

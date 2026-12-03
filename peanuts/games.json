@@ -154,7 +154,17 @@
     "010089701567A000",
     "0100F8D01A06E000",
     "0100A00019DE0000",
-    "010008301AA96000"
+    "010008301AA96000",
+    "01004F4014C62000",
+    "01006CB010840000",
+    "01007820196A6000",
+    "0100DBF01000A000",
+    "0100E66010ADE000",
+    "0100DBA0193F6000",
+    "0100DE70085E8000",
+    "010044700DEB0000",
+    "01003DD00D658000",
+    "010092B0091D0000"
   ],
   "games": [
     {
@@ -236,6 +246,27 @@
       "contributors": [],
       "profile": "dm/games/01006F8002326000/game.tsv",
       "note": "dm/games/01006F8002326000/README.md"
+    },
+    {
+      "title_id": "010044700DEB0000",
+      "name": "Assassin's Creed: The Rebel Collection",
+      "profile_name": "Assassin's Creed: The Rebel Collection",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/010044700DEB0000/game.tsv",
+      "note": "dm/games/010044700DEB0000/README.md"
     },
     {
       "title_id": "0100F8D01A06E000",
@@ -445,6 +476,48 @@
       "note": "dm/games/010060A00B53C000/README.md"
     },
     {
+      "title_id": "01003DD00D658000",
+      "name": "Bulletstorm: Duke of Switch Edition",
+      "profile_name": "Bulletstorm: Duke of Switch Edition",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/01003DD00D658000/game.tsv",
+      "note": "dm/games/01003DD00D658000/README.md"
+    },
+    {
+      "title_id": "0100DBF01000A000",
+      "name": "Burnout Paradise Remastered",
+      "profile_name": "Burnout Paradise Remastered",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/0100DBF01000A000/game.tsv",
+      "note": "dm/games/0100DBF01000A000/README.md"
+    },
+    {
       "title_id": "01009BF0072D4000",
       "name": "Captain Toad: Treasure Tracker",
       "profile_name": "Captain Toad: Treasure Tracker",
@@ -601,6 +674,27 @@
       ],
       "profile": "dm/games/01004BC0166CC000/game.tsv",
       "note": "dm/games/01004BC0166CC000/README.md"
+    },
+    {
+      "title_id": "0100E66010ADE000",
+      "name": "Crysis Remastered",
+      "profile_name": "Crysis Remastered",
+      "builds": [
+        {
+          "version": "v393216",
+          "number": 393216,
+          "display": "1.6.0"
+        }
+      ],
+      "readme_update": "1.6.0",
+      "package": "v393216",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/0100E66010ADE000/game.tsv",
+      "note": "dm/games/0100E66010ADE000/README.md"
     },
     {
       "title_id": "01002E7016C46000",
@@ -817,13 +911,18 @@
       "profile_name": "DRAGON BALL FIGHTERZ",
       "builds": [
         {
+          "version": "v1703936",
+          "number": 1703936,
+          "display": "01.50"
+        },
+        {
           "version": "v0",
           "number": 0,
           "display": "1.0.0"
         }
       ],
-      "readme_update": "1.0.0",
-      "package": "v0",
+      "readme_update": "1.0.0, 01.50",
+      "package": "v1703936",
       "companion": false,
       "since": "0.1.10",
       "contributors": [
@@ -1643,6 +1742,32 @@
       "note": "dm/games/0100CAC01C2E4000/README.md"
     },
     {
+      "title_id": "0100DBA0193F6000",
+      "name": "Milk inside a bag of milk and Milk outside a bag of milk",
+      "profile_name": "Milk inside a bag of milk and Milk outside a bag of milk",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.1"
+        },
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0"
+        }
+      ],
+      "readme_update": "1.0, 1.1",
+      "package": "v65536",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/0100DBA0193F6000/game.tsv",
+      "note": "dm/games/0100DBA0193F6000/README.md"
+    },
+    {
       "title_id": "0100DCD01F306000",
       "name": "Mina the Hollower",
       "profile_name": "Mina the Hollower",
@@ -1843,6 +1968,27 @@
       "note": "dm/games/01007C600EB42000/README.md"
     },
     {
+      "title_id": "01006CB010840000",
+      "name": "Oceanhorn 2: Knights of the Lost Realm",
+      "profile_name": "Oceanhorn 2: Knights of the Lost Realm",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.1"
+        }
+      ],
+      "readme_update": "1.1",
+      "package": "v65536",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/01006CB010840000/game.tsv",
+      "note": "dm/games/01006CB010840000/README.md"
+    },
+    {
       "title_id": "010057D006492000",
       "name": "OCTOPATH TRAVELER",
       "profile_name": "OCTOPATH TRAVELER",
@@ -1964,6 +2110,27 @@
       "contributors": [],
       "profile": "dm/games/01008DD013200000/game.tsv",
       "note": "dm/games/01008DD013200000/README.md"
+    },
+    {
+      "title_id": "0100DE70085E8000",
+      "name": "Outlast 2",
+      "profile_name": "Outlast 2",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0",
+      "package": "v0",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/0100DE70085E8000/game.tsv",
+      "note": "dm/games/0100DE70085E8000/README.md"
     },
     {
       "title_id": "0100ECD018EBE000",
@@ -2452,6 +2619,37 @@
       "note": "dm/games/010003F003A34000/README.md"
     },
     {
+      "title_id": "01007820196A6000",
+      "name": "Red Dead Redemption",
+      "profile_name": "Red Dead Redemption",
+      "builds": [
+        {
+          "version": "v458752",
+          "number": 458752,
+          "display": "1.0.7"
+        },
+        {
+          "version": "v262144",
+          "number": 262144,
+          "display": "1.0.4"
+        },
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.0"
+        }
+      ],
+      "readme_update": "1.0.0, 1.0.4, 1.0.7",
+      "package": "v458752",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/01007820196A6000/game.tsv",
+      "note": "dm/games/01007820196A6000/README.md"
+    },
+    {
       "title_id": "010099A00BC1E000",
       "name": "Resident Evil 4",
       "profile_name": "Resident Evil 4",
@@ -2629,6 +2827,27 @@
       "note": "dm/games/0100DAE01E4C8000/README.md"
     },
     {
+      "title_id": "01004F4014C62000",
+      "name": "Stranded Deep",
+      "profile_name": "Stranded Deep",
+      "builds": [
+        {
+          "version": "v196608",
+          "number": 196608,
+          "display": "1.03"
+        }
+      ],
+      "readme_update": "1.03",
+      "package": "v196608",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/01004F4014C62000/game.tsv",
+      "note": "dm/games/01004F4014C62000/README.md"
+    },
+    {
       "title_id": "010075101EF84000",
       "name": "Stray",
       "profile_name": "Stray",
@@ -2749,6 +2968,27 @@
       ],
       "profile": "dm/games/01006A800016E000/game.tsv",
       "note": "dm/games/01006A800016E000/README.md"
+    },
+    {
+      "title_id": "010092B0091D0000",
+      "name": "Team Sonic Racing",
+      "profile_name": "Team Sonic Racing",
+      "builds": [
+        {
+          "version": "v131072",
+          "number": 131072,
+          "display": "1.0.3"
+        }
+      ],
+      "readme_update": "1.0.3",
+      "package": "v131072",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "profile": "dm/games/010092B0091D0000/game.tsv",
+      "note": "dm/games/010092B0091D0000/README.md"
     },
     {
       "title_id": "0100DE501433A000",

@@ -24,6 +24,7 @@ final class Profile {
     final int shaderTotal;
     String fullScanConfig = "";   // PEANUTS: APK policy for complete local input tables; empty means fixed profile
     boolean fullScan() { return !fullScanConfig.isEmpty(); }
+    boolean shaderPartial; // shipped keys are a minimum sample, not the full scan
     String delta = "";   // the shader delta manifest's "from" rows: "version=shaders to translate", ',' between them (ShaderLibs.toTranslate)
     String stamp = "";   // its "stamp" rows: "version:old SHA-256:new SHA-256", ';' between them (ShaderLibs.restamp)
     String resolution = "";   // what Game resolution sets (build.gradle resolutionOf): "window", "scale:<choice>=<scale>/<console|handheld>,…" or "" (nothing: not offered)
@@ -695,7 +696,8 @@ final class Profile {
             p.optionGroups = parseOptionGroups(c.length > 44 ? c[44] : "");   // PEANUTS: option groups
             p.localPlay = c.length > 45 ? c[45] : "";   // PEANUTS: local_play (Peanuts Local)
             p.threadTuning = c.length > 46 ? c[46] : "";   // PEANUTS: android_thread_tuning
-            p.fullScanConfig = c.length > 47 ? c[47] : "";   // PEANUTS: optional trailing full-scan policy
+            p.fullScanConfig = c.length > 48 ? c[48] : "";   // PEANUTS: optional trailing full-scan policy
+            p.shaderPartial = c.length > 47 && c[47].equals("partial");
             out.add(p);
         }
         return Collections.unmodifiableList(out);
