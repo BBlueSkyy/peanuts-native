@@ -829,7 +829,12 @@ public final class GameSheet {
     }
 
     private void pickUpdateFile() { LibrarySettings.pickFile(a, REQ_UPDATE, "Pick the update (.nsp, .nsz, .xci or .xcz)"); }
-    private void pickDlcFile() { LibrarySettings.pickFile(a, REQ_DLC, "Pick a DLC (.nsp, .nsz, .xci or .xcz)"); }
+    private void pickDlcFile() {
+        new AlertDialog.Builder(a).setTitle("Add DLC").setItems(new String[] {"Select DLC files", "Select DLC folder"}, (d, which) -> {
+            if (which == 0) LibrarySettings.pickFile(a, REQ_DLC, "Select DLC files (.nsp, .nsz, .xci or .xcz)");
+            else LibrarySettings.pickFolder(a, LibrarySettings.REQ_DLC_FOLDER, "Choose a DLC folder");
+        }).show();
+    }
 
     /** Which update goes in: each one found with whether this app knows it, none, or a file; the file picker at once when none was found */
     private void chooseUpdate() {
@@ -1439,6 +1444,40 @@ public final class GameSheet {
         String why = lib.startBuild(s);
         if (why != null) { Haptics.play(anchor, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Build").setMessage(why).setPositiveButton("OK", null).show(); return; }
         if (lib.building(titleId) || Library.queued(titleId) != null) { Haptics.play(anchor, Haptics.Word.HEAVY); toTop = true; refresh(); }   // accepted or queued: the area shows its progress or its place
+    }
+
+    /** Validate selected packages off the UI thread using the existing CNMT probe. */
+    void pickDlcs(List<File> files) {
+        if ((Library.now() != null && Library.now().building(titleId))) return;
+        final GameSheet sheet = this;
+        Toast.makeText(a, "Checking DLC files…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            List<File> accepted = new ArrayList<>();
+            LibraryScanner scanner = new LibraryScanner(a);
+            for (File f : files) {
+                String name = f.getName().toLowerCase(Locale.ROOT);
+                if (!f.isFile() || !(name.endsWith(".nsp") || name.endsWith(".nsz") || name.endsWith(".xci") || name.endsWith(".xcz"))) continue;
+                try {
+                    List<LibraryScanner.Source> sources = scanner.probe(f);
+                    boolean matches = !sources.isEmpty();
+                    for (LibraryScanner.Source source : sources)
+                        if (source.kind != LibraryScanner.DLC || !title.titleId.equalsIgnoreCase(source.appId)) matches = false;
+                    if (matches && !accepted.contains(f)) accepted.add(f);
+                } catch (RuntimeException ignored) { /* unreadable package */ }
+            }
+            a.runOnUiThread(() -> {
+                if (current != sheet || (Library.now() != null && Library.now().building(titleId))) return;
+                int added = 0;
+                for (File f : accepted) {
+                    boolean known = extraDlc.contains(f);
+                    for (LibraryScanner.Source source : title.dlcs) if (source.file.equals(f)) known = true;
+                    if (!known) { extraDlc.add(f); added++; }
+                }
+                saveDlc();
+                refresh();
+                Toast.makeText(a, added + " DLC files added; " + (files.size() - accepted.size()) + " skipped", Toast.LENGTH_LONG).show();
+            });
+        }, "dlc-probe").start();
     }
 
     /** A picked file (LibrarySettings.result) for the Update and DLC cards */
