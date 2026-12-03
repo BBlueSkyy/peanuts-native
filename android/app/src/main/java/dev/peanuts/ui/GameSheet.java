@@ -746,6 +746,11 @@ public final class GameSheet {
         View dlc = fileCard(wide, "dlc", wide ? "DLC" : "DLC", wide ? dlcValue : (dlcAll == 0 ? "None found" : left.isEmpty() ? dlcLine : dlcValue + ". " + dlcLine), wide ? dlcLine : null, 0, null,
                 note == null ? null : new Object[] {note, R.color.bn_danger}, add == null ? null : new Object[] {dlcAct, add});
         place(row, list, dlc, 2);
+        if (title.status == LibraryScanner.Status.READY && title.base != null && title.base.isNup()) {
+            View manage = PUi.button(a, "Manage DLC…", PUi.Kind.SOFT, v -> manageDlc());
+            manage.setEnabled(!building);
+            PUi.add(box, manage, 6, PUi.wrap());
+        }
         explain(dlc, () -> show(start("dlc", "dlc", "DLC", (dlcAll == 0 ? "No DLC was found for this game." : names.isEmpty() ? "No DLC goes in, as you chose." : (left.isEmpty() ? "Found: " : "Goes in: ") + String.join(", ", names) + ".")
                 + (left.isEmpty() ? "" : " Left out: " + String.join(", ", left) + ".") + (note == null ? "" : " " + note + ". They come with DLC that was not imported: the base game runs, and what the DLC adds is drawn without them. "
                 + "Import again takes the DLC found now.") + (found.isEmpty() ? " Add picks a DLC file yourself." : " Choose leaves one out or adds a file."), null),
@@ -829,7 +834,12 @@ public final class GameSheet {
     }
 
     private void pickUpdateFile() { LibrarySettings.pickFile(a, REQ_UPDATE, "Pick the update (.nsp, .nsz, .xci or .xcz)"); }
-    private void pickDlcFile() { LibrarySettings.pickFile(a, REQ_DLC, "Pick a DLC (.nsp, .nsz, .xci or .xcz)"); }
+    private void pickDlcFile() {
+        new AlertDialog.Builder(a).setTitle("Add DLC").setItems(new String[] {"Select DLC files", "Select DLC folder"}, (d, which) -> {
+            if (which == 0) LibrarySettings.pickFile(a, REQ_DLC, "Select DLC files (.nsp, .nsz, .xci or .xcz)");
+            else LibrarySettings.pickFolder(a, LibrarySettings.REQ_DLC_FOLDER, "Choose a DLC folder");
+        }).show();
+    }
 
     /** Which update goes in: each one found with whether this app knows it, none, or a file; the file picker at once when none was found */
     private void chooseUpdate() {
@@ -1441,7 +1451,87 @@ public final class GameSheet {
         if (lib.building(titleId) || Library.queued(titleId) != null) { Haptics.play(anchor, Haptics.Word.HEAVY); toTop = true; refresh(); }   // accepted or queued: the area shows its progress or its place
     }
 
-    /** A picked file (LibrarySettings.result) for the Update and DLC cards */
+    private void manageDlc() {
+        final File game = title.base.file;
+        final String id = title.titleId;
+        final java.util.Map<Integer,String> installed;
+        try { installed = dev.nxnative.android.DlcStore.read(dev.nxnative.android.DlcStore.dir(a.getFilesDir(), id)); }
+        catch (Exception e) { new AlertDialog.Builder(a).setMessage(e.toString()).setPositiveButton("OK",null).show(); return; }
+        String note = PackNote.without(title.packDir) == null ? "" : "\nThis pack is missing some DLC shaders. Installing content alone will not supply those shaders.";
+        new AlertDialog.Builder(a).setTitle("Manage DLC")
+            .setMessage(installed.size()+" separately installed DLC. Install the DLC files found or selected above without rebuilding the game. Close the game before changing DLC."+note)
+            .setPositiveButton("Install DLC", (d,w) -> installDlc(game,id))
+            .setNeutralButton("Disable DLC…", (d,w) -> {
+                if (installed.isEmpty()) { Toast.makeText(a,"No separately installed DLC",Toast.LENGTH_SHORT).show(); return; }
+                java.util.List<Integer> ids = new ArrayList<>(installed.keySet());
+                String[] labels = new String[ids.size()];
+                for (int j=0;j<ids.size();j++) labels[j]="DLC "+ids.get(j);
+                new AlertDialog.Builder(a).setTitle("Disable DLC (keeps files)")
+                    .setItems(labels,(dd,i) -> {
+                        try { dev.peanuts.build.DlcInstall.disable(a,id,ids.get(i)); refresh(); Toast.makeText(a,"DLC disabled for next launch",Toast.LENGTH_SHORT).show(); }
+                        catch (Exception e) { new AlertDialog.Builder(a).setMessage(e.toString()).setPositiveButton("OK",null).show(); }
+                    }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Close",null).show();
+    }
+
+    private void installDlc(File game,String id) {
+        if (dev.peanuts.build.BuildPipeline.busy()) { Toast.makeText(a,"Finish the current build first",Toast.LENGTH_LONG).show(); return; }
+        final List<File> inputs = new ArrayList<>(state().dlcs);
+        if (inputs.isEmpty()) { Toast.makeText(a,"Add DLC files first",Toast.LENGTH_LONG).show(); return; }
+        final AlertDialog progress = new AlertDialog.Builder(a).setTitle("Installing DLC")
+            .setMessage("Importing only the add-on content. The game and its shaders are kept.").setCancelable(false).create();
+        progress.show();
+        new Thread(() -> {
+            int count=0; String error=null;
+            try { count=dev.peanuts.build.DlcInstall.install(a.getApplicationContext(),id,game,inputs); }
+            catch (Exception | LinkageError e) { error=e.toString(); }
+            final int done=count; final String why=error;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                progress.dismiss();
+                if (current==this) refresh();
+                new AlertDialog.Builder(a).setTitle(why==null?"DLC installation":"DLC installation failed")
+                    .setMessage(why==null ? done+" new DLC installed. Restart the game to use them. No rebuild was run." : why)
+                    .setPositiveButton("OK",null).show();
+            });
+        },"peanuts-install-dlc").start();
+    }
+
+    /** Validate selected packages off the UI thread using the existing CNMT probe. */
+    void pickDlcs(List<File> files) {
+        if ((Library.now() != null && Library.now().building(titleId))) return;
+        final GameSheet sheet = this;
+        Toast.makeText(a, "Checking DLC files…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            List<File> accepted = new ArrayList<>();
+            LibraryScanner scanner = new LibraryScanner(a);
+            for (File f : files) {
+                String name = f.getName().toLowerCase(Locale.ROOT);
+                if (!f.isFile() || !(name.endsWith(".nsp") || name.endsWith(".nsz") || name.endsWith(".xci") || name.endsWith(".xcz"))) continue;
+                try {
+                    List<LibraryScanner.Source> sources = scanner.probe(f);
+                    boolean matches = !sources.isEmpty();
+                    for (LibraryScanner.Source source : sources)
+                        if (source.kind != LibraryScanner.DLC || !title.titleId.equalsIgnoreCase(source.appId)) matches = false;
+                    if (matches && !accepted.contains(f)) accepted.add(f);
+                } catch (RuntimeException ignored) { /* unreadable package */ }
+            }
+            a.runOnUiThread(() -> {
+                if (current != sheet || (Library.now() != null && Library.now().building(titleId))) return;
+                int added = 0;
+                for (File f : accepted) {
+                    boolean known = extraDlc.contains(f);
+                    for (LibraryScanner.Source source : title.dlcs) if (source.file.equals(f)) known = true;
+                    if (!known) { extraDlc.add(f); added++; }
+                }
+                saveDlc();
+                refresh();
+                Toast.makeText(a, added + " DLC files added; " + (files.size() - accepted.size()) + " skipped", Toast.LENGTH_LONG).show();
+            });
+        }, "dlc-probe").start();
+    }
+
+    /** A picked file (LibrarySettings.result) for the Update and DLC rows */
     void picked(int request, File f) {
         if (title == null) return;
         if (request == REQ_UPDATE) {
