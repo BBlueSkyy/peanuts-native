@@ -117,6 +117,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 
 ## Memory and address space
 
+- reopened heap bytes retain old data after a protection-only release, or a valid partial `UnmapMemory` is rejected. → [Heap reuse and partial stack unmaps](../reference/memory.md#heap-reuse-and-partial-stack-unmaps)
 - large resources silently skipped, later a null deref where the resource is used; also visible as `SetHeapSize` asking for much less than the pool. → [Partitioning the guest block between alias region, stacks and heap](../reference/memory.md#partitioning-the-guest-block-between-alias-region-stacks-and-heap)
 - an `nn::diag` abort with Result 0 under `nn::os::detail::ThreadManager::CreateThread` → `ThreadManagerImplByHorizon::MapAliasStack`, on some boots and not on others, with no `MapMemory refused` line. → [Thread stacks placed at random in the stack region](../reference/memory.md#thread-stacks-placed-at-random-in-the-stack-region)
 - `SetHeapSize OOM: req 0x600000 > cap 0`, followed by an SDK abort in `nninitStartup` on the first provisional boot. → [Provisional Unreal layout leaves no heap](../reference/memory.md#provisional-unreal-layout-leaves-no-heap)
@@ -190,6 +191,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - GPU memory grows with repeated `nvnTextureReadTexels` calls on a long-lived game thread, even after each readback completes. → [GPU readback without an autorelease pool](../reference/memory.md#gpu-readback-without-an-autorelease-pool)
 - process footprint and Metal allocation grow during stationary gameplay even after readback fences complete; the deferred-release queue and command allocator sizes remain bounded. → [Completion readbacks survive a guest waiter's pool](../reference/memory.md#completion-readbacks-survive-a-guest-waiters-pool)
 - readiness passes, then a black picture with audio; `pool memory ... placed map -5`, missing placed RAM and skipped index-buffer draws. Issue #47's Pokémon Sword 1.3.2 log on Mali-G57/PanVK `58f2c55854` contains 375 placement failures. `-5` is `VK_ERROR_MEMORY_MAP_FAILED`; it does not establish why that driver rejected the map. <!-- PEANUTS: guest-memory probe --> → [Advertised placed maps reject guest-buffer remaps (Android)](../reference/memory.md#advertised-placed-maps-reject-guest-buffer-remaps-android)
+- `GetInfo` reports less used memory than `SetHeapSize` enforces when ordinary rewritten modules exceed the profile's overhead floor. → [Consistent module charge for heap and physical mappings](../reference/memory.md#consistent-module-charge-for-heap-and-physical-mappings)
 
 ## Threads
 

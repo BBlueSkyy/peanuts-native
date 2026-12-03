@@ -4,6 +4,13 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 
 ## Guest layout
 
+### Heap reuse and partial stack unmaps
+
+- **Symptom:** reopened heap bytes retain old data after a protection-only release, or a valid partial `UnmapMemory` is rejected.
+- **Cause:** the heap did not remember retained backing; stack unmaps required the exact original mapping extent. Heap alignment and allocation-budget checks also differed from Horizon.
+- **Fix:** validate 2 MiB heap sizes, initialize retained tails with guest-write preparation, apply allocation budgets only to growth, and preflight/split stack ownership records for partial unmaps. See the [audit and reference comparison](../memory-audit-20261129.md).
+- **Found on:** synthetic production-dispatcher regressions during the [Crysis investigation](../../dm/games/0100E66010ADE000/README.md#memory-audit); a causal link to its campaign failure remains unproven.
+
 ### Partitioning the guest block between alias region, stacks and heap
 
 - **Symptom:** large resources silently skipped, later a null deref where the resource is used; also visible as `SetHeapSize` asking for much less than the pool.
@@ -705,3 +712,11 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Change:** `dm/peanuts/peanuts_memory_probe.h` allocates a buffer with guest usage and the selected guest memory type, writes through an ordinary map, remaps at an aligned reserved address, checks both ends, writes back and verifies those bytes through another ordinary map. Both readiness and launch test advertised support. Failure tries the existing exported-memory alias probe; only a passing alias is selected. Without either path, readiness fails with `memory.placedProbe` instead of reporting the advertised feature as usable. A small successful probe does not promise every larger allocation or guest address will map.
 - **Checks:** `python3 -m unittest peanuts.tests.test_placed_memory_probe`; `python3 dm/tools/tests/test_android_readiness.py`. Mock drivers cover rejected remaps, wrong addresses, lost bytes, initial-map and unmap failures, cleanup and a valid remap. Readiness checks cover a failed advertised feature and a tested alias rescuing it. The probe passed during a Three Houses launch on AYN Thor/Turnip V39; no Mali device was available, so neither a working Mali fallback nor corrected Sword rendering is claimed.
 <!-- PEANUTS end -->
+
+
+### Consistent module charge for heap and physical mappings
+
+- **Symptom:** `GetInfo` reports less used memory than `SetHeapSize` enforces when ordinary rewritten modules exceed the profile's overhead floor.
+- **Cause:** the dispatcher reported `mem_used + large BSS`, but enforced the full image size through a separate path.
+- **Fix:** report and enforce `max(mem_used + large BSS, ordinary image size)` in heap growth, physical mapping and memory queries. Exclude NRO buffers already charged to the heap. Combine this accounting with growth-only budget checks so shrinking an existing heap still succeeds under pressure.
+- **Found on:** the existing Black Flag startup module-size record, reproduced with synthetic module descriptors by `test_svc_module_budget.py`; this is a generic accounting correction, independent of its experimental profile.
