@@ -3,12 +3,14 @@ from pathlib import Path
 import ctypes.util
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@unittest.skipUnless(sys.platform == 'linux', 'Linux POSIX decoder fixture; Apple decoder coverage is in t_movie_avc')
 class MovieEOS(unittest.TestCase):
     def test_terminal_timestamp_sanitized(self):
         vpx = ctypes.util.find_library('vpx')

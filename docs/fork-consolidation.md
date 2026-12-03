@@ -13,6 +13,8 @@ This is a source candidate for review, not a new APK release.
 | Permanent signing | Preserve the existing app suffix and signing secrets, verify the signed APK | Prior certificate continuity established in existing successful fork workflows |
 | Manual Android workflow | Official game selection only; directed checks before the native packer; no push trigger | Workflow inspected and parsed; no execution requested |
 
+The EOS sanitizer fixture runs explicitly on Linux; Apple decoder tests remain in the existing `t_movie_avc` suite. The optional cube baseline comparison names the official ancestor rather than discarded experimental history.
+
 The two `DM_TEST_MEMORY_POSIX` guards in the platform header are a compile-only dependency of the portable decoder fixture. They do not enable a new production host platform. The decoder fixture uses an existing official profile and does not require the experimental Bulletstorm profile.
 
 ## Deliberately separate work

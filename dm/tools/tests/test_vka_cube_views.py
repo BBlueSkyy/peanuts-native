@@ -133,7 +133,7 @@ class CubeViews(unittest.TestCase):
     def test_production_views(self):
         source = (VK / 'vka_tex.c').read_text()
         if os.environ.get('PN_VIEW_BASELINE'):
-            source = subprocess.check_output(['git', 'show', '6eafe9b0:dm/gfx/vk_android/vka_tex.c'], cwd=REPO, text=True)
+            source = subprocess.check_output(['git', 'show', '7fa6ddbf4ac60422320c04c3a48672d3fb11f92c:dm/gfx/vk_android/vka_tex.c'], cwd=REPO, text=True)
         draw = (VK / 'vka_draw.c').read_text()
         program = PRELUDE + '\n'.join(function(source, s) for s in (
             'static VkImageViewType view_type(', 'static int dim_view_type(', 'static int fb_view_levels(', 'static VkImageView view_of('))
