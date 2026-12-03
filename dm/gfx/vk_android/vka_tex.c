@@ -434,7 +434,7 @@ static VkImageViewType view_type(int target, uint32_t layers) {
     case NVN_TEXTURE_TARGET_3D: return VK_IMAGE_VIEW_TYPE_3D;
     case NVN_TEXTURE_TARGET_2D_ARRAY: case NVN_TEXTURE_TARGET_2D_MULTISAMPLE_ARRAY: return VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     case NVN_TEXTURE_TARGET_CUBEMAP: return layers >= 6 ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: return layers >= 12 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: return layers >= 6 ? VK_IMAGE_VIEW_TYPE_CUBE_ARRAY : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     default: return VK_IMAGE_VIEW_TYPE_2D;
     }
 }
@@ -3719,6 +3719,21 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     int img3d = im->d.target == NVN_TEXTURE_TARGET_3D;
     uint32_t dmax = img3d ? (im->depth ? im->depth : 1) : im->layers;
     uint32_t a0 = v && v->set_layers ? v->min_layer : 0, na = v && v->set_layers && v->nlayers ? v->nlayers : (a0 < dmax ? dmax - a0 : 1);
+    // PEANUTS(upstream-candidate) begin: compact cube ranges, as tex_by_id on Metal.
+    // Texture storage counts faces. A cube-target registration can instead name
+    // cubes (0+1 for one cube). Normalize only an explicit cube-target range;
+    // a shader asking for a cube must not widen a 2D face registration. Keep
+    // whole face ranges unchanged, including default views of native cubes.
+    int tgt = v && v->set_target ? v->target : e->t.d.target;
+    if (v && v->set_layers && v->nlayers &&
+        (tgt == NVN_TEXTURE_TARGET_CUBEMAP || tgt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) && na % 6) {
+        if (img3d || a0 >= dmax / 6 || na > dmax / 6 - a0) return VK_NULL_HANDLE;
+        a0 *= 6; na *= 6;
+    }
+    // Do not clip a cube range into a different valid cube, or fill absent faces.
+    if ((tgt == NVN_TEXTURE_TARGET_CUBEMAP || tgt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) &&
+        (a0 >= dmax || na > dmax - a0)) return VK_NULL_HANDLE;
+    // PEANUTS(upstream-candidate) end
     if (l0 >= im->levels || a0 >= dmax) return VK_NULL_HANDLE;
     if (l0 + nl > im->levels) nl = im->levels - l0;
     if (a0 + na > dmax) na = dmax - a0;
@@ -3732,7 +3747,6 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
         if (g_fb_lv[i] >= l0 && g_fb_lv[i] - l0 < nl) t_fb_loop |= im->f.kind >= 3 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;   // PEANUTS: a feedback loop (above)
     }
     // PEANUTS(upstream-candidate) end
-    int tgt = v && v->set_target ? v->target : e->t.d.target;
     VkComponentMapping m = {0};
     if (storage) nl = 1;
     else if (v && v->set_swizzle) m = (VkComponentMapping){swz1(v->swz[0]), swz1(v->swz[1]), swz1(v->swz[2]), swz1(v->swz[3])};
