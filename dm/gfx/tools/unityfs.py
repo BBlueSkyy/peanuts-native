@@ -33,30 +33,74 @@ def _decomp(raw, size, kind):
 def _cstr(d, p):
     e = d.index(b'\0', p); return d[p:e].decode('utf-8', 'replace'), e + 1
 
-def bundle_files(d):
-    """UnityFS bundle → [(path, bytes)]"""
+# PEANUTS(upstream-candidate) begin: index compressed blocks without inflating streamed audio/texture nodes.
+def _bundle_index(d):
     if d[:8] != b'UnityFS\0': raise ValueError('not UnityFS')
     fmt = struct.unpack_from('>I', d, 8)[0]
     _, p = _cstr(d, 12); _, p = _cstr(d, p)
     size, csz, usz, flags = struct.unpack_from('>qIII', d, p); p += 20
+    if size != len(d) or not 0 < csz <= size: raise ValueError('UnityFS: invalid bundle size')
     if fmt >= 7: p = (p + 15) & ~15
     if flags & 0x80: info_raw = d[len(d) - csz:]
     else: info_raw = d[p:p + csz]; p += csz
     info = _decomp(info_raw, usz, flags & 0x3f)
+    if len(info) != usz: raise ValueError('UnityFS: wrong decoded index size')
     q = 16; nb = struct.unpack_from('>i', info, q)[0]; q += 4
+    if nb < 0 or nb > (len(info) - q) // 10: raise ValueError('UnityFS: invalid block count')
     blocks = []
     for _ in range(nb):
         u, c, f = struct.unpack_from('>IIH', info, q); q += 10; blocks.append((u, c, f))
     nn = struct.unpack_from('>i', info, q)[0]; q += 4
+    if nn < 0 or nn > (len(info) - q) // 21: raise ValueError('UnityFS: invalid node count')
     nodes = []
     for _ in range(nn):
         off, sz, f = struct.unpack_from('>qqI', info, q); q += 20
         name, q = _cstr(info, q); nodes.append((off, sz, name))
     if flags & 0x200: p = (p + 15) & ~15   # BlockInfoNeedPaddingAtStart
-    out = bytearray()
+    end = len(d) - csz if flags & 0x80 else len(d)
+    total = 0; indexed = []
     for u, c, f in blocks:
-        out += _decomp(d[p:p + c], u, f & 0x3f); p += c
+        if u <= 0 or c <= 0 or p + c > end: raise ValueError('UnityFS: invalid block range')
+        indexed.append((total, u, p, c, f)); total += u; p += c
+    for off, sz, name in nodes:
+        if off < 0 or sz < 0 or off + sz > total: raise ValueError(f'UnityFS: invalid node range: {name}')
+    return indexed, nodes
+
+def bundle_files(d):
+    """UnityFS bundle → [(path, bytes)]; full contents for callers that need every node."""
+    blocks, nodes = _bundle_index(d)
+    out = bytearray()
+    for _, u, p, c, f in blocks:
+        raw = _decomp(d[p:p + c], u, f & 0x3f)
+        if len(raw) != u: raise ValueError('UnityFS: wrong decoded block size')
+        out += raw
     return [(name, bytes(out[off:off + sz])) for off, sz, name in nodes]
+
+def serialized_bundle_files(d):
+    """Yield serialized nodes one at a time; retain only one decompressed block between reads.
+    Probe actual headers, not file extensions: resource streams have arbitrary names.
+    The compressed input and the current serialized node remain in memory, never the whole bundle.
+    """
+    import bisect
+    blocks, nodes = _bundle_index(d)
+    starts = [b[0] for b in blocks]
+    cached, raw = -1, b''
+    def read(off, size):
+        nonlocal cached, raw
+        out = bytearray()
+        while size:
+            i = bisect.bisect_right(starts, off) - 1
+            base, u, p, c, f = blocks[i]
+            if i != cached:
+                raw = _decomp(d[p:p + c], u, f & 0x3f); cached = i
+                if len(raw) != u: raise ValueError('UnityFS: wrong decoded block size')
+            n = min(size, base + u - off)
+            out += raw[off - base:off - base + n]; off += n; size -= n
+        return bytes(out)
+    for off, size, name in nodes:
+        if size >= 48 and is_serialized(read(off, 48), size):
+            yield name, read(off, size)
+# PEANUTS(upstream-candidate) end
 
 def common_strings(image):
     """Unity's common string table in the game's main → {offset: string}"""
@@ -411,14 +455,14 @@ def _tables(d, common, want, trees):
         objs.append((pid, start, size, ti))
     return le, doff, tlist, objs
 
-def is_serialized(d):
+def is_serialized(d, size=None):   # PEANUTS: a bundle node can be probed from its header and indexed size.
     """does it look like a serialized file (big-endian header: format 17..22; from 22 the sizes follow +0x14)"""
     if len(d) < 48: return False
     ver = struct.unpack_from('>I', d, 8)[0]
     if not 17 <= ver <= 22 or d[16] not in (0, 1): return False
     if ver >= 22: msz, fsz, doff = struct.unpack_from('>Iqq', d, 20)
     else: msz, fsz, _, doff = struct.unpack_from('>IIII', d, 0)
-    return fsz == len(d) and 0 < msz < fsz and doff <= fsz
+    return fsz == (len(d) if size is None else size) and 0 < msz < fsz and doff <= fsz   # PEANUTS: header-only probe.
 
 def shader_programs(sh, only=None):
     """Shader object → yields (platform, subprogram index, subprogram bytes); only = the subprogram indices to yield (None: all)"""

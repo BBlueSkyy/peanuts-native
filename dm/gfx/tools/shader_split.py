@@ -3615,7 +3615,7 @@ def unity_shaders(d, label, out, trees):
     import unityfs
     if COMMON is None: red(f'{label}: a Unity asset, but main has no Unity common string table')
     pairs = set(); empty = []   # PEANUTS(upstream-candidate): empty = the subprograms without code (below)
-    sers = unityfs.bundle_files(d) if d[:8] == b'UnityFS\0' else [('', d)]
+    sers = unityfs.serialized_bundle_files(d) if d[:8] == b'UnityFS\0' else [('', d)]   # PEANUTS: skip resource streams; one serialized node in memory.
     for node, x in sers:
         if not unityfs.is_serialized(x): continue
         for cid, pid, o in unityfs.serialized_objects(x, COMMON, {unityfs.CLASS_SHADER}, trees):
