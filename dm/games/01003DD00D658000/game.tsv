@@ -1,0 +1,46 @@
+# PEANUTS: experimental Bulletstorm 1.0.0 profile; 30 FPS reported on Moto G100.
+# Memory and module defaults are from the real SDK 6.4.2 survey.
+# ---- Identity ----
+title_id	01003DD00D658000
+program_id	01003DD00D658000
+
+# ---- App ----
+name	Bulletstorm: Duke of Switch Edition
+ipa	Bulletstorm.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v0	1.0.0	main=32fc35df1c50e1f139b180e1c938db97	subsdk0=16577266bb9797abf6029f85025f6d35	sdk=184751379007f9c50fc96ba4d26a5dca
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	StormGame/CookedSwitch/Startup.xxx
+zip_store	.bin:.xxx:.metallib
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/StormGame/=stormgame
+shader_note	Bulletstorm UE3 LSLG shaders (partial sample; full scan during Prepare)
+# The supplied four packages are not the whole RomFS; discover and build additional keys on the device.
+shader_coverage	partial
+
+# PEANUTS begin: optional 60 FPS, exact main build; keep 30 as the default.
+# Kirby567fan's IPS32 offset 0x10265cc includes the 0x100-byte NSO header.
+# Only change the NVN interval request, not UE3's measured delta or movie clocks.
+# Applied in anonymous memory before RX sealing; no pack rewrite or new shaders.
+fps_limit	30
+fps_limit_min	30
+fps_modes	30,60
+fps_plan	32fc35df1c50e1f139b180e1c938db97	m0x10264cc	e8031f32	e8030032
+# PEANUTS end

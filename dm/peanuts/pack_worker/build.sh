@@ -27,3 +27,9 @@ ls -l "$DYN/_nxaes.cpython-314-aarch64-linux-android.so"
   -L"$S/lib" -lpython3.14 -Wl,-z,max-page-size=16384
 "$BIN/llvm-strip" --strip-debug "$DYN/_nxyaz0.cpython-314-aarch64-linux-android.so"
 ls -l "$DYN/_nxyaz0.cpython-314-aarch64-linux-android.so"
+
+# Strict Forge LZO1X; included in python.zip alongside the other extension modules.
+"$BIN/clang" --target=aarch64-linux-android33 -O2 -Wall -Wextra -Werror -ffile-prefix-map="$HERE"/=dm/peanuts/pack_worker/ -ffile-prefix-map="$INC"/=python3.14/ -fPIC -shared -I"$INC" -o "$DYN/_nxlzo.cpython-314-aarch64-linux-android.so" "$HERE/nxlzo.c" \
+  -L"$S/lib" -lpython3.14 -Wl,-z,max-page-size=16384
+"$BIN/llvm-strip" --strip-debug "$DYN/_nxlzo.cpython-314-aarch64-linux-android.so"
+ls -l "$DYN/_nxlzo.cpython-314-aarch64-linux-android.so"

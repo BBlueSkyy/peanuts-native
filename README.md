@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="status" src="https://img.shields.io/badge/release-0.1.10-brightgreen"> <!-- PEANUTS -->
+  <img alt="status" src="https://img.shields.io/badge/release-0.1.11-brightgreen"> <!-- PEANUTS -->
   <img alt="license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue">
   <img alt="platform" src="https://img.shields.io/badge/platform-Android%2013%2B-green">
 </p>
@@ -36,7 +36,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.1.11 includes 162 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -44,6 +44,7 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | Advance Wars 1+2: Re-Boot Camp | `0100300012F2A000` | 1.0.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | AI: THE SOMNIUM FILES - nirvanA Initiative | `0100713016CCC000` | 1.0.2 | No |  |
 | Animal Crossing: New Horizons | `01006F8002326000` | 3.0.3 | Yes |  |
+| Assassin's Creed: The Rebel Collection | `010044700DEB0000` | 1.0.0 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | ASTLIBRA Revision | `0100F8D01A06E000` | 1.1.0 | No | <a href="https://github.com/ydorb-design"><img src="https://img.shields.io/badge/ydorb--design-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ydorb-design"></a> |
 | Astral Chain | `01007300020FA000` | 1.0.1 | No |  |
 | BALL x PIT | `010086A022444000` | 1.293, 1.308 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
@@ -54,6 +55,8 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | Bayonetta 3 | `01004A4010FEA000` | 1.2.0 | No |  |
 | Bluey: The Videogame | `01008C2019598000` | 1.0.13 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Broforce | `010060A00B53C000` | 1.1.3167 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
+| Bulletstorm: Duke of Switch Edition | `01003DD00D658000` | 1.0.0 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
+| Burnout Paradise Remastered | `0100DBF01000A000` | 1.0.0 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Captain Toad: Treasure Tracker | `01009BF0072D4000` | 1.4.2 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Captain Tsubasa 2: World Fighters | `01009720213B0000` | 1.0.6 | No |  |
 | Captain Tsubasa: Rise of New Champions | `0100EAE010560000` | 1048576 | No |  |
@@ -72,7 +75,7 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | Dispatch | `01008BA02525A000` | 1.0.19657 | No | <a href="https://github.com/delusional-png"><img src="https://img.shields.io/badge/delusional--png-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="delusional-png"></a> |
 | Donkey Kong Country Returns HD | `01009D901BC56000` | 1.1.0 | No | <a href="https://github.com/aaron4567891-prog"><img src="https://img.shields.io/badge/aaron4567891--prog-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aaron4567891-prog"></a> |
 | Double Dragon Revive | `01006AE02236C000` | 1.0.0, N1.10 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
-| DRAGON BALL FIGHTERZ | `0100A250097F0000` | 1.0.0 | No | <a href="https://github.com/dnyan007"><img src="https://img.shields.io/badge/dnyan007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="dnyan007"></a> |
+| DRAGON BALL FIGHTERZ | `0100A250097F0000` | 1.0.0, 01.50 | No | <a href="https://github.com/dnyan007"><img src="https://img.shields.io/badge/dnyan007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="dnyan007"></a> |
 | DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET | `010051C0134F8000` | 1.70 | No |  |
 | DRAGON BALL: Sparking! ZERO | `010035F022078000` | 1.0.0, 2.0.76 | No | <a href="https://github.com/dnyan007"><img src="https://img.shields.io/badge/dnyan007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="dnyan007"></a> |
 | DRAGON QUEST III HD-2D Remake | `01003E601E324000` | 1.1.2 | Yes |  |
@@ -111,6 +114,7 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | Metroid Dread | `010093801237C000` | 2.1.0 | Yes |  |
 | Metroid Prime Remastered | `010012101468C000` | 1.0.0 | Yes | <a href="https://github.com/raptaml"><img src="https://img.shields.io/badge/raptaml-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="raptaml"></a> |
 | Mighty Morphin Power Rangers: Rita's Rewind | `0100CAC01C2E4000` | 1.0.7 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
+| Milk inside a bag of milk and Milk outside a bag of milk | `0100DBA0193F6000` | 1.0, 1.1 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Mina the Hollower | `0100DCD01F306000` | 1.0.0 | No |  |
 | Minecraft Dungeons II | `0100A7C01B792000` | 1.1.3.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Monster Sanctuary | `0100A0F00DA68000` | 2.1.0 | Yes |  |
@@ -121,6 +125,7 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | New Pokémon Snap | `0100F4300BF2C000` | v0 | No | <a href="https://github.com/ssv0225"><img src="https://img.shields.io/badge/ssv0225-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ssv0225"></a> |
 | NieR:Automata The End of YoRHa Edition (Asian release) | `0100B8E016F76000` | 1.0.3 | No |  |
 | No More Heroes 3 | `01007C600EB42000` | 1.1.1 | No |  |
+| Oceanhorn 2: Knights of the Lost Realm | `01006CB010840000` | 1.1 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | OCTOPATH TRAVELER | `010057D006492000` | 1.0.5 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
 | OCTOPATH TRAVELER 0 | `01005270232F2000` | 1.0.5 | Yes |  |
 | OCTOPATH TRAVELER II | `0100A3501946E000` | 1.1.1 | No | <a href="https://github.com/zelkibuilds"><img src="https://img.shields.io/badge/zelkibuilds-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="zelkibuilds"></a> |
@@ -128,6 +133,7 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | One Piece Odyssey Deluxe Edition | `0100D9601A994000` | 1.0.0 | No |  |
 | One Piece: Pirate Warriors 4 | `01008FE00E2F6000` | 1.0.0, 1.8.7 | No |  |
 | Ori and the Will of the Wisps | `01008DD013200000` | 1.2.1 | No |  |
+| Outlast 2 | `0100DE70085E8000` | 1.0.0 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Paper Mario: The Thousand-Year Door | `0100ECD018EBE000` | 1.0.1 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Pepper Grinder | `0100B98019068000` | 1.0.4 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
 | Persona 5 Royal | `01005CA01580E000` | 1.0.2 | Yes |  |
@@ -152,6 +158,7 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | Pokémon Violet | `01008F6008C5E000` | 4.0.0 | No |  |
 | Pokémon: Let's Go, Eevee! | `0100187003A36000` | 1.0.2 | No | <a href="https://github.com/fireworksordie"><img src="https://img.shields.io/badge/fireworksordie-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="fireworksordie"></a> |
 | Pokémon: Let's Go, Pikachu! | `010003F003A34000` | 1.0.2 | No | <a href="https://github.com/fireworksordie"><img src="https://img.shields.io/badge/fireworksordie-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="fireworksordie"></a> |
+| Red Dead Redemption | `01007820196A6000` | 1.0.0, 1.0.4, 1.0.7 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Resident Evil 4 | `010099A00BC1E000` | 131072 | Yes |  |
 | Resident Evil 6 | `01002A000CD48000` | 2.0.0 | No | <a href="https://github.com/aldotms89"><img src="https://img.shields.io/badge/aldotms89-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aldotms89"></a> |
 | Sea of Stars | `01008C0016544000` | 1.0.45861, 2.0.59001, 3.0.60151 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
@@ -160,12 +167,14 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 | Star Ocean The Second Story R | `010065301A2E0000` | 1.1.0 | Yes |  |
 | STEINS;GATE RE:BOOT | `01008BC024FDE000` | 1.0.3, 1.0.4 | No | <a href="https://github.com/skyhong2002"><img src="https://img.shields.io/badge/skyhong2002-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="skyhong2002"></a> |
 | STORY OF SEASONS: Grand Bazaar | `0100DAE01E4C8000` | v655360 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
+| Stranded Deep | `01004F4014C62000` | 1.03 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Stray | `010075101EF84000` | 1.0.0 | No | <a href="https://github.com/dnyan007"><img src="https://img.shields.io/badge/dnyan007-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="dnyan007"></a> |
 | Super Mario 3D World + Bowser's Fury | `010028600EBDA000` | 1.2.2 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Super Mario Bros. Wonder | `010015100B514000` | 1.2.1 | Yes |  |
 | Super Mario Odyssey | `0100000000010000` | 1.4.1 | Yes |  |
 | Super Mario RPG | `0100BC0018138000` | 1.0.1 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Super Smash Bros. Ultimate | `01006A800016E000` | 13.0.5 | No | <a href="https://github.com/bryan-era24"><img src="https://img.shields.io/badge/bryan--era24-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="bryan-era24"></a> |
+| Team Sonic Racing | `010092B0091D0000` | 1.0.3 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Tetris Effect: Connected | `0100DE501433A000` | 2.0.2.2 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | The Binding of Isaac: Afterbirth+ | `010021C000B6A000` | 1.7.9b | Yes |  |
 | THE HOUSE OF THE DEAD 2: Remake | `01007A3024D10000` | 1.0.0, 1.0.2 | No | <a href="https://github.com/Sed-El"><img src="https://img.shields.io/badge/Sed--El-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Sed-El"></a> |
@@ -196,7 +205,7 @@ Peanuts Native 0.1.10 includes 153 games. The Companion column shows whether a g
 
 <!-- PEANUTS end: the Supported games table -->
 
-0.1.10 was checked on an AYN Thor (Adreno 740, Turnip 27.0.0-R2): Super Mario Odyssey, Mario Kart 8 Deluxe, Metroid Dread, Animal Crossing: New Horizons and Kirby's Return to Dream Land Deluxe played at 60 fps, and Hades II at 120 fps straight from its NSP. <!-- PEANUTS: what this release was checked on -->
+0.1.11 was checked on an AYN Thor (Adreno 740): the update kept every built game and setting and opened straight on Home. Tomodachi Life: Living the Dream was built on the phone, stopped, stayed stopped through a restart of the app, and then finished, and the build kit download, Build all and Free up space did what they say. <!-- PEANUTS: what this release was checked on -->
 
 ## Features <!-- PEANUTS -->
 
@@ -212,7 +221,7 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | .pchtxt patches | Applied as they are, no PC and no IPS, and Ryujinx zips install as they are packed. | [davdxpx](https://github.com/davdxpx) | #1092 |
 | A mod's own shaders | Models and effects a mod brings draw completely, its shaders are translated once. | [davdxpx](https://github.com/davdxpx) | #1147 |
 | amiibo | A stand of the host's own with no keys, the amiibo area of a game's page with import, and the card, tab and show while a game looks for one. | [davdxpx](https://github.com/davdxpx) | #711 to #713, #1329 |
-| App updates | A page with the whole notes, a download that goes on where it stopped, every failure in words, and a Changelog in Settings. | [davdxpx](https://github.com/davdxpx) | #1344, #1345 |
+| App updates | A page with the whole notes, a download that goes on where it stopped, every failure in words, and a Changelog in Settings. Hotfix versions and a Beta channel: the update page marks a beta, and the switch works at once. | [davdxpx](https://github.com/davdxpx) | #1344, #1345, #1481, #1502 |
 | Build from the game page | Base, update and DLC as cards, the Builds page that follows every build, a percent that follows the time, Only while charging and Overnight. | [davdxpx](https://github.com/davdxpx) | #1037, #1039, #1131 |
 | Build kit versions | Every game's build kit says what each of its versions brought and who made it. | [davdxpx](https://github.com/davdxpx) | #1347 |
 | Build kits | Each game's tables as a signed kit with no code in it, fetched only once the player allows it, for an app of 35 MB instead of 86. | [davdxpx](https://github.com/davdxpx) | #1104, #1140, #1228, #1261 |
@@ -220,15 +229,15 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | Building from .nsz and .xcz | Compressed files in the app and in the desktop builder, rebuilt below the reader. | [davdxpx](https://github.com/davdxpx) | #186 |
 | Cheats after a game update | A cheat file keeps working on a newer version of the game: each place is found again by the code around it and checked before a cheat writes there. | [davdxpx](https://github.com/davdxpx) | #677 |
 | Cheats for every game | Code cheats on Android, live status and reload, import of zip, txt and folders in every common layout, the Mods & Cheats page, the in-game tab and number fields. | [davdxpx](https://github.com/davdxpx) | #436 to #441 |
-| Code mods with hooks | exlaunch modules start and their hooks work (Pokémon Compass), and Cobalt for Fire Emblem Engage gets an SD card and its plugins. | [davdxpx](https://github.com/davdxpx) | #1101, #1133 |
+| Code mods with hooks | exlaunch modules start, their hooks work and the Mods card says so (Pokémon Compass), and Cobalt for Fire Emblem Engage gets an SD card and its plugins. | [davdxpx](https://github.com/davdxpx) | #1101, #1133, #1497 |
 | Companion versions | A page for each version with its notes as text, and a companion screen without system bars or a frozen Back. | [davdxpx](https://github.com/davdxpx) | #104, #191 |
 | Companions on every device | From the in-game menu, beside the game with a controller, on a TV, and Settings, Screens that fits the device. | [davdxpx](https://github.com/davdxpx) | #1134, #1146, #1200 |
 | Crash-safe saves | A save is written in place with a recovery journal, and only changed files are copied. | [vhoxha08](https://github.com/vhoxha08) | #732, #733 |
-| CTGP Deluxe in Mario Kart 8 Deluxe | Converts the original download on the device: all 64 tracks, 16 extra cups beside the game's own, title screen, speedometer, second music, song titles, records and trophies of their own. | [davdxpx](https://github.com/davdxpx) | #1135, #1256 |
+| CTGP Deluxe in Mario Kart 8 Deluxe | Converts the original download on the device: all 64 tracks, 16 extra cups beside the game's own, title screen, speedometer, second music, song titles, records and trophies of their own. Add again and a picked atmosphere folder never make a second copy. | [davdxpx](https://github.com/davdxpx) | #1135, #1256, #1489, #1493 |
 | DLC mods and the order of mods | A mod for a DLC changes that DLC, and you choose which mod wins. | [davdxpx](https://github.com/davdxpx) | #1091, #1253 |
 | EGL and OpenGL ES | Forwarded on Android and shared with NVN, for STORM CONNECTIONS. | [tapionallanaire](https://github.com/tapionallanaire) | #843, #844, #847, #850, #853 |
 | Faster shader split and rewrite | Yaz0 in C (Mario Kart 8 Deluxe's split from 8:09 to 16 s on the phone), the walk of a .nup by its nodes, and the code rewrite on the fast cores. | [davdxpx](https://github.com/davdxpx) | #150 |
-| First-run setup | One question at a time, and the peanut cracks open as you go. | [davdxpx](https://github.com/davdxpx) | #698 |
+| First-run setup | One question at a time, and the peanut cracks open as you go. After an update Set up works and built games stay, and a phone whose folder picker shows nothing has a way past. | [davdxpx](https://github.com/davdxpx) | #698, #1464, #1504 |
 | From the big app to the small one | Built games keep playing without a kit and without internet, and the first build asks in plain words. | [davdxpx](https://github.com/davdxpx) | #1346 |
 | Frontends | The Frontend folder for Cocoon and others, and covers and banners from ES-DE and Cocoon. | [davdxpx](https://github.com/davdxpx) | #681, #1137 |
 | Game page | The game at the left and its areas at the right, the same on phones, explained on the second screen, opened with a quick Y, with the shader update as one quiet line. | [davdxpx](https://github.com/davdxpx) | #445 to #447, #704, #840 |
@@ -242,7 +251,7 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | Load NSP and XCI directly | Uncompressed files build and play in place, without a second copy. | [tapionallanaire](https://github.com/tapionallanaire) | #1183 |
 | Menu sounds | A soft tone for each step, choice and Play, with one switch shared with the in-game menus. | [davdxpx](https://github.com/davdxpx) | #1019 |
 | Mod kits | A ported mod's conversion as a signed kit with versions, What's new, Update and Go back, CTGP Deluxe first. | [davdxpx](https://github.com/davdxpx) | #1343 |
-| Peanuts Local | Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. | [davdxpx](https://github.com/davdxpx) | #1221 to #1226 |
+| Peanuts Local | Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. | [davdxpx](https://github.com/davdxpx) | #1221 to #1226, #1483, #1505 |
 | Play beside other apps' sound | Music or a video goes on while a game runs. | [beep124214eaw](https://github.com/beep124214eaw) | #819 |
 | Pop-ups | Short messages that slide in over the game and go on their own. | [davdxpx](https://github.com/davdxpx) | #1139 |
 | Save cheats as a ZIP | The cheats you added leave the app again, byte for byte, in the folders a Switch with Atmosphère reads. | [davdxpx](https://github.com/davdxpx) | #1330 |
@@ -252,14 +261,14 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 | Share build log | One zip with everything a build left. | [davdxpx](https://github.com/davdxpx) | #139 |
 | Smooth Experience | Games start with their cover instead of logs and notices, and tester messages only in Developer view. | [davdxpx](https://github.com/davdxpx) | #852 |
 | Sort on Home | By last played, name, recently added and play time. | [intermission88](https://github.com/intermission88) | #557 |
-| Stats on the bottom screen | Play time, the stats page, its console mode and frame rate cap, and its new look. | [intermission88](https://github.com/intermission88) | #282, #289, #523, #955 to #957 |
+| Stats on the bottom screen | Play time, the stats page, its console mode and frame rate cap, and its new look. | [intermission88](https://github.com/intermission88) | #282, #289, #523, #955 to #957, #1410 |
 | Swap screens | The game on the other display and the companion on the built-in one, also after Recents. | [davdxpx](https://github.com/davdxpx) | #136 |
 | The builder for PC, Mac and Linux | With packs on every thread on Windows, and Oodle and Unreal shaders on macOS and Apple Silicon. | [intermission88](https://github.com/intermission88) | #13, #70, #72, #328, #481, #889 |
 | The cover lifts into the game | It grows out of Home into the start screen. | [davdxpx](https://github.com/davdxpx) | #1099 |
 | The CRT filter | Scanlines, CRT and Curved CRT, live from the in-game menu. | [danielcamilo1](https://github.com/danielcamilo1) | #397 |
 | The launcher on the second screen | The focused game, its build or the logo on the bottom screen, with motion, a start page and the pad's buttons. | [davdxpx](https://github.com/davdxpx) | #94 |
 | The overlay | A live frame-time graph, 1% low and chip temperature. | [intermission88](https://github.com/intermission88) |  |
-| The overlay's pill | And an overlay that hides while the stats page shows. | [intermission88](https://github.com/intermission88) | #516, #538 |
+| The overlay's pill | And an overlay that hides while the stats page shows, the in-game menu's look, and its settings on one row each. | [intermission88](https://github.com/intermission88) | #516, #538, #1201, #1419 |
 | Themes and pictures | Ten themes beside Classic over both screens, and a cover and banner of your own for every game. | [davdxpx](https://github.com/davdxpx) | #1095, #1107 |
 | TV and monitors | A TV is never taken for the second screen, Play on the TV is a choice, and the AYN Odin 2's hidden screen is not used. | [davdxpx](https://github.com/davdxpx) | #407, #1217, #1342 |
 | Update found | A newer update or DLC beside a built game says so on its cover, and one tap builds it in. | [davdxpx](https://github.com/davdxpx) | #150 |
@@ -366,16 +375,14 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 <!-- PEANUTS begin: the contributors, written by peanuts/scripts/credits.py from peanuts/contributors.tsv. Edit that file, not this part -->
 
-<details>
-<summary><b>intermission88</b></summary>
-
-[github.com/intermission88](https://github.com/intermission88)
+#### [intermission88](https://github.com/intermission88)
 
 - **Brought to Peanuts Native:** 13 Sentinels: Aegis Rim, Advance Wars 1+2: Re-Boot Camp, Captain Toad: Treasure Tracker, Digimon Story Time Stranger, EA Sports FC 27, Kirby and the Forgotten Land, Kirby Star Allies, Kirby's Return to Dream Land Deluxe, LEGO 2K Drive, LEGO CITY UNDERCOVER, LEGO MARVEL Super Heroes, Mario Kart 8 Deluxe, Minecraft Dungeons II, STORY OF SEASONS: Grand Bazaar, Super Mario 3D World + Bowser's Fury, Super Mario RPG, Tetris Effect: Connected, Tomodachi Life: Living the Dream, WarioWare: Get It Together!
 - **The builder for PC, Mac and Linux:** With packs on every thread on Windows, and Oodle and Unreal shaders on macOS and Apple Silicon. (#13, #70, #72, #328, #481, #889)
-- **Stats on the bottom screen:** Play time, the stats page, its console mode and frame rate cap, and its new look. (#282, #289, #523, #955 to #957)
-- **The overlay's pill:** And an overlay that hides while the stats page shows. (#516, #538)
+- **Stats on the bottom screen:** Play time, the stats page, its console mode and frame rate cap, and its new look. (#282, #289, #523, #955 to #957, #1410)
+- **The overlay's pill:** And an overlay that hides while the stats page shows, the in-game menu's look, and its settings on one row each. (#516, #538, #1201, #1419)
 - **Sort on Home:** By last played, name, recently added and play time. (#557)
+- **Graphics:** The CRT filter's Dot matrix and LCD3x looks, and the filter on the bottom screen's companion too. (#1543, #1548)
 - **Project:** The guide for adding a game (`peanuts/docs/NEW-GAME.md`). (#34)
 - **Graphics:** Multisample resolves into a smaller texture, Resolution scale for integer targets, images viewed in the format the shader declares, and movie colours by the stream. (#629, #734, #962, #1094)
 - **Speed:** Kirby and the Forgotten Land's frame limits on its own clock, caps for games that pace by whole refreshes, and a lock that can spin before it sleeps. (#624, #963, #992)
@@ -384,16 +391,11 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **The overlay:** A live frame-time graph, 1% low and chip temperature.
 - **Games:** Kirby's frame stalls through texture placement, Mario Kart 8 Deluxe packs with update 4.0.1, Tomodachi Life on the AYN Thor, Digimon Story Time Stranger's errors and Tetris Effect's launch crash. (#40, #86, #114)
 
-</details>
-
-<details>
-<summary><b>davdxpx</b></summary>
-
-[github.com/davdxpx](https://github.com/davdxpx)
+#### [davdxpx](https://github.com/davdxpx)
 
 - **Brought to Peanuts Native:** Tomodachi Life: Living the Dream
-- **Peanuts Local:** Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. (#1221 to #1226)
-- **CTGP Deluxe in Mario Kart 8 Deluxe:** Converts the original download on the device: all 64 tracks, 16 extra cups beside the game's own, title screen, speedometer, second music, song titles, records and trophies of their own. (#1135, #1256)
+- **Peanuts Local:** Local wireless play on the same Wi-Fi: the co-op module, the host's side, player IDs, rooms to host and join, the Players tab with Remove, and the guide. Big packets go over the room's own link, and every player runs on the host's clock, so phones with different screens stay in step. (#1221 to #1226, #1483, #1505)
+- **CTGP Deluxe in Mario Kart 8 Deluxe:** Converts the original download on the device: all 64 tracks, 16 extra cups beside the game's own, title screen, speedometer, second music, song titles, records and trophies of their own. Add again and a picked atmosphere folder never make a second copy. (#1135, #1256, #1489, #1493)
 - **amiibo:** A stand of the host's own with no keys, the amiibo area of a game's page with import, and the card, tab and show while a game looks for one. (#711 to #713, #1329)
 - **Home:** Five views, the phone dock, filter tabs only where there are games, Continue and New, the jump by letter, the tablet split, the pad's own buttons, and long libraries that stay quick. (#897, #1115)
 - **Themes and pictures:** Ten themes beside Classic over both screens, and a cover and banner of your own for every game. (#1095, #1107)
@@ -409,11 +411,15 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Share build log:** One zip with everything a build left. (#139)
 - **Import pack:** A pack made on a computer or another phone, before the first build. (#260, #404)
 - **Builds:** One packer job at a time, XCI files read from their secure partition (Hyrule Warriors: Age of Calamity), damaged files named at the import, one progress bar for every build, about 10 MB less app, and the pack's pairs made on the phone. (#151, #404, #764, #1089)
+- **Builds:** The 0.1.11 hotfix: Hogwarts Legacy and other big games find their shaders without running out of memory, Xenoblade Chronicles: Definitive Edition and Hades build on the phone again, DLC of a newer key generation imports, a stopped build offers the kit download and says where and why it stopped, and a game's page no longer stalls. Sparking! ZERO's code rewrite runs first and alone again, a stopped build stays stopped after a restart, Pause and Build all say what they do, and the build kit download shows how far it is, with Hide and Cancel. (#1474, #1475, #1477, #1478, #1484, #1506, #1508, #1510, #1514, #1518, #1523, #1528, #1529)
+- **Storage:** Clear storage says what goes first and shows that it counts, Free up space says that it deletes, and backups leave out the keys. (#1485, #1520, #1530)
+- **Builds:** A build that fails says why, with an ID of its own and Retry only where a retry can help; a game that closes is told by where it happened, and crash logs name the game's thread and the code it was in. (#1498, #1500, #1501)
+- **App:** Allow file access as one row on Home, and a companion's Remove, its versions list, a mod's switch and an amiibo import that show they are working. (#1522, #1531, #1532)
 - **Cheats for every game:** Code cheats on Android, live status and reload, import of zip, txt and folders in every common layout, the Mods & Cheats page, the in-game tab and number fields. (#436 to #441)
 - **Cheats after a game update:** A cheat file keeps working on a newer version of the game: each place is found again by the code around it and checked before a cheat writes there. (#677)
 - **Save cheats as a ZIP:** The cheats you added leave the app again, byte for byte, in the folders a Switch with Atmosphère reads. (#1330)
 - **Mod kits:** A ported mod's conversion as a signed kit with versions, What's new, Update and Go back, CTGP Deluxe first. (#1343)
-- **Code mods with hooks:** exlaunch modules start and their hooks work (Pokémon Compass), and Cobalt for Fire Emblem Engage gets an SD card and its plugins. (#1101, #1133)
+- **Code mods with hooks:** exlaunch modules start, their hooks work and the Mods card says so (Pokémon Compass), and Cobalt for Fire Emblem Engage gets an SD card and its plugins. (#1101, #1133, #1497)
 - **.pchtxt patches:** Applied as they are, no PC and no IPS, and Ryujinx zips install as they are packed. (#1092)
 - **A mod's own shaders:** Models and effects a mod brings draw completely, its shaders are translated once. (#1147)
 - **DLC mods and the order of mods:** A mod for a DLC changes that DLC, and you choose which mod wins. (#1091, #1253)
@@ -425,11 +431,11 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Settings:** Ten sections, one search, the bottom screen that explains each row, About with Peanuts cracked, and an icon of its own for every row and folder. (#312, #315, #405, #827, #1118)
 - **Users and Miis:** Users with pictures, Miis drawn from your own firmware, an editor, import from other emulators, and the question Who's playing? at the start. (#321, #400)
 - **Saves for each user:** The Saves tab and Settings work on the save of the user you pick, and a save can be copied to another user. (#432, #442)
-- **First-run setup:** One question at a time, and the peanut cracks open as you go. (#698)
+- **First-run setup:** One question at a time, and the peanut cracks open as you go. After an update Set up works and built games stay, and a phone whose folder picker shows nothing has a way past. (#698, #1464, #1504)
 - **Several game folders:** Games, updates and DLC from the phone and the SD card in one library. (#696, #1024)
 - **Frontends:** The Frontend folder for Cocoon and others, and covers and banners from ES-DE and Cocoon. (#681, #1137)
 - **Menu sounds:** A soft tone for each step, choice and Play, with one switch shared with the in-game menus. (#1019)
-- **App updates:** A page with the whole notes, a download that goes on where it stopped, every failure in words, and a Changelog in Settings. (#1344, #1345)
+- **App updates:** A page with the whole notes, a download that goes on where it stopped, every failure in words, and a Changelog in Settings. Hotfix versions and a Beta channel: the update page marks a beta, and the switch works at once. (#1344, #1345, #1481, #1502)
 - **GPU driver page:** Picking and adding a driver, and Mali phones pointed to a PanVK build that can run games. (#106, #296)
 - **The launcher on the second screen:** The focused game, its build or the logo on the bottom screen, with motion, a start page and the pad's buttons. (#94)
 - **Swap screens:** The game on the other display and the companion on the built-in one, also after Recents. (#136)
@@ -444,12 +450,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Issue forms and the game catalog:** Seven forms and the Supported games table from one source, kept up to date by themselves. (#175)
 - **Project:** Reviews of pull requests and answers to issues, the publishing checks in CI and for a contributor's clone, the pull request template, tests that never reach the real repository, the list of protected files, the launcher icon, and this list. (#102, #1111 to #1113, #1129, #1262, #1337)
 
-</details>
-
-<details>
-<summary><b>tapionallanaire</b></summary>
-
-[github.com/tapionallanaire](https://github.com/tapionallanaire)
+#### [tapionallanaire](https://github.com/tapionallanaire)
 
 - **Brought to Peanuts Native:** Batman: Arkham Knight, CRISIS CORE –FINAL FANTASY VII– REUNION, Double Dragon Revive, DRAGON QUEST VII Reimagined, FANTASIAN Neo Dimension, FANTASY LIFE i: The Girl Who Steals Time, Hogwarts Legacy, NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS, NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS (US release), The Legend of Heroes: Trails through Daybreak II, Trails in the Sky 1st Chapter, Trails in the Sky 2nd Chapter, Xenoblade Chronicles 2, Xenoblade Chronicles 3, Xenoblade Chronicles: Definitive Edition
 - **Load NSP and XCI directly:** Uncompressed files build and play in place, without a second copy. (#1183)
@@ -462,8 +463,6 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Tools:** Readers for Level-5 and PH3 archives, the APK built on Windows, and the pull request readiness checks. (#54, #836, #1000, #1128)
 - **Games:** FINAL FANTASY TACTICS 1.2.0, Advance Wars 1+2's memory pool, the Unreal 4.27 allocator's page alignment, new versions of Trails in the Sky 1st Chapter and FANTASY LIFE i, and code builds and notes for DRAGON QUEST VII, CRISIS CORE and FANTASIAN. (#228, #231, #236, #575, #578, #579, #783, #800)
 - **Host:** Occlusion and flush options, and pausing a thread that waits inside the system. (#818, #1214)
-
-</details>
 
 <details>
 <summary><b>g0giberry</b></summary>
@@ -596,6 +595,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Import:** Games with more than 64 add-on files, files cut off in the copy named on the card, shaders on a microSD card, and solid .nsz files on every shared storage. (#689, #692, #697, #877)
 - **App:** Home-screen shortcuts with the whole cover, Fill only where it works, and the console's own controls that stay connected. (#701, #874, #875)
 - **Tools:** Shader libraries only with the package they were built from, and the upstream marker check. (#690, #708)
+- **Builds:** Hades and the other games without shader_groups build again, Polish and Thai only for a game that can list them, and each version once in the issue forms. (#1465, #1467, #1468)
 
 </details>
 
@@ -720,6 +720,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 - **Brought to Peanuts Native:** Mega Man Star Force Legacy Collection
 - **Graphics:** Virtual-pool buffers across the GPU and CPU paths. (#883)
 - **Host:** The two-part gesture call. (#912)
+- **Games:** Mega Man Star Force Legacy Collection's launch crash in 0.1.10. (#1527)
 
 </details>
 
@@ -995,6 +996,15 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 [github.com/virizar](https://github.com/virizar)
 
 - **Host:** Movies of older SDK 4 games. (#1302)
+
+</details>
+
+<details>
+<summary><b>BBlueSkyy</b></summary>
+
+[github.com/BBlueSkyy](https://github.com/BBlueSkyy)
+
+- **Brought to Peanuts Native:** Assassin's Creed: The Rebel Collection, Bulletstorm: Duke of Switch Edition, Burnout Paradise Remastered, Milk inside a bag of milk and Milk outside a bag of milk, Oceanhorn 2: Knights of the Lost Realm, Outlast 2, Red Dead Redemption, Stranded Deep, Team Sonic Racing
 
 </details>
 

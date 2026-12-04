@@ -1,5 +1,11 @@
 # Oceanhorn 2: Knights of the Lost Realm (`01006CB010840000`)
 
+> Current consolidation decision (2026-12-03): the owner reports Moto G100
+> validation and approves inclusion in the unified APK. Earlier investigation
+> status and observations below remain historical evidence. No fresh device run
+> was performed while adapting to upstream 0.1.11. Known graphics limitations
+> remain accepted; this integration does not assert full-game coverage.
+
 Update 1.1 (`v65536`), Unreal Engine 4.24, Nintendo SDK 10.4.1 and NVN 53.313. The host loads `main` and `sdk`.
 
 ## Memory

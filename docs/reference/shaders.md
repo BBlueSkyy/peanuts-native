@@ -372,6 +372,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Found on:** [Xenoblade Chronicles 3](../../dm/games/010074F013262000/README.md#files-and-shaders), whose note records the census and runtime key checks; [Xenoblade Chronicles 2](../../dm/games/0100E95004038000/README.md#files-and-shaders), with the same archive and standalone SLCT layouts on SDK 3.5.0; [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md#files-and-shaders), with loose containers.
 - **Format references:** [ARH1 layout](https://github.com/roccodev/ard-tools/blob/master/docs/arh1.md), [xc3_lib shader structures](https://github.com/ScanMountGoat/xc3_lib/blob/main/xc3_lib/src/spch.rs). The reader's lengths and keys were checked against the supplied game files.
 
+### A standalone SLCT read twice by Big Ant's reader
+
+- **Symptom:** every phone build of a Monolith game stops at "Making shaders for this phone" with "The app could not read 18 of the game's files", the same files on every dump (`.wimdo#SLCT@… HCPS: shader exceeds program range`). The split log says `main: 1 of its 6 control sections paired with a code area` and finds 7 shaders in `main` where the profile has 6.
+- **Cause:** `bigant_shaders` (Big Ant's shader blob, Tiebreak) runs only on a blob where no other reader found a shader, but `scan_blob` counted from after the standalone SLCT scan, so in `main` it paired one more control section beside the SLCT's. The split's table then differed from the profile's, the targeted split was dropped, and the full scan's unreadable `.wimdo` SLCTs (files no profile reads) were named as the cause.
+- **Fix:** the count is taken where `scan_blob` starts, and `main` is never read by `bigant_shaders` (it has its own readers after `scan_blob`; Tiebreak's shaders are one RomFS file). `test_monolith.py` covers both.
+- **Found on:** [Xenoblade Chronicles: Definitive Edition](../../dm/games/0100FF500E34A000/README.md#files-and-shaders) 1.1.2 in 0.1.10 (issue #1381); Xenoblade Chronicles 2, 3 and X: Definitive Edition read standalone SLCTs the same way.
+
 ### Needle shader containers in main and GFD archives
 
 - **Symptom:** the split finds no shaders, although `main` contains NVN control sections; it reports that no data record or code-address pair identifies their code areas.
@@ -2150,3 +2157,160 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Cause:** keeping the last pool and adding coarse hints does not index smaller placed ranges. This is software address translation, not a measurement of hardware GMEM cache misses.
 - **Fix (opt-in experiment):** `vk_android_mesh.py cache --page-index <keys>` replaces only the generated cold hint lookup with a 4 KiB page-to-pool candidate, preserving the hot helper path, all word loads/stores and the complete search. The host tables (switch DM_VK_PIDX) are not in this tree: without them the cache keeps the exact search. Missing/partial/out-of-window pages, invalid candidates and unavailable snapshots retain exact search. Candidates are range-checked; unordered or overlapping host intervals produce no candidates. Snapshots stay immutable until all recording and submitted uses retire. The four snapshot buffers do not add frames to the queue; pressure falls back without waiting. The mesh chain includes both the shader rewrite and host header contract, so sidecars require the matching APK. The design reference is [Anka Native](https://github.com/EddizEge/AnkaNative/blob/main/CHANGELOG_ANKA_NATIVE.md) (MIT); no implementation was copied. Its in-place reuse of a recording snapshot is unsuitable for this backend's partial submissions and is not used.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md), three heavy mesh modules on Adreno 830 / Qualcomm 891.14. Synthetic SPIR-V differential tests compare every output word and physical store against the original lookup, including fallback and boundary addresses; host tests cover page windows, overlap rejection and open/fence reuse under ASan/UBSan. Performance acceptance is recorded in the game note; default remains off.
+
+### Opening a game's page stalled into "isn't responding" while a build wrote to the SD card (Android)
+
+- **Symptom:** the app shows Android's "isn't responding" dialog when a game's page opens; the build log's `exits/anr-main.txt` has the main thread in state D at `ShaderLibs.header` ← `ShaderLibs.playable` ← `Pack.playableLibrary` ← `Pack.shaderUpdateAvailable` ← `GameSettings.shaderUpdateCard` ← `GameSettings.build` ← `GamePagePort.off`. The pack is on an SD card, and the `:pack` process is writing to the same card.
+- **Cause:** whether the optional shader update card shows was decided on the main thread, and each check reads the header of every older library of the pack. On a busy SD card one such read can take seconds.
+- **Fix:** `GameSettings.shaderUpdateCard` shows the answer last read for the pack and asks again on a worker (`dev.peanuts.ui.OffMain`, now public). When the answer changed and the page still shows the game (`MainActivity.gameSettingsAgainFor`), the page is built once more. The same answer builds nothing, so the page does not loop.
+- **Check:** `peanuts/tests/test_shader_update_off_main.py` (no file read left in the card's main-thread part; rebuilt only on a changed answer, for the game still shown). Not run on a device.
+- **Found on:** [Hades](../../dm/games/0100535012974000/README.md) on 0.1.10 (a Discord build log, Xiaomi M2102J20SG, Android 13, the game on an SD card); a launcher mechanism, for every game with an older shader library.
+
+### Geometry ViewportIndex capability
+
+- **Symptom:** SPIR-V validation rejects a geometry module declaring ViewportIndex without MultiViewport or an equivalent capability.
+- **Cause:** the translated builtin survives the geometry post-pass without its required declaration.
+- **Fix:** add only the missing capability; preserve instructions and builtins. Retain the official native post-pass and its per-module Python fallback when native storage requires the declaration fix. Include the helper in the Vulkan tool-chain fingerprint; keep the library ABI unchanged.
+- **Found on:** the existing Outlast 2 geometry-reader implementation and synthetic validator regressions in `test_geometry_viewport_cap.py`. These tests cover unaffected modules and byte-preserving idempotence; no game shader libraries are rebuilt in this consolidation.
+
+### Partial profiles and retained full-scan inputs
+
+- **Symptom:** Prepare discovers shaders absent from a sample profile, or Play
+rejects a correctly stamped full-scan library against the sample's digest.
+
+- **Cause:** Sample tables provide required baseline keys, not the full RomFS's
+shader inventory. A full library must keep its own actual inputs; adopting an
+unverified old job directory or trusting size/mtime can associate stale data.
+
+- **Fix:** `shader_coverage partial` forces a complete split and rejects unreadable
+shader sources. `partial_profile.py` derives a private profile containing every
+baseline key/stage plus all discovered tables, translates and packs with its
+actual digest, and retains it beside the matching library. Launcher validation
+checks actual metadata bytes and structural library records on each acceptance.
+Missing retained metadata requires ordinary Prepare; job-profile adoption is
+disabled. Complete profiles retain the existing exact-input requirement.
+
+- **Found on:** [Bulletstorm](../../dm/games/01003DD00D658000/README.md), stock 30 FPS.
+
+### RPF6 compressed members accepted without their complete frame
+
+<!-- PEANUTS: strict RPF6 framing and bounded decoding. -->
+
+- **Symptom:** a truncated zlib member, or a member with trailing compressed bytes, produces the same decoded data as an intact stream and passes the old length check.
+- **Cause:** the RPF6 reader checked the decoded length after unbounded decompression, without checking the decoder's end-of-frame or unused input. Resources have no plain decoded-length field, so that check supplied no bound for them.
+- **Fix:** `rpf6.py` requires exactly one complete zlib, raw Deflate or Zstandard frame with no trailing bytes. Decoders stop one byte beyond the allowed output: the declared length for plain entries, or the format's 30-bit plain-entry maximum (1 GiB minus one byte) for resources whose decoded length is unknown. Stored member input uses the same cap; Zstandard windows are limited to 1 GiB. Entry and name tables share a 256 MiB metadata budget, and a name table before the payload stops at the first data extent. Recognized malformed compressed resources cannot fall back to raw data. These finite parser budgets do not establish low peak RAM use on Android; larger resources require a separately validated streaming reader.
+- **Check:** `dm/tools/tests/test_rpf6.py` uses synthetic encrypted and plain entries, exact-size valid data, missing trailers, concatenated frames, trailing junk, false lengths, RSC header truncation and metadata/output budgets. It exercises the real Zstandard incremental API when installed. No shader payload, translation policy or profile input changes.
+- **Found on:** an audit of the experimental [Red Dead Redemption](../../dm/games/01007820196A6000/README.md) reader, reproduced with synthetic bytes. No actual game crash is attributed to this framing defect.
+
+### UnityFS resource streams inflated during shader extraction
+
+- **Symptom:** a small UnityFS file needs several GiB of RAM during shader extraction.
+
+**Cause:** `bundle_files` inflates the concatenated contents and copies every node,
+including external audio/texture streams that contain no serialized objects.
+
+**Fix:** `serialized_bundle_files` indexes compressed blocks, probes each node's
+actual serialized header and reads only serialized nodes, one at a time, retaining
+one decoded block. Selection uses the indexed size and file header, never a filename
+extension. Decoded lengths and block/node ranges are checked. The general
+`bundle_files` API still returns every node when a caller needs the full bundle.
+Peak memory depends on the compressed bundle, the largest selected serialized node
+and one block, rather than all uncompressed resource streams. The existing
+hash-keyed Shader/ComputeShader decoding remains unchanged.
+
+**Found on:** [Milk Inside / Milk Outside](../../dm/games/0100DBA0193F6000/README.md#shaders).
+<!-- PEANUTS(upstream-candidate) end -->
+
+### UE3 512 KiB packages and inline LZ4 shader arrays
+
+<!-- PEANUTS begin: generic checked readers; static survey, no runtime claim. -->
+- **Symptom:** a whole-file UE3 package fails on a tag inside its first compressed block; a BMSG cache and decoded packages yield zero shaders.
+- **Cause:** the outer stream uses 512 KiB blocks, while the detector only recognized 128 KiB. Shader byte arrays use a u16 header and variable u16 table followed by raw LZ4, rather than LSLG or the existing adjacent uncompressed code/control layout.
+- **Fix:** `dm/peanuts/reuse/ue3_cache.py` extends the detector and checks the inline envelope, bounded LZ4 output, NVN control/code lengths and SPH stage. The known BMSG 882/licensee 200 layout also checks every entry's absolute skip offset and exactly one shader per entry, including headerless compute. Existing spooling, incremental deduplication, runtime keys and single-stage input-cover pairing are reused. The helper participates in the resume digest and the existing Android tools payload glob. Translator and chain versions are unchanged; translation and runtime remain unverified.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md), sample: 5,309 records, 2,732 unique keys; experimental partial profile. <!-- PEANUTS: preparation validated, device untested -->
+- **Check:** `peanuts/tests/test_ue3_512k.py`, `peanuts/tests/test_ue3_inline_lz4.py`; existing Bulletstorm and UE3 cache tests pass after the changes.
+<!-- PEANUTS end -->
+
+### Geometry ViewportIndex without its required capability
+
+<!-- PEANUTS begin: preserve instructions and declare the capability required by their builtin. -->
+- **Symptom:** spirv-val rejects a geometry module: `Operand 3 of Decorate requires one of these capabilities: MultiViewport ShaderViewportIndex ShaderViewportIndexLayerEXT`.
+- **Cause:** the vendored geometry generator declares Geometry but excludes geometry from its viewport index/layer capability condition. Geometry alone does not permit ViewportIndex.
+- **Fix:** `dm/peanuts/reuse/spv_caps.py`, called by the Vulkan finalizer, adds MultiViewport only to geometry modules with direct or member ViewportIndex decorations and no equivalent capability. Instructions, builtins, interfaces and existing capabilities are preserved. The helper participates in the Vulkan chain digest; the ABI does not change. No vendored source or locked translator is altered.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md): 38 recovered geometry keys; all module payloads for the prior 2,694 valid keys are byte-identical. All 2,732 keys / 3,062 modules now validate, including library read-back. Runtime is unverified.
+- **Check:** `peanuts/tests/test_geometry_viewport_cap.py`, full sample translation and old/new module comparison. This changes library coverage, so no unchanged-chain row is added.
+<!-- PEANUTS end -->
+
+### UE3 texture BulkData mistaken for package compression
+
+<!-- PEANUTS begin: summary-directed chunks and opaque export-owned texture data. -->
+- **Symptom:** a full UE3 split fails with `no compressed chunk at 0x9c6c` in `OLUIChapters.xxx` after decoding one texture's BulkData.
+- **Cause:** the reader searched for the first compression magic anywhere after the summary, then assumed every subsequent byte belonged to a contiguous package compression stream. The summary declares zero package chunks; valid BulkData containers belong to individual exports and have serialized metadata between them.
+- **Fix:** `ue3_blocks` delegates to `dm/peanuts/reuse/ue3_cache.py`: distinguish whole-file envelopes from modern UE3 summaries, read only explicitly declared package chunk offsets, and validate table/count/range/block totals. Uncompressed packages keep their raw serialized data; export table entries and nonoverlapping object ranges are checked before bounded copies. BulkData stays inside its owning export and is not reinterpreted as package compression. Invalid summaries, offsets and decoded sizes fail; no file is silently skipped. The existing disk spool, scan lock and incremental deduplication remain.
+- **Found on:** [Outlast 2](../../dm/games/0100DE70085E8000/README.md), Moto G100 Prepare. The supplied chapter file's 39 export ranges validate and its bytes remain identical. Earlier sample bytes/key counts are unchanged. A fresh complete device Prepare is still pending.
+- **Check:** `peanuts/tests/test_ue3_package_bulk.py` (synthetic 442-byte gap and malformed metadata), existing UE3 cache/legacy/512 KiB/inline tests, and the supplied chapter file. The older synthetic partial-package fixtures now contain real summary/chunk-table structures rather than a fake prefix requiring a magic search.
+<!-- PEANUTS end -->
+
+### Complete local shader metadata versus partial prewarm tables
+
+- **Symptom:** a full-scan library has more keys and pairings than the shipped survey, raising concern that draws use stale partial binding facts.
+- **Cause:** preparation inputs and runtime PSO prewarming are different paths. `vka_prog_shaders` / `vka_shaders_by_keys` resolve runtime stage keys against the loaded complete `vka_shlib`; `vka_shader_make` obtains bindings, output masks and module metadata from that entry. `DM_PROFILE_PAIRS` is consumed by `vka_pso.c` for prewarming only. A survey can miss useful warmup pairs and cause first-use pipeline work, but does not override the stages the game binds.
+- **Check:** `test_vka_full_scan_host.py` loads a synthetic native library with 33,147 entries and no survey tables, resolves a key beyond the partial survey, walks its cube binding 261, checks output facts, and verifies that changed library bindings change descriptor resolution and the entry cache stamp. Companion source-wiring checks guard the production library lookup and prewarm separation. This verifies the host contract without claiming that the owner's unavailable full tables have been byte-compared here.
+- **Fix:** retain the library as runtime metadata authority; no translation or input-signature change is needed for [cube-view normalization](nvn-objects.md#compact-cube-ranges-rejected-as-single-face-views). Existing validated full-scan outputs remain reusable.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#rendering-review), gameplay after a 33,147-shader Prepare.
+<!-- PEANUTS end -->
+
+### Full-scan integrity checks stall the launcher
+
+- **Symptom:** Home, game details and Play become slow after a complete Prepare, even though every shader is already compiled.
+- **Cause:** UI callers repeatedly entered `FullScanLibrary.validate`, hashing the whole library and comparing every shader key. The index also used one 64-byte read and one formatted string per entry.
+- **Fix:** `NxApp` identifies the UI thread in each process. Full-scan checks share one background task per library generation and APK policy; UI callers return a pending state, never success before validation. Play waits and then repeats the launch checks. The in-process result is reusable only while every library/evidence file, missing optional input and enclosing evidence directory retains its device, inode, mode, size, mtime and ctime. No mtime-only or persistent trust cache is used. Changes, replacements and restored mtimes require a new complete check; unsupported metadata fails closed. The shader index is read in batches and compared numerically. Neither library bytes nor receipts are rewritten. Invalid full-scan evidence has no Start anyway action.
+- **Check:** production JVM tests cover simultaneous UI/service requests, unchanged-result reuse, 33,147 keys, payload/evidence corruption with preserved size and mtime, inode replacement and unexpected optional inputs. Existing Prepare recovery, publication and actual Play checks remain in the same suite.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#startup-review), Moto G100 launcher report. Executor measurements are synthetic; phone latency remains to be measured.
+<!-- PEANUTS end -->
+
+<!-- PEANUTS begin: runtime metadata audit for complete local libraries. -->
+
+### Complete-scan shaders rejected by Play
+
+<!-- PEANUTS: one input authority through preparation, publication and launch. -->
+- **Symptom:** Prepare finishes every shader, but Play reports that the generated input signature differs from the APK profile.
+- **Cause:** `shader_scan full` substitutes complete local tables for a shipped partial survey during translation. Comparing the resulting library with `Profile.shaderInputs` compares different input sets; `inputs.tsv` correctly records the local one. Bypassing the split comparison alone does not resolve publication and launch validation.
+- **Fix:** full-scan profiles carry an APK digest of their fixed translation policy (the non-scanned input tables, translation rows and front-end chain). The packer publishes the actual input tables and canonical rows beside the library, with a receipt written last. Publication checks exact shader-key coverage, every entry/module extent, decompression and SPIR-V framing. Play independently recomputes the complete input signature and fixed policy, checks the library header, `inputs.tsv`, exact index coverage and whole-library SHA-256. A background reuse check that replaces a library republishes matching evidence before the new bytes can be accepted. Fixed profiles retain their static signature check. Unproved older/legacy libraries and survey-based in-place upgrades cannot bypass this route.
+- **Recovery:** the normal Prepare action can resume a completed legacy job whose scanner stamp and source-file timestamps still agree. It preserves the retained local profile and validates every existing module with SPIRV-Tools before publishing evidence; no translator is invoked and existing library/header/stamp bytes remain unchanged. A missing stamp is reconstructed only from the recomputed inputs and matching original header. Missing provenance, newer source files, changed policy, wrong title/version/ABI, partial coverage or failed validation leave the ordinary Prepare path available. Work and pack outputs are excluded from the source timestamp traversal; symlinks, opaque document-provider stand-ins and unreadable inputs fail closed. A fresh job requesting a new scan is never adopted as a completed scan. These timestamps are a conservative reuse guard, not cryptographic authentication of the original dump.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#full-scan-play-validation). Phone recovery and gameplay still require testing with the new APK.
+
+<!-- PEANUTS begin: full-scan integrity work stays off the UI thread. -->
+
+### Forge scanning stalls before translation
+
+- **Symptom:** Prepare stays at one file count for minutes, before any SPIR-V work starts.
+- **Cause:** Python LZO token handling dominates CPU time. A Forge occupied one worker, and batches of 16 ordinary files delayed progress and resumable results behind the slowest archive. A compressed NUP member cannot be independently mapped without decoding its outer frame.
+- **Fix:** the optional strict `_nxlzo` extension allocates one exact output buffer, reads mapped input without a compressed copy and releases the GIL. The APK requires this module in its staged Python home. Forge planning validates every index and chunk table before scheduling complete blocks in deterministic, decoded-byte-weighted work units. Chunks within each block remain together. Workers share immutable named sources for compressed NUP members, decoded and SHA-256 checked once per run; raw NUP extents remain mapped in place. Each unit logs PID, decoded bytes, decode/scan/wall/CPU time and shader count. No multiprocessing semaphore or whole-Forge lock is needed. Source ownership extends through worker shutdown, including exceptions; subsequent runs reclaim only temporary files owned by dead processes.
+- **Resume:** native decoder identities participate in scan and cross-build reuse digests. Resumable result files carry a SHA-256 trailer, and unreadable results are retried. The APK records a separate scanner source digest: changed/missing stamps invalidate completed split tables and their consumers while preserving rewritten code. A Vulkan-chain-only update may still keep a current split.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#prepare-performance-review). Measurements and remaining limits are in that note.
+
+### Bounded Forge extraction and complete local shader profiles
+
+- **Symptom:** a loose-file scan omits shaders in compressed Scimitar v27 archives; a survey-only profile rejects or limits a later full dump.
+- **Cause:** Forge shaders reside in LZO1X blocks after length-prefixed dependencies. Searching for block magic can hide corruption. Whole decoded blocks and parallel archives raise memory use; shipped survey tables cannot enumerate missing archives.
+- **Fix:** `forge_v27.py` validates index, dependency and chunk extents, streams one decoded chunk at a time into temporary mapped storage, and never resynchronizes past a malformed block. `shader_split.py` scans all files for profiles explicitly marked `shader_scan full`, stops on unreadable files, and preserves independent-stage coverage through deduplication. `full_scan.py` builds a private profile from all generated tables; the Android shader wrapper and packer use it with every shader required. Ordinary profiles retain their existing selection and cache rules.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md), partial Black Flag v0 survey. Real version-2 archives, complete-dump preparation and device execution remain unverified; the supplied Intro shaders now pass desktop translation and Vulkan 1.3 validation. <!-- PEANUTS -->
+
+### Full-scan shader library rejected by a partial profile
+
+- **Symptom:** on-device Prepare finishes, but Play reports `Shaders missing` / a library built from other shader tables. The actual and expected `inputs` identifiers differ.
+- **Cause:** `shader_coverage=partial` deliberately replaces the sample tables with the full scan's tables before translation and packing. That changes `dmsh_chain.inputs`, correctly. The launcher still compared that result against only the APK sample's digest. The runtime reader does not equate profile digests: it checks the game, format, versions/ABI and structural ranges, and looks shaders up by key.
+- **Fix:** carry the coverage flag as an optional trailing launcher-profile field. `PartialShaderLibrary` recomputes the original input-digest formula, binds the full metadata to the library header/stamp, requires the APK's sample keys/stages, unchanged shader options/static answer tables, every discovered key/stage in the actual library, current chains/ABI and checked table/blob ranges. Separate APK baseline assets allow the check without starting Python. Full-coverage profiles retain the exact-digest rule. New partial packs retain their full input metadata beside the library; PackService uses the same check before recording them done.
+- **Recovery:** older completed jobs retain `ondevice/shader-profile/<title ID>`. Only a job of the same pack, title and version is a candidate. A successful validation copies its metadata beside the existing library without rewriting its bytes or input stamp. Missing/corrupt metadata or incompatible libraries remain rejected; no digest is relabelled and no rebuild is automatically started. Bounded, serialized validation reads metadata and library records without loading SPIR-V blobs; successful in-process verdicts are keyed by file identities, lengths and modification times, and are invalidated on change.
+- **Check:** `peanuts/tests/test_partial_shader_library.py`: real launcher classes, all 180 profile digests cross-checked against Python, synthetic extra shaders, missing/stage-corrupt entries, malformed headers/ranges, ABI/version/title mismatches, stamps, metadata recovery, cache invalidation and the unchanged C runtime reader under ASan/UBSan. All 362 production Java sources compile, including the actual `PackService.java`; API 31 source/JVM checks pass. Gradle 8.14.3 executes the actual asset Sync task in an isolated offline fixture: seven Bulletstorm baseline files match byte for byte, full profiles add none, and changing to a complete-only selection removes stale assets. The whole Android Gradle script parses. A full local AGP/NDK APK build was not run; the fork workflow repeats the targeted tests before its single APK build.
+- **Found on:** [Bulletstorm](../../dm/games/01003DD00D658000/README.md#found-on-this-game), Moto G100 / Android 12: user reports full preparation without MemoryError, generated inputs `3a8ac2c78b62` versus APK sample `910e7cc21ab3`. The sample digest is reproduced from this tree; the device's full metadata/library was not supplied for local inspection. Post-fix device launch remains untested.
+<!-- PEANUTS end -->
+
+### UE3 fully compressed LZ4 packages and LSLG caches
+
+- **Symptom:** the UE3 split finds no shaders in a global cache or fails to recognize a package whose first chunk starts at offset zero.
+- **Cause:** UE3 packages may compress the whole serialized package, not just chunks after its summary; LZ4 blocks and zero alignment padding differ from Batman's Oodle streams. Older caches serialize length-prefixed LSLG records, with a length word between code and control.
+- **Fix:** `shader_split.py` recognizes the whole-package chunk header, validates chunk and block totals, decodes stored/zlib/LZ4/recognized Oodle blocks and reuses `uepak.lslg` for the serialized pair. The file scanner spools blocks and serializes package scans across workers. Invalid or truncated records fail. `shader_coverage partial` prevents a sample map from restricting Prepare to the sample's files; `partial_profile.py` builds the full scan with its actual tables and input stamp.
+- **Found on:** [Bulletstorm: Duke of Switch Edition](../../dm/games/01003DD00D658000/README.md) (12,884 sample records, 11,305 unique keys; all translate and validate, device untested).
+- **Check:** `peanuts/tests/test_ue3_legacy_shaders.py`, `test_partial_shader_profile.py`, and `dm/gfx/tests/test_ue3_cache.py` (Batman regressions).

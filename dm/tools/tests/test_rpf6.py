@@ -7,7 +7,9 @@ import sys
 import tempfile
 import unittest
 import zlib
+import io
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
@@ -123,6 +125,18 @@ class Archive(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'runs past the table'):
             rpf6.Rpf(self.path, KEY)
 
+    def test_empty_entry_does_not_truncate_the_name_table(self):
+        archive(self.path, encrypted=False)
+        d = bytearray(Path(self.path).read_bytes())
+        # An empty file can use the name table's offset without owning bytes.
+        header = rpf6.header(self.path)
+        assert header is not None
+        names_at = header[1]
+        struct.pack_into('>3I', d, 0x10 + 20 + 4, 0, names_at // 8, 0)
+        Path(self.path).write_bytes(d)
+        r = rpf6.Rpf(self.path, None)
+        self.assertEqual([entry[0] for entry in r.files], ['a.txt', 'dir/b.bin', 'dir/r.wtx'])
+
 
 def adrp(a, rd, target):
     imm = ((target & ~0xfff) - (a & ~0xfff)) >> 12
@@ -176,6 +190,118 @@ class KeyFromSetup(unittest.TestCase):
         at = 0x100 + len(rpf6.SETUP) + 4 * 8   # the second stp
         struct.pack_into('<I', img, at, 0x14000000)
         self.assertEqual(list(rpf6.key_from_setup(bytes(img), text)), [])
+
+
+class MemberDecoding(unittest.TestCase):
+    def read(self, data, size=None, flags=None, key=None, compressed=True):
+        reader = rpf6.Rpf.__new__(rpf6.Rpf)
+        reader.path, reader.key = 'synthetic.rpf', key
+        entry = ('member', 0, len(data), size, compressed, flags)
+        return reader.read(io.BytesIO(data), entry, self.zstd)
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from compression import zstd
+        except ImportError:
+            try:
+                from backports import zstd
+            except ImportError:
+                zstd = None
+        cls.zstd = zstd
+
+    def test_zlib_rejects_truncation_and_trailing_data_at_the_same_decoded_size(self):
+        raw = b'synthetic shader bytes' * 50
+        packed = zlib.compress(raw)
+        self.assertEqual(self.read(packed, len(raw)), raw)
+        for bad in (packed[:-1], packed + b'junk', packed + packed):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.read(bad, len(raw))
+
+    def test_raw_deflate_requires_exact_end_and_size(self):
+        raw = b'synthetic raw Deflate' * 50
+        encoder = zlib.compressobj(wbits=-15)
+        packed = encoder.compress(raw) + encoder.flush()
+        self.assertEqual(self.read(packed, len(raw)), raw)
+        for bad in (packed[:-1], packed + b'junk', packed + packed):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.read(bad, len(raw))
+        for size in (len(raw) - 1, len(raw) + 1):
+            with self.subTest(size=size), self.assertRaises(ValueError):
+                self.read(packed, size)
+
+    def test_known_and_unknown_decoded_sizes_are_bounded(self):
+        packed = zlib.compress(bytes(1 << 20))
+        # A false declared size cannot trigger the entire 1 MiB allocation.
+        with self.assertRaisesRegex(ValueError, 'decoded byte budget'):
+            self.read(packed, 32)
+        flags = 0xc0000123
+        resource = rpf6.RSC5 + struct.pack('<II', 0x1e, flags) + packed
+        with patch.object(rpf6, 'MAX_MEMBER', 2048):
+            with self.assertRaisesRegex(ValueError, 'decoded byte budget'):
+                self.read(resource, flags=flags)
+
+    def test_malformed_resource_cannot_fall_back_to_raw_bytes(self):
+        flags = 0x80000123   # No compressed flag; recognized frames must still validate.
+        packed = zlib.compress(b'resource')
+        prefix = rpf6.RSC5 + struct.pack('<II', 0x1e, flags)
+        self.assertEqual(self.read(prefix + packed, flags=flags, compressed=False), b'resource')
+        with self.assertRaisesRegex(ValueError, 'truncated frame'):
+            self.read(prefix + packed[:-1], flags=flags, compressed=False)
+        self.assertEqual(self.read(prefix + b'raw resource', flags=flags, compressed=False), b'raw resource')
+
+    def test_encrypted_resource_preserves_a_clear_tail(self):
+        flags = 0xc0000123
+        raw = b'synthetic encrypted script' * 20
+        packed = zlib.compress(raw)
+        whole = len(packed) // 16 * 16
+        data = encrypt(KEY, packed[:whole]) + packed[whole:]
+        resource = rpf6.RSC85 + struct.pack('<III', 2, flags, 0) + data
+        self.assertEqual(self.read(resource, flags=flags, key=KEY), raw)
+
+    def test_truncated_resource_headers_and_stored_sizes(self):
+        for magic, full in ((rpf6.RSC5, 12), (rpf6.RSC85, 16)):
+            for size in range(4, full):
+                with self.subTest(magic=magic, size=size), self.assertRaisesRegex(ValueError, 'truncated RSC header'):
+                    self.read(magic + bytes(size - 4), flags=0x80000000)
+        self.assertEqual(self.read(b'raw', 3, compressed=False), b'raw')
+        with self.assertRaisesRegex(ValueError, 'stored size differs'):
+            self.read(b'raw', 4, compressed=False)
+
+    def test_member_and_metadata_budgets_precede_large_reads(self):
+        reader = rpf6.Rpf.__new__(rpf6.Rpf)
+        reader.path, reader.key = 'synthetic.rpf', None
+        f = io.BytesIO(b'small')
+        with self.assertRaisesRegex(ValueError, 'member byte budget'):
+            reader.read(f, ('oversized', 0, rpf6.MAX_MEMBER + 1, None, True, None), self.zstd)
+        self.assertEqual(f.tell(), 0)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'synthetic.rpf'
+            archive(path, encrypted=False)
+            with patch.object(rpf6, 'MAX_METADATA', 64):
+                with self.assertRaisesRegex(ValueError, 'entry table.*budget'):
+                    rpf6.Rpf(path, None)
+            with patch.object(rpf6, 'MAX_METADATA', 200):
+                with self.assertRaisesRegex(ValueError, 'name table.*budget'):
+                    rpf6.Rpf(path, None)
+
+    def test_zstandard_single_frame_bounds_and_exact_consumption(self):
+        if self.zstd is None: self.skipTest('Python compression.zstd or backports.zstd is required')
+        raw = b'synthetic Zstandard shader bytes' * 50
+        packed = self.zstd.compress(raw)
+        self.assertEqual(self.read(packed, len(raw)), raw)
+        for bad in (packed[:-1], packed + b'junk', packed + packed):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.read(bad, len(raw))
+        with self.assertRaisesRegex(ValueError, 'decoded byte budget'):
+            self.read(packed, len(raw) - 1)
+        flags = 0xc0000123
+        resource = rpf6.RSC5 + struct.pack('<II', 0x1e, flags) + packed
+        self.assertEqual(self.read(resource, flags=flags), raw)
+        with patch.object(rpf6, 'MAX_MEMBER', len(raw) - 1):
+            # Keep the stored input under the budget while bounding decoded data.
+            with self.assertRaisesRegex(ValueError, 'decoded byte budget'):
+                self.read(resource, flags=flags)
 
 
 if __name__ == '__main__':

@@ -4,6 +4,13 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 
 ## Guest layout
 
+### Heap reuse and partial stack unmaps
+
+- **Symptom:** reopened heap bytes retain old data after a protection-only release, or a valid partial `UnmapMemory` is rejected.
+- **Cause:** the heap did not remember retained backing; stack unmaps required the exact original mapping extent. Heap alignment and allocation-budget checks also differed from Horizon.
+- **Fix:** validate 2 MiB heap sizes, initialize retained tails with guest-write preparation, apply allocation budgets only to growth, and preflight/split stack ownership records for partial unmaps. See the [audit and reference comparison](../memory-audit-20261129.md).
+- **Found on:** synthetic production-dispatcher regressions during the [Crysis investigation](../memory-audit-20261129.md); a causal link to its campaign failure remains unproven.
+
 ### Partitioning the guest block between alias region, stacks and heap
 
 - **Symptom:** large resources silently skipped, later a null deref where the resource is used; also visible as `SetHeapSize` asking for much less than the pool.
@@ -37,14 +44,6 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Fix:** report Switch-accurate numbers. The application pool was a host constant (`APP_POOL`, 3285 MB); it is now the profile key `app_pool` (`hle_svc.c`: `#define APP_POOL DM_GAME_APP_POOL`, Mario 0xCD500000, the same 3285 MB). The profile key `mem_used` sets the used-memory figure: 72 MB for Age of Calamity (the image plus stacks); 328 MB for Monster Hunter Rise, which gives a 2.88 GB heap; 96 MB for Catherine: Full Body, the NSP script's guess after the rewrite. Used memory now also adds the bss of modules in the front-patch layout (`big_bss_bytes` in `hle_svc.c`; the layout is in [Patch area before the module base for a large bss](rewriter.md#patch-area-before-the-module-base-for-a-large-bss)); Dread then asks for 1.38 GB.
 - **Found on:** [Hyrule Warriors: Age of Calamity](../../dm/games/01002B00111A2000/README.md); [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md); [Metroid Dread](../../dm/games/010093801237C000/README.md); [Catherine: Full Body](../../dm/games/0100BF00112C0000/README.md) (SDK 8.2.1; one boot). The source names no game for the late failures in a busy scene.
 - **Check:** probe `DM_SVC=1`'s `svc 0x1` request and the `AllocateMemoryBlock` result.
-
-### Startup heap request disagrees with reported used memory
-
-- **Symptom:** startup aborts after `SetHeapSize 0xc9400000 + modules 0x6c00000 > app pool 0xcd500000`, despite using a heap calculated from `GetInfo` total minus used memory.
-- **Cause:** `GetInfo` reports the profile's 64 MiB overhead plus large BSS, while `SetHeapSize` separately enforces the aligned footprint of loaded NSO modules. Those modules occupy 108 MiB in this case, so the SDK requests more heap than the host accepts.
-- **Fix:** reuse the generic accounting correction from [Black Flag commit 6eafe9b0](https://github.com/BBlueSkyy/peanuts-native/commit/6eafe9b0f2a8a83c8e08f5a317f6313cd2ad9e42). `module_charge` is the greater of the loaded NSO footprint and the profile overhead floor plus large BSS. GetInfo's two used-memory queries, SetHeapSize and MapPhysicalMemory share that charge. Large BSS is counted once; NRO backing already in the heap remains excluded. Pool limits, heap-region bounds, map-limit policy and low-RAM total reporting remain enforced.
-- **Checks:** `test_svc_module_budget.py` executes the production dispatcher under UBSan, using real mmap/mprotect, with 4K/16K pages and map limits on/off. It covers profile floors, NROs, large BSS, insufficient pool space, native-page mapping lifecycle, failures and concurrency. Separate device-size cases reproduce the Black Flag and Xenoverse 2 budgets without filling the large virtual heaps with physical RAM.
-- **Found on:** [Dragon Ball Xenoverse 2](../../dm/games/010078D000F88000/README.md#startup-memory-accounting). No shader-chain or prepared-library change is needed. Phone boot with the corrected host remains pending.
 
 ### Offline NRO copies are not additional guest memory
 
@@ -712,4 +711,29 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Gap:** readiness trusted the advertised extension and feature. Only an unadvertised implementation got a functional probe, and that probe mapped a fresh allocation rather than the buffer/map/unmap/remap sequence used by pools.
 - **Change:** `dm/peanuts/peanuts_memory_probe.h` allocates a buffer with guest usage and the selected guest memory type, writes through an ordinary map, remaps at an aligned reserved address, checks both ends, writes back and verifies those bytes through another ordinary map. Both readiness and launch test advertised support. Failure tries the existing exported-memory alias probe; only a passing alias is selected. Without either path, readiness fails with `memory.placedProbe` instead of reporting the advertised feature as usable. A small successful probe does not promise every larger allocation or guest address will map.
 - **Checks:** `python3 -m unittest peanuts.tests.test_placed_memory_probe`; `python3 dm/tools/tests/test_android_readiness.py`. Mock drivers cover rejected remaps, wrong addresses, lost bytes, initial-map and unmap failures, cleanup and a valid remap. Readiness checks cover a failed advertised feature and a tested alias rescuing it. The probe passed during a Three Houses launch on AYN Thor/Turnip V39; no Mali device was available, so neither a working Mali fallback nor corrected Sword rendering is claimed.
+<!-- PEANUTS end -->
+
+
+### Consistent module charge for heap and physical mappings
+
+- **Symptom:** `GetInfo` reports less used memory than `SetHeapSize` enforces when ordinary rewritten modules exceed the profile's overhead floor.
+- **Cause:** the dispatcher reported `mem_used + large BSS`, but enforced the full image size through a separate path.
+- **Fix:** report and enforce `max(mem_used + large BSS, ordinary image size)` in heap growth, physical mapping and memory queries. Exclude NRO buffers already charged to the heap. Combine this accounting with growth-only budget checks so shrinking an existing heap still succeeds under pressure.
+- **Found on:** the existing Black Flag startup module-size record, reproduced with synthetic module descriptors by `test_svc_module_budget.py`; this is a generic accounting correction, independent of its experimental profile.
+### Startup heap request disagrees with reported used memory
+
+- **Symptom:** `SetHeapSize 0xc9400000 + modules 0x6a00000 > app pool 0xcd500000`, followed by a Break in `nninitStartup`.
+- **Cause:** GetInfo reported the profile's default 64 MiB plus large bss, while SetHeapSize charged 106 MiB of loaded modules. An SDK calculating total minus used therefore requested a heap that the host itself refused.
+- **Fix:** one module charge is shared by GetInfo UsedMemorySize/UsedNonSystemMemorySize, SetHeapSize and MapPhysicalMemory: the greater of the aligned loaded NSO footprint and the profile overhead floor plus large bss. NRO buffers remain excluded because their backing is already in the guest heap; bss is not added twice. The application pool, address-space cap, map-limit policy, error results and low-RAM total reporting remain intact. Existing larger `mem_used` values still reserve their overhead; a profile below the loaded footprint no longer underreports it.
+- **Check:** the production dispatcher runs under UBSan with real mmap/mprotect at 4K/16K granularity, with physical-map limits enabled/disabled, NROs and large bss. Replaying the logged module sizes rejects the old request and accepts 3,178 MiB, within the unchanged 3,285 MiB pool; this reserves virtual memory without filling 3 GiB of RAM.
+- **Found on:** [Assassin's Creed: The Rebel Collection](../../dm/games/010044700DEB0000/README.md#startup-review). Boot after this correction is pending phone validation for Black Flag. [Dragon Ball Xenoverse 2](../../dm/games/010078D000F88000/README.md#startup-memory-accounting) reproduced the same issue with a 108 MiB module charge and a 3,176 MiB heap; the owner subsequently confirmed the game runs on Android 12.
+<!-- PEANUTS end -->
+
+### Shader split runs out of memory while unspilling completed files
+
+- **Symptom:** Prepare finishes rewriting the modules, then shader discovery raises `MemoryError` in `unspill` at `ResultUnpickler(f).load()`. Retrying announces hundreds of cached files but fails again.
+- **Cause:** completed file results, including duplicate control sections and shader code, stayed in `pooled` and `ScanCache` until global deduplication. All futures were submitted together and retained; a worker built and pickled an entire batch, and the parent unpickled the entire batch. Resume eagerly loaded all cached payloads again. This is separate from a single reader's memory peak.
+- **Fix:** `dm/peanuts/reuse/split_stream.py`: one input per task, at most twice the worker count pending, disk transport with independent shader frames, a lazy per-input resume index, content-addressed full payloads, and only analysis prefixes/signatures in the global table. UE3's spool reader deduplicates while reading. The formatter preserves scan order, conflict checks, DLC precedence, pairs and metadata; the package writer expands one shader at a time. A worker allocation failure stops extraction without caching the failed input. Completed inputs survive; Android's next Retry lowers its worker plan. Low available memory also lowers task admission during the scan.
+- **Check:** [measurements and limits](../../peanuts/docs/SHADER-SPLIT-MEMORY.md), `peanuts/tests/test_split_disk_stream.py`, `peanuts/tests/test_split_reuse.py`, JVM retry-plan tests. Full RomFS and device validation remain open.
+- **Found on:** [Bulletstorm](../../dm/games/01003DD00D658000/README.md#found-on-this-game), Moto G100 / Android 12, four split workers.
 <!-- PEANUTS end -->

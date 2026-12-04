@@ -1500,14 +1500,24 @@ NVN(nvnCommandBufferAddControlMemory, void, NVNcommandBuffer *c, void *m, size_t
     (void)m;
     CB(c)->ctl_size = n;   // The host's recordings contain no control-memory entries; the entire last block remains free.
 }
+static size_t cmd_remaining(const cmd_t *o) {
+    uintptr_t cur = (uintptr_t)o->cur, end = (uintptr_t)o->end;
+    return cur && end >= cur ? (size_t)(end - cur) : 0;
+}
 // Get space for one record and keep `keep` bytes after it (OP_RESERVE, 0 for the END); if not enough, call back into the game per the NVN convention to add command memory
-static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
+static uint8_t *cmd_alloc_keep_raw(cmd_t *o, uint32_t size, uint32_t keep) {
     size = (size + 7) & ~7u;
-    for (int tries = 0; !o->cur || o->cur + size + keep > o->end; tries++) {
+    for (int tries = 0; !o->cur || cmd_remaining(o) < (size_t)size + keep; tries++) {
+        int use_host = !o->cb || o->command_callback_disabled || tries == 2;
         // The game's callback cannot supply enough (newer-SDK games hand out small chunks sized for real-device commands, or disable the callback and manage memory themselves): continue recording in a host segment instead of aborting
-        if ((!o->cb || tries == 2) && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // PEANUTS: #807
-        if (!o->cb || tries == 2) {
-            static int once; if (!once++) LOG("[nvn] command memory: the game's callback did not add enough (cb=%p, need %u bytes), using a host-lent segment", (void *)o->cb, size + keep);
+        if (use_host && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // PEANUTS: #807
+        if (use_host) {
+            if (o->recording == 1 && cmd_remaining(o) < OP_RESERVE)
+                die("NVN command memory: no reserved space for a segment JUMP");
+            static _Atomic int once;
+            if (!atomic_exchange_explicit(&once, 1, memory_order_relaxed))
+                LOG("[nvn] command memory: host-lent segment (cb=%p disabled=%u need=%u)", (void *)o->cb, o->command_callback_disabled, size + keep);
+            if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.hostseg++; pthread_mutex_unlock(&g_cs_mu); }
             size_t sz = hostseg_size(o, 0, size + keep); cmd_new_segment(o, hostseg_take(o, sz), sz); break;
         }
         if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.cbs++; pthread_mutex_unlock(&g_cs_mu); }
@@ -1519,6 +1529,39 @@ static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
     uint8_t *p = o->cur; o->cur += size; o->used += size; put_hdr(p, 0, size);
     if (o->recording == 2) { o->begin = p; o->recording = 1; }   // The recording's first record is its handle
     return p;
+}
+// SDK 4 can begin a control-only recording and bind both descriptor pools before
+// the engine constructs the backing buffer used by its command-memory callback.
+// Keep that short state prefix in the command object until the next record needs
+// command memory. The pool operations still become ordinary ordered replay records.
+static int cmd_defer_initial_pool(cmd_t *o, uint32_t op, const dpool_t *p, int sdk) {
+    if (sdk != 4 || o->recording != 2 || o->cur || !o->ctl_size || !o->cb ||
+        o->command_callback_disabled || o->initial_pool_count >= 2)
+        return 0;
+    if (o->initial_pool_count && o->initial_pool_ops[0] == op)
+        return 0;   // only the observed pair of independent pool bindings
+    unsigned i = o->initial_pool_count++;
+    o->initial_pool_ops[i] = op;
+    o->initial_pools[i] = p;
+    return 1;
+}
+static void cmd_flush_initial_pools(cmd_t *o) {
+    unsigned n = o->initial_pool_count;
+    if (!n) return;
+    uint32_t ops[2];
+    const dpool_t *pools[2];
+    memcpy(ops, o->initial_pool_ops, n * sizeof *ops);
+    memcpy(pools, o->initial_pools, n * sizeof *pools);
+    o->initial_pool_count = 0;
+    for (unsigned i = 0; i < n; i++) {
+        uint8_t *p = cmd_alloc_keep_raw(o, 16, OP_RESERVE);
+        put_hdr(p, ops[i], 16);
+        memcpy(p + 8, &pools[i], sizeof pools[i]);
+    }
+}
+static uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
+    cmd_flush_initial_pools(o);
+    return cmd_alloc_keep_raw(o, size, keep);
 }
 static uint8_t *cmd_alloc(cmd_t *o, uint32_t size) { return cmd_alloc_keep(o, size, OP_RESERVE); }
 // A recording starts with its first command, as in NVN: no BEGIN record, so an empty recording takes only its END. Games size command memory by GetCommandMemoryUsed
@@ -1778,8 +1821,16 @@ NVN(nvnCommandBufferDispatchComputeIndirect, void, NVNcommandBuffer *c, NVNbuffe
     *REC(c, OP_DISPATCH, p_dispatch) = (p_dispatch){0, 0, 0, (uint64_t)__builtin_return_address(0), ind};
 }
 NVN(nvnCommandBufferBarrier, void, NVNcommandBuffer *c, int bits) { *(int32_t *)rec(c, OP_BARRIER, 8) = bits; }
-NVN(nvnCommandBufferSetTexturePool, void, NVNcommandBuffer *c, const NVNtexturePool *p) { REC(c, OP_SET_TEX_POOL, p_set_pool)->pool = (const dpool_t *)p; CB(c)->tex_base = dpool_base(&g_tpt, p); }
-NVN(nvnCommandBufferSetSamplerPool, void, NVNcommandBuffer *c, const NVNsamplerPool *p) { REC(c, OP_SET_SAMP_POOL, p_set_pool)->pool = (const dpool_t *)p; CB(c)->samp_base = dpool_base(&g_spt, p); }
+NVN(nvnCommandBufferSetTexturePool, void, NVNcommandBuffer *c, const NVNtexturePool *p) {
+    if (CB(c)->cur || !cmd_defer_initial_pool(CB(c), OP_SET_TEX_POOL, (const dpool_t *)p, dm_sdk_major()))
+        REC(c, OP_SET_TEX_POOL, p_set_pool)->pool = (const dpool_t *)p;
+    CB(c)->tex_base = dpool_base(&g_tpt, p);
+}
+NVN(nvnCommandBufferSetSamplerPool, void, NVNcommandBuffer *c, const NVNsamplerPool *p) {
+    if (CB(c)->cur || !cmd_defer_initial_pool(CB(c), OP_SET_SAMP_POOL, (const dpool_t *)p, dm_sdk_major()))
+        REC(c, OP_SET_SAMP_POOL, p_set_pool)->pool = (const dpool_t *)p;
+    CB(c)->samp_base = dpool_base(&g_spt, p);
+}
 
 // PEANUTS begin: the bytes a buffer ↔ texture copy reads or writes in its buffer, as the replay computes them (vka_exec.c copy_bt): rows SetCopyRowStride apart (tightly packed
 // without it), layers or slices SetCopyImageStride apart. The copy used to name its address with no length, which a shader-code pool reads as the rest of the pool:
@@ -3232,7 +3283,7 @@ NVN(nvnDeviceSetIntermediateShaderCache, void, NVNdevice *d, int n) { (void)d; (
 NVN_NOPROTO(nvnWindowBuilderSetNumActiveTextures, void, NVNwindowBuilder *b, int n) { (void)b; ONCE_LOG("WindowBuilderSetNumActiveTextures %d (the host rotates through the SetTextures count)", n); }
 NVN_NOPROTO(nvnWindowSetNumActiveTextures, void, NVNwindow *w, int n) { (void)w; ONCE_LOG("WindowSetNumActiveTextures %d (the host rotates through the SetTextures count)", n); }
 
-// Command buffer memory usage: record bytes written in this recording (accumulated across segments; the host does not use control memory, always 0); the memory callback switch is ignored.
+// Command buffer memory usage: record bytes written in this recording (accumulated across segments; the host does not use control memory, always 0); the command-memory callback switch controls whether allocation calls back into the guest.
 // It used to be cur - begin: once a recording overflowed into a host segment, cur is in host memory (an address below the guest begin) and it returned 0. SMBW asks for this value after recording each material setup handle,
 // and on 0 (with control memory also 0) treats the recording as empty and marks the handle invalid (from main+0x4bb6c it clears bit 0 of the material entry +0x50); later draws no longer CALL it and inherit the previous object's vertex buffers / textures:
 // on the iPhone a batch of draws on odd frames of the opening course fetched vertices out of bounds, giving huge triangles and NaN (black band, black-edged glow, grey stripes). Without overflow the accumulated value equals cur - begin.
@@ -3247,7 +3298,9 @@ NVN(nvnCommandBufferGetControlMemorySize, size_t, const NVNcommandBuffer *c) { r
 // Size and free bytes of the command memory the game last added (DRAGON QUEST XI S, Unreal Engine 4.18): as in NVN, size = used + free; free is what is left in the current segment
 NVN(nvnCommandBufferGetCommandMemoryFree, size_t, const NVNcommandBuffer *c) { const cmd_t *m = (const cmd_t *)c; return m->cur && m->end > m->cur ? (size_t)(m->end - m->cur) : 0; }
 NVN(nvnCommandBufferGetCommandMemorySize, size_t, const NVNcommandBuffer *c) { return h_nvnCommandBufferGetCommandMemoryUsed(c) + h_nvnCommandBufferGetCommandMemoryFree(c); }
-NVN_NOPROTO(nvnCommandBufferSetCommandMemoryCallbackEnabled, void, NVNcommandBuffer *c, uint32_t on) { (void)c; (void)on; }
+NVN_NOPROTO(nvnCommandBufferSetCommandMemoryCallbackEnabled, void, NVNcommandBuffer *c, uint32_t on) {
+    CB(c)->command_callback_disabled = !B(on);
+}
 
 // nvnProgramSetShadersExt (NVN 55): each stage is 0x18 bytes = NVNshaderData{data, control} + one 8-byte extension field (filled from SMBW main 0x1074ff0).
 // The host identifies stages by the control section and does not use the extension field: convert to plain NVNshaderData and hand it to SetShaders.

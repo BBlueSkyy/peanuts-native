@@ -235,7 +235,7 @@ public final class PackService extends Service {
         // PEANUTS end
         // A sticky restart (no intent: the process was killed) resumes only a job that was running; a start resumes one that is not done
         // PEANUTS: a sticky restart also resumes a job the policy paused (heat, battery: PackPolicy.resumesAfterRestart), which waits in the pause again
-        boolean go = check || !checkAsked && j != null && (intent == null ? PackPolicy.resumesAfterRestart(j.state(), j.reason()) : !"done".equals(j.state()) || j.apkChanged());   // PEANUTS: check ||, !checkAsked: a check's start never runs a job (an app update's job waits for the user)
+        boolean go = check || !checkAsked && j != null && (intent == null ? PackPolicy.resumesAfterRestart(j.state(), j.reason()) : !"done".equals(j.state()) || j.apkChanged() || fullScanRepairCandidate(j));   // PEANUTS: check ||, !checkAsked: a check's start never runs a job (an app update's job waits for the user)
         if (go && intent == null) stepLog(j, "going on after Android ended the job's process (a sticky restart; " + readings() + ")");
         if (!go && (worker == null || !worker.isAlive())) {
             // startForegroundService must be answered by startForeground even when there is nothing to do
@@ -594,6 +594,7 @@ public final class PackService extends Service {
         stepLog(j, "rewrite: the tool ended with code " + code + " after " + sec / 60 + " min " + sec % 60 + " s, beside the split and the shaders" + (waited > 1 ? " (" + waited / 60 + " min " + waited % 60 + " s before they were done)" : ""));
         try { Files.deleteIfExists(b.pidFile.toPath()); } catch (IOException ignored) { }
         if (code == 0) return null;
+        besideFailed = true;
         String why = tail != null ? tail.reason() : null;
         failure = PrepareText.toolStopped(Job.STEP_TEXT[1], code, why, b.log.getPath());
         return "rewrite stopped with code " + code + (why != null ? ": " + why.replaceFirst("^\\[RED\\] ", "") : "") + " (log: " + b.log + ")";
@@ -613,6 +614,27 @@ public final class PackService extends Service {
         }
         stepLog(j, "rewrite: the rewrite beside was ended; it runs again at the next start");
     }
+
+    /**
+     * After a failed step: true when the rewrite beside ended with an error in this run (joinBeside, or its process ended before the split that waited for it).
+     * Android ends that process for memory without ending the packer, so no memLevel follows, and every Retry ran it beside again and failed the same way (DRAGON
+     * BALL Sparking! ZERO on an 11 GB phone, 0.1.10: every package the split asked the game's decoder for was left out). Instead the job goes one level down
+     * (fewer workers, RewriteBesidePlan then never beside) and the loop runs the rewrite first and alone, as 0.1.9 did, then the failed step again. Once: the
+     * level keeps the rewrite in line, so a second failure is the step's own.
+     */
+    private boolean besideFailed(Job j, String step) {
+        RewriteBeside b = beside;
+        boolean failed = besideFailed || (b != null && !b.process.isAlive() && b.process.exitValue() != 0);
+        besideFailed = false;
+        if (!failed) return false;
+        stopBeside(j);   // ended already: forgets it and sets the rewrite pending
+        j.stepState("rewrite", "pending");
+        if (step.equals("split")) Job.deleteTree(j.splitScan(this));   // its kept results hold the packages left out for the failed rewrite
+        j.memLevelUp();
+        stepLog(j, "the rewrite beside the split failed, so " + step + " did not finish: running the rewrite first and alone, then " + step + " again, with fewer workers (level "
+                + j.memLevel() + "; " + memLine() + ")");
+        return true;
+    }
     // PEANUTS end
 
     private void dropOtherSplitScans(Job j) {
@@ -624,6 +646,84 @@ public final class PackService extends Service {
             Job.deleteTree(g);
         }
     }
+
+    // PEANUTS begin: one integrity check can adopt a completed full-scan library.
+    private static boolean fullScanRepairCandidate(Job j) {
+        Profile p = Profile.of(j.titleId());
+        return p != null && p.fullScan() && j.recoverableFullScan() && Pack.libraryOf(j.pack()) != null;
+    }
+
+    private boolean recoverFullScan(Job j) throws IOException, org.json.JSONException {
+        if (engine.simulated() || !fullScanRepairCandidate(j)) return false;
+        // Source traversal belongs to this worker, never the launcher/service main thread.
+        if (!j.fullScanSourceUnchanged(() -> stopReason != null || autoReason != null)) { j.resetChainSteps(); j.stepState("split", "pending"); return false; }
+        Pack pack;
+        try { pack = Pack.read(j.pack()); } catch (IOException e) { j.resetChainSteps(); return false; }
+        if (!pack.titleId.equals(j.titleId()) || !pack.version.equals(String.valueOf(j.version())) || pack.unfinishedModule() != null) { j.resetChainSteps(); return false; }
+        File lib = Pack.libraryOf(j.pack());
+        if (lib == null) return false;
+        boolean publishing = false;
+        try {
+            if (Pack.libraryProblem(j.pack(), j.titleId()) != null) {
+                File local = new File(j.dir(), "scan-profile/" + j.titleId());
+                if (!local.isDirectory()) { j.resetChainSteps(); return false; }   // no provenance: ordinary Prepare remains necessary
+                ShaderLibs.FullScanLibrary.recoveryBegin(lib.getParentFile());
+                publishing = true;
+                int code = validateFullScan(j, local, lib);
+                if (code == PackEngine.INTERRUPTED && stopReason == null && autoReason == null)
+                    throw new IOException("Shader validation was interrupted; the prepared shaders were preserved");
+                if (stopReason != null || autoReason != null) return false;
+                if (code != 0) {
+                    stepLog(j, "the existing shaders did not pass full validation; resuming ordinary Prepare");
+                    j.resetChainSteps();
+                    return false;
+                }
+            }
+            long count;
+            try (RandomAccessFile stream = new RandomAccessFile(lib, "r")) {
+                stream.seek(72); count = Integer.toUnsignedLong(Integer.reverseBytes(stream.readInt()));
+            }
+            // Validation may be long: do not adopt a library if its source changed meanwhile.
+            if (!j.fullScanSourceUnchanged(() -> stopReason != null || autoReason != null)) { j.resetChainSteps(); j.stepState("split", "pending"); return false; }
+            if (stopReason != null || autoReason != null) return false;
+            if (publishing) {
+                ShaderLibs.FullScanLibrary.recoveryEnd(lib.getParentFile(), true);
+                publishing = false;
+                if (Pack.libraryProblem(j.pack(), j.titleId()) != null) { j.resetChainSteps(); return false; }
+            }
+            j.reuseShaders(new File(j.pack(), "shaders"));
+            j.stepProgress("shaders", count, count, "");
+            stepLog(j, "the complete local shader library passed validation; preserving compiled shaders");
+            save(j, true);
+            return true;
+        } finally {
+            if (publishing) ShaderLibs.FullScanLibrary.recoveryEnd(lib.getParentFile(), false);
+        }
+    }
+    private int validateFullScan(Job j, File local, File lib) throws IOException {
+        File logs = new File(j.dir(), "logs");
+        if (!logs.isDirectory() && !logs.mkdirs()) throw new IOException("cannot create validation log folder");
+        stepLog(j, "checking the already prepared full-scan shaders before reusing them");
+        PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");
+        PackEngine.setenv("WORK", getCacheDir().getPath());
+        String[] args = {"--recover", new File(PackNative.repo(), "dm/games/" + j.titleId()).getPath(), local.getPath(),
+                lib.getParent(), BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI};
+        int code;
+        inTool = true;
+        try { code = engine.run("dm/peanuts/reuse/full_scan.py", args, new File(logs, "validate-shaders.log").getPath()); }
+        finally { inTool = false; }
+        return code;
+    }
+
+    private void finishFullScanPublication(Job j, File pack) throws IOException {
+        File prepared = Pack.libraryOf(pack);
+        if (!fullScan(j) || prepared == null || !ShaderLibs.FullScanLibrary.recoveryPending(prepared.getParentFile())) return;
+        // A successful fresh Prepare can retire a crashed recovery, but not with changed or uncaptured sources.
+        if (!j.fullScanSourceUnchanged(() -> stopReason != null || autoReason != null)) throw new IOException("Source files changed; run Prepare again");
+        ShaderLibs.FullScanLibrary.recoveryEnd(prepared.getParentFile(), true);
+    }
+
+    // PEANUTS end
 
     private void work() {
         Job j = job;
@@ -640,11 +740,19 @@ public final class PackService extends Service {
                 return;
             }
             dropOtherSplitScans(j);
+            boolean recovered = recoverFullScan(j);   // PEANUTS: validate completed shaders before any restart can discard their work
+            if (stopReason != null || autoReason != null) { j.state("paused", stopReason != null ? stopReason : autoReason, null); save(j, true); return; }
             if (j.apkChanged()) {
                 stepLog(j, "the job's shaders are from another app version: translating them again");
                 j.resetChainSteps();
                 j.deleteResults(this);
                 Job.deleteTree(new File(j.dir(), "lib"));
+            }
+            // An old or paused job cannot attach newly measured source trust to an older split.
+            if (!recovered && !engine.simulated() && fullScan(j) && j.modArgs().isEmpty()
+                    && "done".equals(j.stepState("split"))
+                    && !j.fullScanSourceUnchanged(() -> stopReason != null || autoReason != null)) {
+                j.resetChainSteps(); j.stepState("split", "pending");
             }
             ranNow.clear();
             dropMissing(j, "before it goes on");
@@ -679,6 +787,7 @@ public final class PackService extends Service {
                 if (fail != null && (autoReason != null || fail.equals("interrupted"))) { j.stepState(s, "pending"); continue; }
                 if (fail != null) {
                     j.stepState(s, "pending");
+                    if (besideFailed(j, s)) { stepLog(j, "not failed yet: " + fail); save(j, true); continue; }   // PEANUTS: the rewrite runs again, alone first
                     stepLog(j, "failed: " + fail);
                     j.fail(failure != null ? failure : new PrepareText.Failure(Job.STEP_TEXT[i] + " stopped. " + PrepareText.RETRY_SHARE, PrepareText.capital(fail) + ".", PrepareText.FIX_RETRY));   // the step's own words for Details (PEANUTS: build text in the player's words (0.1.8))
                     if (PrepareText.FIX_UPDATE.equals(j.fix())) j.failApk(Job.installed(this));   // this install cannot do it; another one may
@@ -710,8 +819,13 @@ public final class PackService extends Service {
             }
             save(j, true);
         } catch (Exception e) {
-            Log.e(TAG, "job", e);
-            j.fail(PrepareText.crashed(Job.STEP_TEXT[j.current()], String.valueOf(e)));
+            if (e instanceof java.io.InterruptedIOException && (stopReason != null || autoReason != null)) {
+                j.state("paused", stopReason != null ? stopReason : autoReason, null);
+                stepLog(j, "source validation paused; compiled shaders were preserved");
+            } else {
+                Log.e(TAG, "job", e);
+                j.fail(PrepareText.crashed(Job.STEP_TEXT[j.current()], String.valueOf(e)));
+            }
             save(j, true);
         } finally {
             stopBeside(j);   // PEANUTS: a job that stopped, paused or failed before the pack does not leave the rewrite running
@@ -853,7 +967,7 @@ public final class PackService extends Service {
                 PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");
                 PackEngine.setenv("DM_VK_UPGRADE_VALIDATE", "1");   // spirv-val on every rewritten module through the APK's SPIRV-Tools (ctypes, as the shaders step): a module that fails is no upgrade
                 Profile prof = Profile.of(title);
-                String inputs = prof == null ? "" : prof.shaderInputs;   // the profile's shader inputs: a library of other shader tables is no full build's (review M2)
+                String inputs = prof == null || prof.fullScan() ? "" : prof.shaderInputs;   // the profile's shader inputs: a library of other shader tables is no full build's (review M2)
                 PackEngine.setenv("DM_VK_UPGRADE_INPUTS", inputs);
                 List<File> from0 = new ArrayList<>();
                 for (String l : libs) from0.add(new File(l));
@@ -1055,6 +1169,13 @@ public final class PackService extends Service {
             j.stepProgress(s, 1, 1, "identify");
             return null;
         }
+        // A guest Vulkan game (game.tsv guest_vulkan or guest_spirv: Hades) draws with its own SPIR-V and has no NVN shaders: no split and no library, as
+        // scripts/pack_android.py packs it (verified_guest_bank). shader_split.py stopped on such a profile, which has no shader_groups (#1388)
+        if ((s.equals("split") || s.equals("shaders")) && Pack.guestVulkan(j.titleId())) {
+            stepLog(j, s + ": not needed, the game draws with its own Vulkan shaders");
+            j.stepProgress(s, 1, 1, "");
+            return null;
+        }
         File od = j.dir(), dump = j.dump(), pack = j.pack();
         String v = String.valueOf(j.version());
         // The update's RomFS and main: folders of the dump, or (a .nup) <file>.nup:update/<version>/romfs and …/exefs/main (base/… for version 0), which the
@@ -1090,6 +1211,14 @@ public final class PackService extends Service {
                 // PEANUTS end
                 break;
             case "split":
+                if (!engine.simulated() && fullScan(j) && !Nup.picked(dump)) {
+                    stepLog(j, "checking the source file set and contents before the full scan");
+                    String source = j.fullScanSourceDigest(() -> stopReason != null || autoReason != null);
+                    if (!source.equals(j.fullScanSource())) Job.deleteTree(splitScan); // mtime-only resume entries are not evidence of unchanged bytes
+                    try { j.fullScanSource(source, false); }
+                    catch (org.json.JSONException e) { throw new IOException(e); }
+                    save(j, true); // persist before scanning; a completed old job must never be stamped retroactively
+                }
                 // only outputs a stopped run may have half written: the split writes them all at its end; what it kept is in Job.splitScan. The marker goes first
                 Outputs.begin(split);
                 Job.deleteTree(splitTmp);   // left by an older build, which wrote into split.tmp/ and renamed it
@@ -1129,8 +1258,8 @@ public final class PackService extends Service {
                 selected = selection(j);
                 // a split without some of the profile's optional shaders (shader_optional.tsv, splitMatchesProfile): the key list is the map's (or the selection's) other
                 // keys, so vk_android_build.py with DMSH_VK_REQUIRE_ALL=1 neither stops on them nor passes a shader that did not build
-                List<String> absent = j.tryAnyway() || engine.simulated() ? null : ShaderLibs.absentOptional(new File(PackNative.repo(), "dm/games/" + j.titleId()), new File(split, "shader_map.tsv"), j.version());   // PEANUTS: j.version(): also the shaders only another listed version of the game has (ShaderLibs.otherVersionKeys)
-                if (absent == null && !j.tryAnyway() && !engine.simulated()) absent = dev.peanuts.build.RuntimeShaderMap.missingRuntime(   // PEANUTS: translate all file-based shaders before internal runtime capture
+                List<String> absent = fullScan(j) || j.tryAnyway() || engine.simulated() ? null : ShaderLibs.absentOptional(new File(PackNative.repo(), "dm/games/" + j.titleId()), new File(split, "shader_map.tsv"), j.version());   // PEANUTS: j.version(): also the shaders only another listed version of the game has (ShaderLibs.otherVersionKeys)
+                if (!fullScan(j) && absent == null && !j.tryAnyway() && !engine.simulated()) absent = dev.peanuts.build.RuntimeShaderMap.missingRuntime(   // PEANUTS: translate all file-based shaders before internal runtime capture
                         new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv"), new File(split, "shader_map.tsv"));   // PEANUTS
                 if (absent != null) {
                     if (selected == null) selected = new java.util.ArrayList<>(new java.util.TreeSet<>(ShaderLibs.mapKeys(new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv"))));
@@ -1234,6 +1363,11 @@ public final class PackService extends Service {
         stepLog(j, s + ": " + mem.why);
         if (j.memLevel() > 0 && (s.equals("split") || s.equals("shaders"))) j.stepNote(s, "slower this time, to use less memory");
         PackEngine.setenv("DM_GAME", j.titleId());
+        // PEANUTS: use app-private storage for mapped Forge decode scratch, not shared storage/FUSE.
+        File forgeTemp = new File(getCacheDir(), "forge-temp");
+        if (!forgeTemp.isDirectory() && !forgeTemp.mkdirs() && !forgeTemp.isDirectory())
+            throw new IOException("Cannot create Forge temporary directory: " + forgeTemp);
+        PackEngine.setenv("DM_FORGE_TEMP", forgeTemp.getPath());
         PackEngine.setenv("DM_REWRITE_J", "1");
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));
         // PEANUTS: the split's J is its process pool, one worker per fast core (CpuCores), the workers nxpack_worker (dm/peanuts/pack_worker, unpacked with the Python home) run
@@ -1241,6 +1375,8 @@ public final class PackService extends Service {
         // J=1 in env.txt puts the scan back in this process
         String pyLib = engine.simulated() ? null : ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("python3.14");   // PEANUTS: …/base.apk!/lib/arm64-v8a/libpython3.14.so
         PackEngine.setenv("J", s.equals("split") ? String.valueOf(pyLib == null ? 1 : shaderWorkers) : String.valueOf(workers));   // PEANUTS
+        PackEngine.setenv("DM_SPLIT_STREAM", "1");
+        PackEngine.setenv("DM_SPLIT_MAX_PENDING", String.valueOf(BuildMemory.splitPending(pyLib == null ? 1 : shaderWorkers)));
         if (s.equals("split")) Log.i(TAG, "split workers: libpython " + pyLib + ", J " + (pyLib == null ? 1 : shaderWorkers));   // PEANUTS
         PackEngine.setenv("DM_SPLIT_WORKER", pyLib == null ? "" : "/system/bin/linker64 " + new File(PackNative.repo().getParentFile(), "python/bin/nxpack_worker").getPath());   // PEANUTS
         PackEngine.setenv("PN_REWRITE_J", String.valueOf(pyLib == null ? 1 : mem.workers));   // PEANUTS: the rewrite's module in that worker, its x18 and spin phases on this many fast cores (pack_android.py pn_rewrite_worker, issue #120)
@@ -1326,7 +1462,7 @@ public final class PackService extends Service {
         Tail tail = new Tail(j, checking ? "check" : s, log);   // PEANUTS: the check's progress goes to a step of its own, not the done shaders step's
         tail.start();
         // PEANUTS begin: the rewrite beside the split and the shaders (RewriteBesidePlan); a start that fails runs it here as before
-        if (s.equals("rewrite") && RewriteBesidePlan.allowed(checking, engine.simulated(), pyLib, mem.workers, j.memLevel(), j.stepState("split"), j.stepState("shaders"),
+        if (s.equals("rewrite") && RewriteBesidePlan.allowed(checking, engine.simulated(), pyLib, mem.workers, ramMb, j.memLevel(), j.stepState("split"), j.stepState("shaders"),
                 PackEngine.ENV.get("PN_REWRITE_BESIDE"))) {
             try {
                 beside = RewriteBeside.start(PackNative.repo(), tool, argv, log, besidePid(j));
@@ -1346,7 +1482,16 @@ public final class PackService extends Service {
         try {
             if (autoReason != null || stopReason != null) return "interrupted";
             if (checking && (afterCheck != null || dev.peanuts.build.ReuseCheck.gameRunning(this))) return "interrupted";   // PEANUTS: a job or a game came while the check got ready (the interrupt reaches only a running tool)
-            code = engine.run(tool, argv, log.getPath());
+            // PEANUTS begin: sample profiles translate and pack the full split with its own input stamp.
+            PackEngine.setenv("PN_SHADER_SPLIT", split.getPath());
+            if (engine.simulated()) code = engine.run(tool, argv, log.getPath());
+            else {
+                String[] wrapped = new String[argv.length + 1];
+                wrapped[0] = tool;
+                System.arraycopy(argv, 0, wrapped, 1, argv.length);
+                code = engine.run("dm/peanuts/reuse/partial_profile.py", wrapped, log.getPath());
+            }
+            // PEANUTS end
         } finally {
             inTool = false;
             tail.finish();
@@ -1356,9 +1501,17 @@ public final class PackService extends Service {
         long sec = (SystemClock.elapsedRealtime() - began) / 1000;
         stepLog(j, s + ": the tool ended with code " + code + " after " + sec / 60 + " min " + sec % 60 + " s");   // PEANUTS: the logs had a time only where a step began
         if (code == PackEngine.INTERRUPTED) return "interrupted";
+        // PEANUTS: a full reuse-check may replace the library; publish matching evidence before it is accepted again.
+        if (checking && fullScan(j) && (code == 0 || code == 3) && Pack.libraryProblem(pack, j.titleId()) != null) {
+            File published = Pack.libraryOf(pack);
+            File profile = new File(j.dir(), "scan-profile/" + j.titleId());
+            if (published == null || !profile.isDirectory() || validateFullScan(j, profile, published) != 0)
+                return "the checked full-scan shaders could not publish their input evidence";
+        }
         if (checking && code == 3) return null;   // PEANUTS: shader_reuse.py full_check's DIFFER: the check is done (it replaced the library where the pack held it), no tool failure
         if (code != 0) {
             String why = tail.reason();   // the last [RED] line, or a traceback's last line after it (PrepareText.StopReason)
+            if (BuildMemory.splitMemoryFailure(s, why)) j.memLevelUp(); // retry keeps completed inputs, with fewer workers
             failure = PrepareText.toolStopped(Job.STEP_TEXT[i], code, why, log.getPath());
             return s + " stopped with code " + code + (why != null ? ": " + why.replaceFirst("^\\[RED\\] ", "") : "") + " (log: " + log + ")";
         }
@@ -1366,8 +1519,21 @@ public final class PackService extends Service {
             String lv = "v-" + BuildConfig.NX_DMSH_VK_CHAIN + "/" + dev.peanuts.build.ShaderUpgrade.LIB;
             int n = dev.peanuts.build.CheckDue.copyMarker(new File(j.shaderCache(), lv), new File(pack, "shaders/" + lv));
             if (n > 0) stepLog(j, "pack: the shaders' unchecked marker (" + n + " library id" + (n == 1 ? "" : "s") + ") is in the build beside them until their full check passes");
+            finishFullScanPublication(j, pack);
+            // PEANUTS: use the same full-profile check as Play before recording a partial-profile pack as ready.
+            Profile profile = Profile.of(j.titleId());
+            if (!engine.simulated() && profile != null && profile.shaderPartial) {
+                String invalid = Pack.libraryProblem(pack, j.titleId());
+                if (invalid != null) return invalid;
+            }
         }
         if (s.equals("split")) {
+            if (!engine.simulated() && fullScan(j) && !Nup.picked(dump)) {
+                String source = j.fullScanSourceDigest(() -> stopReason != null || autoReason != null);
+                if (!source.equals(j.fullScanSource())) return "the source files changed during the full scan; run Prepare again";
+                try { j.fullScanSource(source, true); }
+                catch (org.json.JSONException e) { throw new IOException(e); }
+            }
             Outputs.finish(split);   // every output synced, then the marker: a reboot after the step is recorded done cannot leave cut tables accepted in split/
             // the scan results go only once job.json records the split done (work()): a kill before that resumes from them instead of scanning everything again
         }
@@ -1383,6 +1549,7 @@ public final class PackService extends Service {
     private static final String BESIDE = new String("beside");   // step()'s answer for a rewrite that went to run beside (compared by identity)
     private RewriteBeside beside;
     private Tail besideTail;
+    private boolean besideFailed;   // joinBeside saw a code other than 0: besideFailed(j, step) asks once
     // PEANUTS end
 
     /** Job.dropMissing with a line in the step's log for each step that runs again; → those steps */
@@ -1401,8 +1568,10 @@ public final class PackService extends Service {
     }
 
     /** The profile's selected shader keys (ShaderLibs.selection), null when it has no selected set (or the engine is simulated: no repository) */
+    private static boolean fullScan(Job j) { Profile p = Profile.of(j.titleId()); return p != null && p.fullScan(); }   // PEANUTS: one policy for scan, translation and Play
+
     private List<String> selection(Job j) throws IOException {
-        if (engine.simulated()) return null;
+        if (fullScan(j) || engine.simulated()) return null;
         return ShaderLibs.selection(new File(PackNative.repo(), "dm/games/" + j.titleId()));
     }
 
@@ -1418,9 +1587,11 @@ public final class PackService extends Service {
 
     private String splitMatchesProfile(Job j, File split) {
         if (engine.simulated()) return null;
+        if (fullScan(j)) return null;   // PEANUTS: all local tables are checked before publication, not compared to a partial survey
         File have = new File(split, "shader_map.tsv");
         try {
             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");
+            if (dev.peanuts.build.PartialShaders.extendsProfile(want.getParentFile(), have)) return null; // baseline keys/stages are mandatory; newly found keys are translated too
             if (tableRows(Files.readAllBytes(want.toPath())).equals(tableRows(Files.readAllBytes(have.toPath())))) return null;   // PEANUTS: without the comment lines (shader_split.py tables_data, upstream's since Banana Native v0.3.22; table_rows before: the header prose changed with the tool's wording on 2026-10-28, and 86 profiles carry the older prose)
             if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders (the shaders step leaves them out); PEANUTS: j.version(): or only what another listed version of the game has, checked before any message below
             if (dev.peanuts.build.RuntimeShaderMap.missingRuntime(want, have) != null) return null;   // PEANUTS: boot-generated shaders are completed by Build, not missing DLC
@@ -1439,34 +1610,9 @@ public final class PackService extends Service {
         }
         Job.deleteTree(j.splitScan(this));
         j.stepState("split", "pending");
-        // a file the split could not read is not the dump's fault when the phone ran out of memory reading it: say what happened (its "unreadable:" lines)
-        List<String> skipped = splitSkipped(new File(new File(j.dir(), "logs"), "split.log"));
-        String mem = null;
-        for (String w : skipped) if (w.contains("MemoryError")) { mem = w; break; }
         String log = "Log: " + new File(new File(j.dir(), "logs"), "split.log");
-        if (mem != null) {
-            failure = new PrepareText.Failure("The phone ran out of memory while finding the shaders. Close other apps, then tap Retry.", "Left out: " + mem + "\n" + log, PrepareText.FIX_RETRY);
-            return "the phone ran out of memory while finding the shaders in " + mem.replaceFirst(":.*", "") + " (its shaders were left out). Close other apps, then Retry";
-        }
-        // PEANUTS begin: files compressed with the game's own decoder that the app could not run are the app's limit, not a damaged dump (Pokemon Legends: Arceus's 678 GFPAK archives)
-        String dec = null;
-        for (String w : skipped) if (w.contains("own decoder") || w.contains("host failed on a")) { dec = w; break; }
-        if (dec != null) {
-            // Retry runs the same decoder on the same files: nothing to offer but the log, for a later app version (2026-11-24: Retry was offered, and the card
-            // ended in the tool's own line, "the game's decoder in the Mac host failed on a 284517 1729136 byte stream; ---- host output ----")
-            failure = new PrepareText.Failure("This game cannot be built on the phone yet. " + (skipped.size() == 1 ? "One of its compressed files uses" : skipped.size() + " of its compressed files use")
-                    + " a format this app version cannot unpack, which is not a fault of your game files. Share the build log so a later version can add it.",
-                    "Not unpacked: " + String.join("\n", skipped) + "\n" + log, PrepareText.FIX_NONE);
-            return "the split could not decode " + skipped.size() + (skipped.size() == 1 ? " compressed file" : " compressed files") + " of " + j.name() + " (" + dec
-                    + "): the app's limit, not the dump's";
-        }
-        // PEANUTS end
-        if (!skipped.isEmpty()) {
-            failure = new PrepareText.Failure("The app could not read " + (skipped.size() == 1 ? "one of the game's files, which may be damaged" : String.format(Locale.getDefault(),
-                    "%,d of the game's files, which may be damaged", skipped.size())) + ". Dump the game again, then tap Retry.", "Not read: " + String.join("\n", skipped) + "\n" + log, PrepareText.FIX_RETRY);
-            return "the split could not read " + skipped.size() + (skipped.size() == 1 ? " file" : " files") + " of the dump (" + skipped.get(0)
-                    + "), so its shaders are not the ones this app knows for " + j.name() + ". The file may be damaged: dump the game again, then Retry";
-        }
+        String unread = splitUnread(j);   // PEANUTS: the files the split left out, before anything says the dump lacks shaders
+        if (unread != null) return unread;
         // PEANUTS begin: say how many shaders are missing and name one; when every one of them comes from a file the import does not have, the import has no
         // add-on content and the tables are of this one version, DLC that was not imported is named as one possible reason (ShaderLibs.addonCase, the rule of
         // scripts/pack_android.py lacking_shaders); an import that could not be asked gets the old words and the DLC as a possible reason
@@ -1532,6 +1678,8 @@ public final class PackService extends Service {
         }
         Job.deleteTree(j.splitScan(this));
         j.stepState("split", "pending");
+        String unread = splitUnread(j);   // PEANUTS: no shader because the files could not be read (the rewrite beside failed, a decoder, memory): say that, not "dump again"
+        if (unread != null) return unread;
         failure = PrepareText.noShadersRead(j.name(), "No shader was found in " + j.dump() + ": the build would have an empty shader library. A game that draws "
                 + "through the Vulkan or OpenGL layer says \"no NVN shaders\" in its profile's shader_note (dm/games/" + j.titleId() + "/game.tsv).\nLog: "
                 + new File(new File(j.dir(), "logs"), "split.log"));
@@ -1595,6 +1743,54 @@ public final class PackService extends Service {
         return false;
     }
     // PEANUTS end
+
+    /**
+     * PEANUTS: the stop when the last split left files out (its "unreadable:" lines, splitSkipped), said for why they were not read: the phone ran out of memory, the
+     * rewrite beside the split failed (so the game's own decoder had no modules: every compressed file goes, and the split can end with no shader at all), the
+     * game's decoder could not unpack them, else a file that may be damaged. Null when the split left nothing out. Sets failure. Used by emptySplit too: a split
+     * that read nothing because its files could not be read is not a dump without shaders
+     */
+    private String splitUnread(Job j) {
+        // a file the split could not read is not the dump's fault when the phone ran out of memory reading it: say what happened (its "unreadable:" lines)
+        List<String> skipped = splitSkipped(new File(new File(j.dir(), "logs"), "split.log"));
+        String mem = null;
+        for (String w : skipped) if (w.contains("MemoryError")) { mem = w; break; }
+        String log = "Log: " + new File(new File(j.dir(), "logs"), "split.log");
+        if (mem != null) {
+            failure = new PrepareText.Failure("The phone ran out of memory while finding the shaders. Close other apps, then tap Retry.", "Left out: " + mem + "\n" + log, PrepareText.FIX_RETRY);
+            return "the phone ran out of memory while finding the shaders in " + mem.replaceFirst(":.*", "") + " (its shaders were left out). Close other apps, then Retry";
+        }
+        // PEANUTS: the rewrite beside the split failed (rewrite_wait.py): the game's own decoder had no modules, so every compressed file went. Before the decoder's
+        // branch, whose words its line would match ("own decoder"): neither the dump's fault nor a format the app cannot unpack
+        String rw = null;
+        for (String w : skipped) if (w.contains("the rewrite beside the split failed")) { rw = w; break; }
+        if (rw != null) {
+            failure = new PrepareText.Failure("Rewriting the game's code stopped, so the app could not unpack the game's compressed files to find its shaders. This is not a fault of your game files. "
+                    + PrepareText.RETRY_SHARE, "Not unpacked: " + String.join("\n", skipped) + "\nLog: " + new File(new File(j.dir(), "logs"), "rewrite.log") + "\n" + log, PrepareText.FIX_RETRY);
+            return "the rewrite beside the split failed, so the game's own decoder could not unpack " + skipped.size() + (skipped.size() == 1 ? " file" : " files") + " of " + j.name()
+                    + " (" + rw + "): see rewrite.log, not the dump's fault";
+        }
+        // PEANUTS begin: files compressed with the game's own decoder that the app could not run are the app's limit, not a damaged dump (Pokemon Legends: Arceus's 678 GFPAK archives)
+        String dec = null;
+        for (String w : skipped) if (w.contains("own decoder") || w.contains("host failed on a")) { dec = w; break; }
+        if (dec != null) {
+            // Retry runs the same decoder on the same files: nothing to offer but the log, for a later app version (2026-11-24: Retry was offered, and the card
+            // ended in the tool's own line, "the game's decoder in the Mac host failed on a 284517 1729136 byte stream; ---- host output ----")
+            failure = new PrepareText.Failure("This game cannot be built on the phone yet. " + (skipped.size() == 1 ? "One of its compressed files uses" : skipped.size() + " of its compressed files use")
+                    + " a format this app version cannot unpack, which is not a fault of your game files. Share the build log so a later version can add it.",
+                    "Not unpacked: " + String.join("\n", skipped) + "\n" + log, PrepareText.FIX_NONE);
+            return "the split could not decode " + skipped.size() + (skipped.size() == 1 ? " compressed file" : " compressed files") + " of " + j.name() + " (" + dec
+                    + "): the app's limit, not the dump's";
+        }
+        // PEANUTS end
+        if (!skipped.isEmpty()) {
+            failure = new PrepareText.Failure("The app could not read " + (skipped.size() == 1 ? "one of the game's files, which may be damaged" : String.format(Locale.getDefault(),
+                    "%,d of the game's files, which may be damaged", skipped.size())) + ". Dump the game again, then tap Retry.", "Not read: " + String.join("\n", skipped) + "\n" + log, PrepareText.FIX_RETRY);
+            return "the split could not read " + skipped.size() + (skipped.size() == 1 ? " file" : " files") + " of the dump (" + skipped.get(0)
+                    + "), so its shaders are not the ones this app knows for " + j.name() + ". The file may be damaged: dump the game again, then Retry";
+        }
+        return null;
+    }
 
     /** The files the last split left out and why: its "unreadable: <file>: <reason>" lines after the log's last "== " header (shader_split.py); empty when none or no log */
     static List<String> splitSkipped(File log) {

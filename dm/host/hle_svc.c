@@ -24,6 +24,9 @@
 static uint8_t *g_as;              // ASLR region base = the whole block
 static size_t g_reserve;           // its size: RESERVE, or more with a DM_ALIAS_SIZE alias region
 static uint8_t *g_heap; static _Atomic size_t g_heap_cur; static size_t g_heap_cap;
+// guest_release's protection-only fallback keeps bytes in the closed heap tail.
+// Cleared only when that tail is reopened (or replaced successfully).
+static size_t g_heap_retained_end; // g_map_lock held
 // The address range lies entirely within the currently opened (readable and writable) part of the guest heap: such reads need no kernel trap to check, memcpy directly (used where guest memory is read every tick, such as diag.c tk_rd)
 int dm_guest_heap_readable(uint64_t a, size_t n) { uint64_t b = (uint64_t)(uintptr_t)g_heap; size_t cur = g_heap_cur; return g_heap && a >= b && n <= cur && a - b <= cur - n; }
 // The opened heap span for callers that address guest memory by region (hle_cheats.c region 1, like dmnt's heap extents): the
@@ -190,6 +193,37 @@ static int g_npmap;
 static int pmap_find(uint64_t a, uint64_t n) {   // 1-based, 0 = no overlap; caller holds g_map_lock
     for (int i = 0; i < g_npmap; i++) if (a < g_pmap[i].dst + g_pmap[i].size && g_pmap[i].dst < a + n) return i + 1;
     return 0;
+}
+
+// UnmapMemory operates on page groups, not on the original SVC call's extent.
+// Validate the entire identity and reserve split metadata before any copyback.
+static uint32_t map_unmap_check(uint64_t dst, uint64_t src, uint64_t size) {
+    uint64_t end = dst + size;
+    int count = g_nmap;
+    for (uint64_t at = dst; at < end;) {
+        int k = map_find(at, 1);
+        if (!k) return 0xD401;
+        const typeof(g_map[0]) *m = &g_map[k - 1];
+        if (m->state != 0x0B || m->src + (at - m->base) != src + (at - dst)) return 0xD401;
+        uint64_t next = m->base + m->size;
+        count += (m->base < dst) + (next > end) - 1;
+        at = next < end ? next : end;
+    }
+    return count > MAX_MAP ? 0xCE01 : 0;
+}
+static void map_unmap_cut(uint64_t dst, uint64_t size) {
+    uint64_t end = dst + size;
+    for (int i = g_nmap - 1; i >= 0; --i) {
+        typeof(g_map[0]) m = g_map[i]; uint64_t stop = m.base + m.size;
+        if (m.base >= end || stop <= dst) continue;
+        if (m.base < dst) {
+            g_map[i].size = dst - m.base;
+            if (stop > end) map_add(end, stop - end, m.src + (end - m.base), m.state);
+        } else if (stop > end) {
+            g_map[i].base = end; g_map[i].size = stop - end;
+            g_map[i].src += end - m.base;
+        } else map_del(i);
+    }
 }
 
 // One bit per 4 KB page of the alias region (mapped = 1): Map sets bits, Unmap clears them; returns the number of pages whose state really changed (signed: positive for Map, negative for Unmap)
@@ -704,6 +738,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
     switch (num) {
     case 0x01: {  // SetHeapSize(out_addr*, size)  → x1 = heap base
         size_t size = regs[1];
+        if (size & 0x1fffff) { regs[0] = 0xCA01; return 0; } // Horizon HeapSizeAlignment = 2 MiB
         // Larger than the heap region: ResultOutOfMemory (0xD001), as Horizon's KPageTable::SetHeapSize returns. nn::os::SetMemoryHeapSize turns only that, 103 and LimitReached into
         // os::ResultOutOfMemory and aborts on anything else; Donkey Kong Country: Tropical Freeze finds its heap size by a binary search between 3 and 6 GB, which needs the error back
         if (size > g_heap_cap) { LOG("SetHeapSize OOM: req %#zx > cap %#zx", size, g_heap_cap); regs[0] = 0xD001; return 0; }
@@ -712,20 +747,33 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         if (size < previous && map_source_busy((uintptr_t)g_heap + size, previous - size)) {
             pthread_mutex_unlock(&g_map_lock); regs[0] = 0xD401; return 0;
         }
-        if (image > APP_POOL || size > APP_POOL - image) {   // ResultLimitReached; games retry in 2 MB decrements
+        if (size > previous && (image > APP_POOL || size > APP_POOL - image)) {   // Only growth reserves physical memory.
             // Logged once (Mario's retries would repeat it): a game that sizes its heap as pool − used memory and does not retry stops here when its modules are larger than the used memory reported
             // (profile mem_used; the NSP script's probe boot reads this line, and sets mem_used when no SetHeapSize succeeds afterwards)
             static int once; if (!once++) LOG("[mem] SetHeapSize %#zx + modules %#zx > app pool %#llx (used memory reported %#llx + bss %#zx)", size, image_bytes() - big_bss_bytes(),
                                               (unsigned long long)APP_POOL, (unsigned long long)(module_charge() - big_bss_bytes()), big_bss_bytes());   // PEANUTS: report the same charge as GetInfo
             pthread_mutex_unlock(&g_map_lock); regs[0] = 0x10801; return 0;
         }
-        uint64_t charged = module_charge() + atomic_load(&g_alias_mapped);   // PEANUTS: count modules once
-        if (DM_GAME_MEM_MAP_LIMIT && (charged > APP_POOL || size > APP_POOL - charged)) {
+        uint64_t charged = module_charge() + atomic_load(&g_alias_mapped);
+        if (size > previous && DM_GAME_MEM_MAP_LIMIT && (charged > APP_POOL || size > APP_POOL - charged)) {
             pthread_mutex_unlock(&g_map_lock); regs[0] = 0x10801; return 0;
         }
         int rc = 0;
-        if (size > g_heap_cur) { dm_gfx_guest_open(g_heap + g_heap_cur, size - g_heap_cur); rc = mprotect(g_heap + g_heap_cur, size - g_heap_cur, PROT_READ | PROT_WRITE); }
-        else if (size < g_heap_cur) (void)guest_release((uintptr_t)g_heap + size, (uintptr_t)g_heap + g_heap_cur);
+        if (size > previous) {
+            dm_gfx_guest_open(g_heap + previous, size - previous);
+            rc = mprotect(g_heap + previous, size - previous, PROT_READ | PROT_WRITE);
+            if (!rc) {
+                // Reused GPU-tracked storage must be stamped before CPU writes.
+                dm_guest_write_prepare(g_heap + previous, size - previous);
+                size_t end = size < g_heap_retained_end ? size : g_heap_retained_end;
+                if (end > previous) memset(g_heap + previous, 0, end - previous);
+                if (size >= g_heap_retained_end) g_heap_retained_end = 0;
+            }
+        } else if (size < previous) {
+            if (!guest_release((uintptr_t)g_heap + size, (uintptr_t)g_heap + previous)) {
+                if (previous > g_heap_retained_end) g_heap_retained_end = previous;
+            } else if (g_heap_retained_end <= previous) g_heap_retained_end = 0;
+        }
         if (rc) { int err = errno; maps_red("SetHeapSize mprotect", (uintptr_t)g_heap + g_heap_cur, size - g_heap_cur, err); die("SetHeapSize mprotect failed: req=%#zx errno=%d", size, err); }
         if (g_flag.svc) LOG("SetHeapSize %#zx -> base %p mprotect=%d errno=%d", size, g_heap, rc, errno);
         else if (size > g_heap_cur) LOG("[mem] heap %.2f GB (heap region %.2f GB)", size / 1073741824.0, g_heap_cap / 1073741824.0);
@@ -762,7 +810,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         memcpy((void *)dst, (void *)src, size);   // move semantics: the source region is not accessed while mapped (Horizon makes it inaccessible)
         map_add(dst, size, src, 0x0B /*MappedMemory*/);
         pthread_mutex_unlock(&g_map_lock);
-        { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 256) LOG("MapMemory %#llx <- %#llx +%#llx", dst, src, size); }
+        { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 256) LOG("MapMemory %#llx <- %#llx +%#llx", (unsigned long long)dst, (unsigned long long)src, (unsigned long long)size); }
         regs[0] = 0; return 0;
     }
     case 0x05: {  // UnmapMemory(dst, src, size): contents are moved back to the source region; a 16K page may be shared with an adjacent mapping, permissions are not revoked
@@ -770,14 +818,14 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         uint32_t result = map_arguments(dst, src, size);
         if (result) { regs[0] = result; return 0; }
         pthread_mutex_lock(&g_map_lock);
-        int k = map_find(dst, size);
-        if (!k || g_map[k - 1].base != dst || g_map[k - 1].size != size || g_map[k - 1].src != src) {
-            pthread_mutex_unlock(&g_map_lock); LOG("UnmapMemory does not match a mapping %#llx+%#llx", dst, size); regs[0] = 0xD401; return 0; }
+        result = map_unmap_check(dst, src, size);
+        if (result) {
+            pthread_mutex_unlock(&g_map_lock); LOG("UnmapMemory does not match a mapping %#llx+%#llx", (unsigned long long)dst, (unsigned long long)size); regs[0] = result; return 0; }
         dm_guest_write_prepare((void *)src, size);
         memcpy((void *)src, (void *)dst, size);
-        map_del(k - 1);
+        map_unmap_cut(dst, size);
         pthread_mutex_unlock(&g_map_lock);
-        { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 256) LOG("UnmapMemory %#llx -> %#llx +%#llx (contents copied back)", dst, src, size); }
+        { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 256) LOG("UnmapMemory %#llx -> %#llx +%#llx (contents copied back)", (unsigned long long)dst, (unsigned long long)src, (unsigned long long)size); }
         regs[0] = 0; return 0;
     }
     case 0x06: {  // QueryMemory(MemoryInfo* out, PageInfo* pout, addr) → x1 = pageinfo
@@ -932,7 +980,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         uint32_t res = (regs[1] && regs[2] >= 4) ? *(uint32_t *)regs[1] : 0;
         module_t *mm = module_of((void *)regs[30]);
         static int nb;
-        LOG("Break#%d reason=%#llx Result=%#x svc at %s+%#llx", ++nb, regs[0], res, mm ? mm->name : "?", orig_addr);
+        LOG("Break#%d reason=%#llx Result=%#x svc at %s+%#llx", ++nb, (unsigned long long)regs[0], res, mm ? mm->name : "?", (unsigned long long)orig_addr);
         dm_backtrace(regs[29]);
         if (regs[0] & 0x80000000ull) return 0;   // notification only, can continue
         _exit(42);
@@ -1003,7 +1051,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         if (g_hook_pack) { regs[0] = num == 0x73 ? process_perm(regs) : process_view(num, regs); return 0; }
         __attribute__((fallthrough));
     default:
-        if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
+        if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, (unsigned long long)regs[0], (unsigned long long)regs[1], (unsigned long long)regs[2]); }
         regs[0] = 0; return 0;
     }
 }

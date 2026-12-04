@@ -28,6 +28,31 @@ from uepak import aes_decrypt
 
 MAGIC, ENCRYPTED, RSC5, RSC85, ZSTD = b'RPF6', 0xfffffffd, b'RSC\x05', b'RSC\x85', b'\x28\xb5\x2f\xfd'
 ROUNDS = 16
+# Plain entries encode their decoded length in 30 bits. Resources have no
+# decoded length, so give them the same finite per-entry budget. This is a
+# parser limit, not a measured peak-memory guarantee for Android preparation.
+MAX_MEMBER = (1 << 30) - 1
+MAX_METADATA = 256 << 20   # As for VBF headers; never read a whole archive as names.
+
+
+def bounded(data, decoder, limit, what):
+    """One complete compression frame, consuming every byte within its budget."""
+    if not 0 <= limit <= MAX_MEMBER:
+        raise ValueError(f'{what}: invalid decoded byte budget')
+    raw = decoder.decompress(data, limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f'{what}: exceeds the decoded byte budget ({limit})')
+    if not decoder.eof or decoder.unused_data:
+        raise ValueError(f'{what}: truncated frame or trailing compressed bytes')
+    return raw
+
+
+def deflate(data, limit, raw=False):
+    import zlib
+    try:
+        return bounded(data, zlib.decompressobj(-15 if raw else 15), limit, 'RPF6 Deflate')
+    except zlib.error as error:
+        raise ValueError(f'RPF6 Deflate: invalid stream ({error})') from None
 
 def joaat(s):
     """Jenkins one-at-a-time over the lower-case name: RAGE's name hash"""
@@ -113,11 +138,23 @@ class Rpf:
             table_bytes = (n * 20 + 15) // 16 * 16
             if not n or 16 + table_bytes > names_at or names_at > length:
                 raise ValueError(f'{path}: invalid RPF6 table bounds')
+            if table_bytes > MAX_METADATA:
+                raise ValueError(f'{path}: RPF6 entry table exceeds the metadata byte budget')
             f.seek(16); t = f.read(table_bytes)
-            f.seek(names_at); nt = f.read()
-        if enc: t, nt = decrypt(key, t), decrypt(key, nt)
-        if not is_root(t): raise ValueError(f'{path}: the first entry is no root directory (wrong key?)')
-        self.raw = [struct.unpack_from('>5I', t, 20 * i) for i in range(n)]
+            if len(t) != table_bytes: raise ValueError(f'{path}: truncated RPF6 entry table')
+            if enc: t = decrypt(key, t)
+            if not is_root(t): raise ValueError(f'{path}: the first entry is no root directory (wrong key?)')
+            self.raw = [struct.unpack_from('>5I', t, 20 * i) for i in range(n)]
+            # A name table before the payload ends at the first data extent;
+            # a trailing name table ends at EOF. Do not include file payloads.
+            starts = [((b & 0x7fffff00) if c & 0x80000000 else (b & 0x7fffffff)) * 8
+                      for _, a, b, c, _ in self.raw if not b & 0x80000000 and a & 0x7fffffff]
+            names_end = min([length] + [at for at in starts if at >= names_at])
+            if table_bytes + names_end - names_at > MAX_METADATA:
+                raise ValueError(f'{path}: RPF6 name table exceeds the metadata byte budget')
+            f.seek(names_at); nt = f.read(names_end - names_at)
+            if len(nt) != names_end - names_at: raise ValueError(f'{path}: truncated RPF6 name table')
+        if enc: nt = decrypt(key, nt)
         names = {joaat(s.decode()): s.decode() for s in re.findall(rb'[\x20-\x7e]{1,255}(?=\0)', nt)}
         self.files = []   # (path, offset, stored length, length (None for a resource), compressed, resource flags (None for a plain file))
         visited = set()
@@ -138,34 +175,46 @@ class Rpf:
 
     def read(self, f, entry, zstd):
         name, off, stored, size, comp, rflags = entry
+        if not 0 <= stored <= MAX_MEMBER or size is not None and not 0 <= size <= MAX_MEMBER:
+            raise ValueError(f'{self.path}/{name}: entry exceeds the member byte budget')
         f.seek(off); d = f.read(stored)
         if len(d) != stored: raise ValueError(f'{self.path}/{name}: cut off ({len(d)} of {stored} bytes)')
         if rflags is not None:   # a resource: RSC5 or RSC85 header, then its data
             if d[:4] not in (RSC5, RSC85): raise ValueError(f'{self.path}/{name}: a resource entry, but no RSC5 / RSC85 header at {off:#x}')
+            header_size = 16 if d[:4] == RSC85 else 12
+            if len(d) < header_size: raise ValueError(f'{self.path}/{name}: truncated RSC header')
             if struct.unpack_from('<I', d, 8)[0] != rflags: raise ValueError(f'{self.path}/{name}: the resource header\'s flags differ from the entry\'s')
-            d = d[16 if d[:4] == RSC85 else 12:]
-        if not comp and rflags is None: return d
-        u = unpack(d, zstd)
+            d = d[header_size:]
+        if not comp and rflags is None:
+            if len(d) != size: raise ValueError(f'{self.path}/{name}: stored size differs from decoded size')
+            return d
+        limit, failure = MAX_MEMBER if size is None else size, None
+        try: u = unpack(d, zstd, limit)
+        except ValueError as error: u, failure = None, error
         if u is None and comp and size is not None:   # raw deflate, as on the consoles (audio_switch.rpf's .dat / .dat15 / .dat46 config files): kept only at the entry's length
-            import zlib
-            try: u = zlib.decompressobj(-15).decompress(d)
-            except zlib.error: u = None
+            try: u = deflate(d, limit, raw=True)
+            except ValueError as error: u, failure = None, failure or error
             if u is not None and len(u) != size: u = None
         if u is None and self.key:   # a script (.wsc): encrypted like the tables, then compressed
-            u = unpack(decrypt(self.key, d) + d[len(d) // 16 * 16:], zstd)
+            try: u = unpack(decrypt(self.key, d) + d[len(d) // 16 * 16:], zstd, limit)
+            except ValueError as error: failure = failure or error
         if u is None:
+            if failure: raise ValueError(f'{self.path}/{name}: {failure}') from None
             if not comp: return d   # a resource stored as is
             raise ValueError(f'{self.path}/{name}: compressed, but neither a zstd frame nor a zlib stream, also after decryption')
         if size is not None and len(u) != size: raise ValueError(f'{self.path}/{name}: {len(u)} bytes decoded, the entry says {size}')
         return u
 
-def unpack(d, zstd):
+def unpack(d, zstd, limit=MAX_MEMBER):
     """The decoded data when d is a zstd frame or a zlib stream, else None. Both occur: most files are zstd, some resources zlib (cero/fragments.rpf's .wedt, the RSC\\x85 ones)"""
-    if d[:4] == ZSTD: return zstd.decompress(d)
+    if d[:4] == ZSTD:
+        try:
+            decoder = zstd.ZstdDecompressor(options={zstd.DecompressionParameter.window_log_max: 30})
+            return bounded(d, decoder, limit, 'RPF6 Zstandard')
+        except zstd.ZstdError as error:
+            raise ValueError(f'RPF6 Zstandard: invalid frame ({error})') from None
     if len(d) >= 2 and d[0] & 0xf == 8 and d[0] >> 4 <= 7 and (d[0] << 8 | d[1]) % 31 == 0:
-        import zlib
-        try: return zlib.decompressobj().decompress(d)
-        except zlib.error: return None
+        return deflate(d, limit)
     return None
 
 # The Android packer only reads entries; it never extracts archive paths to disk.

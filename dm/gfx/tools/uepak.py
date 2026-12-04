@@ -859,6 +859,7 @@ def finish(work, out):
         # PEANUTS end
     return [x['name'] for x in meta['archives']]
 
+# PEANUTS begin: upstream-candidate bounds checks for serialized LSLG code/control pairs.
 def lslg(s):
     """A decoded Switch shader (LSLG): 'LSLG', a stage tag (SV vertex, SP pixel, SC compute, ...), a header with the shader's source name, then u32 code length, the code area,
     u32 control length and the control section (0x880 bytes), and a short tail (24 or 29 bytes). → (tag, control section, code area), or None if the layout differs"""
@@ -867,8 +868,12 @@ def lslg(s):
     if k < 8 or k + 0x708 > len(s): return None
     nctl, ncode = struct.unpack_from('<I', s, k - 4)[0], struct.unpack_from('<I', s, k + 0x704)[0]
     c = k - 4 - ncode
-    if c < 4 or struct.unpack_from('<I', s, c - 4)[0] != ncode or k + nctl > len(s): return None
+    if c < 10 or not ncode or nctl < 0x708 or k + nctl > len(s): return None
+    if struct.unpack_from('<I', s, c - 4)[0] != ncode or s[c:c + 4] not in (b'\x78\x56\x34\x12', b'\x79\x56\x34\x12'): return None
+    own = struct.unpack_from('<I', s, k + 0x20)[0]
+    if own and not 0x760 <= own <= nctl: return None
     return s[4:6].decode('latin1'), s[k:k + nctl], s[c:c + ncode]
+# PEANUTS end
 
 CTL_NVN2 = b'\x34\x12\x76\x98\xc9\0\0\0'
 def sage_record(s):

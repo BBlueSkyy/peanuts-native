@@ -11,6 +11,9 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;   // PEANUTS: full-scan evidence
+import java.util.HashMap;   // PEANUTS: full-scan evidence
+import java.util.Map;   // PEANUTS: full-scan evidence
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +36,15 @@ import java.util.TreeSet;
  */
 final class ShaderLibs {
     private ShaderLibs() {}
+
+    // PEANUTS begin: full-scan profile validation supplied at application startup, also injectable on the JVM.
+    interface FullScanCheck { String problem(File pack, File lib, String titleId, String expectedInputs); }
+    static volatile FullScanCheck fullScanCheck;
+    static String fullScanProblem(File pack, File lib, String titleId, String expectedInputs) {
+        FullScanCheck check = fullScanCheck;
+        return check == null ? "Full-scan shader validation: APK profile source is unavailable" : check.problem(pack, lib, titleId, expectedInputs);
+    }
+    // PEANUTS end
 
     static final int MAGIC = 0x4B56534D;   // dmsh_abi_vk.h DMSH_VK_LIB_MAGIC, DMSH_VK_LIB_VERSION
     static final int VERSION = 1;
@@ -430,4 +442,220 @@ final class ShaderLibs {
         return out;
     }
     // PEANUTS end
+
+    // PEANUTS(upstream-candidate) begin: published full-scan evidence shares the library validation seam.
+    /** Complete-scan evidence, published after validation. Neither headers nor input stamps are rewritten. */
+    static final class FullScanLibrary {
+        private FullScanLibrary() {}
+        private static final String RECOVERY_PENDING = ".full-scan-recovery-pending";
+        static boolean recoveryPending(File directory) {
+            return Files.exists(new File(directory, RECOVERY_PENDING).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        }
+        static void recoveryBegin(File directory) throws IOException {
+            // Visible before the validator can publish a receipt. A crash leaves it blocking Play.
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(directory, RECOVERY_PENDING))) {
+                out.write(1); out.getFD().sync();
+            }
+        }
+        static void recoveryEnd(File directory, boolean committed) throws IOException {
+            // If cleanup fails, retain the guard rather than expose the rejected receipt.
+            if (!committed) Files.deleteIfExists(new File(directory, "full-scan.tsv").toPath());
+            Files.deleteIfExists(new File(directory, RECOVERY_PENDING).toPath());
+        }
+        static final String PENDING = "Checking prepared shaders…";
+        private static volatile Thread uiThread;
+        private static final java.util.concurrent.ExecutorService CHECKS = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "nx-shader-integrity"); t.setDaemon(true); return t;
+        });
+        private static final Map<List<String>, Check> CHECKED = new HashMap<>();
+        private static final Set<Runnable> LISTENERS = new java.util.concurrent.CopyOnWriteArraySet<>();
+        static void uiThread(Thread thread) { uiThread = thread; }
+        static void listen(Runnable listener) { LISTENERS.add(listener); listener.run(); }
+        static void unlisten(Runnable listener) { LISTENERS.remove(listener); }
+        private static final class Check {
+            final List<Object> identity;
+            final java.util.concurrent.FutureTask<String> task;
+            Check(List<Object> identity, java.util.concurrent.Callable<String> work) {
+                this.identity = identity; task = new java.util.concurrent.FutureTask<>(work);
+            }
+        }
+        private static final String[] TABLES = {"shader_facts.tsv", "shader_map.tsv", "shader_map.tsv.conflicts.tsv", "shader_pairs.tsv", "pso_pairs.tsv", "bf_want.tsv", "geo_mesh.tsv", "dual_want.tsv"};
+        private static final java.util.regex.Pattern KEY = java.util.regex.Pattern.compile("[0-9a-f]{16}");
+        private static final Set<String> SCANNED = new HashSet<>(Arrays.asList("shader_facts.tsv", "shader_map.tsv", "shader_pairs.tsv", "pso_pairs.tsv"));
+        private static MessageDigest digest() {
+            try { return MessageDigest.getInstance("SHA-256"); }
+            catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        }
+        private static String hex(byte[] data) {
+            StringBuilder out = new StringBuilder();
+            for (byte b : data) out.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+            return out.toString();
+        }
+        private static byte[] bytes(String text) { return text.getBytes(StandardCharsets.UTF_8); }
+        private static void zero(MessageDigest h) { h.update((byte) 0); }
+        private static void file(MessageDigest h, File path) throws IOException {
+            if (Files.isSymbolicLink(path.toPath())) throw new IOException("symbolic link in full-scan evidence");
+            try (InputStream stream = Files.newInputStream(path.toPath())) {
+                byte[] buffer = new byte[1 << 16]; int n;
+                while ((n = stream.read(buffer)) != -1) h.update(buffer, 0, n);
+            }
+        }
+        private static String sha(File path) throws IOException { MessageDigest h = digest(); file(h, path); return hex(h.digest()); }
+        private static String text(byte[] data, int at, int n) {
+            int end = at; while (end < at + n && data[end] != 0) end++;
+            return new String(data, at, end - at, StandardCharsets.US_ASCII);
+        }
+        private static long u32(byte[] data, int at) {
+            return (data[at] & 255L) | (data[at+1] & 255L) << 8 | (data[at+2] & 255L) << 16 | (data[at+3] & 255L) << 24;
+        }
+        private static void equal(String actual, String expected, String what) throws IOException {
+            if (!java.util.Objects.equals(expected, actual)) throw new IOException("full-scan " + what + " mismatch");
+        }
+
+        // Metadata is only a reuse guard for a check already made in this process.
+        // ctime (nanoseconds) and inode/device are essential: size/mtime alone
+        // allow an overwritten or atomically replaced file to reuse old trust.
+        private static Object identity(File path) throws IOException {
+            try {
+                Map<String, Object> a = Files.readAttributes(path.toPath(), "unix:dev,ino,mode,size,lastModifiedTime,ctime", java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                if (!a.containsKey("ctime") || !a.containsKey("ino") || !a.containsKey("dev")) throw new IOException("storage cannot track shader changes");
+                return a;
+            } catch (java.nio.file.NoSuchFileException e) { return "missing"; }
+        }
+        private static List<Object> generation(File directory) throws IOException {
+            List<Object> out = new ArrayList<>();
+            out.add(directory.getCanonicalPath()); out.add(identity(directory));
+            for (String name : new String[] {"full-scan.tsv", "inputs.tsv", "dmsh_vk.lib", "full-profile", RECOVERY_PENDING}) out.add(identity(new File(directory, name)));
+            File snapshot = new File(directory, "full-profile");
+            for (String name : TABLES) out.add(identity(new File(snapshot, name)));
+            out.add(identity(new File(snapshot, "profile.rows")));
+            return out;
+        }
+
+        /** Null only for checked bytes. On the UI thread an unchecked generation stays pending. */
+        public static String problem(File directory, String titleId, String config, String version, String abi) {
+            try {
+                if (recoveryPending(directory)) return "The prepared shaders are still being checked. Run Prepare to finish the check.";
+                List<Object> before = generation(directory);
+                List<String> key = Arrays.asList(directory.getAbsolutePath(), titleId, config, version, abi);
+                Check check;
+                synchronized (CHECKED) {
+                    check = CHECKED.get(key);
+                    if (check == null || !check.identity.equals(before)) {
+                        check = new Check(before, () -> {
+                            String result;
+                            try {
+                                validate(directory, titleId, config, version, abi);
+                                if (!before.equals(generation(directory))) throw new IOException("shader files changed during validation");
+                                result = null;
+                            } catch (IOException | RuntimeException e) { result = "The prepared full-scan shaders could not be validated: " + e.getMessage(); }
+                            return result;
+                        });
+                        CHECKED.put(key, check);
+                        Check queued = check;
+                        CHECKS.execute(() -> { queued.task.run(); for (Runnable listener : LISTENERS) listener.run(); });
+                    }
+                }
+                if (Thread.currentThread() == uiThread && !check.task.isDone()) return PENDING;
+                return check.task.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt(); return "Shader validation interrupted.";
+            } catch (IOException | RuntimeException | java.util.concurrent.ExecutionException e) {
+                return "The prepared full-scan shaders could not be validated: " + e.getMessage();
+            }
+        }
+
+        private static void validate(File directory, String titleId, String config, String version, String abi) throws IOException {
+            if (recoveryPending(directory)) throw new IOException("source recovery has not committed");
+            if (!config.matches("[0-9a-f]{64}")) throw new IOException("missing APK full-scan policy");
+            File receipt = new File(directory, "full-scan.tsv"), snapshot = new File(directory, "full-profile");
+            if (Files.isSymbolicLink(snapshot.toPath()) || Files.isSymbolicLink(receipt.toPath())) throw new IOException("symbolic link in full-scan evidence");
+            String receiptHash = sha(receipt);
+            Map<String, String> values = new HashMap<>(), files = new HashMap<>(); Set<String> missing = new HashSet<>();
+            for (String line : Files.readAllLines(receipt.toPath(), StandardCharsets.UTF_8)) {
+                String[] row = line.split("\t", -1);
+                if (row.length == 3 && row[0].equals("file")) {
+                    if (files.put(row[1], row[2]) != null || missing.contains(row[1])) throw new IOException("duplicate evidence file");
+                } else if (row.length == 2 && row[0].equals("missing")) {
+                    if (!missing.add(row[1]) || files.containsKey(row[1])) throw new IOException("duplicate missing file");
+                } else if (row.length == 2) {
+                    if (values.put(row[0], row[1]) != null) throw new IOException("duplicate evidence field");
+                } else throw new IOException("malformed full-scan evidence");
+            }
+            equal(values.get("format"), "1", "format"); equal(values.get("game"), titleId, "title");
+            String chain = values.getOrDefault("chain", "");
+            if (!chain.matches("[0-9a-f]{12}")) throw new IOException("invalid full-scan chain");
+            equal(values.get("config"), config, "configuration");
+            equal(values.get("vk_chain"), version, "Vulkan chain"); equal(values.get("abi"), abi, "ABI");
+            Set<String> expected = new HashSet<>(Arrays.asList(TABLES)); expected.add("profile.rows");
+            Set<String> recorded = new HashSet<>(files.keySet()); recorded.addAll(missing);
+            if (!recorded.equals(expected) || !files.keySet().containsAll(SCANNED) || !files.containsKey("profile.rows")) throw new IOException("incomplete input evidence");
+            for (String name : expected) {
+                File path = new File(snapshot, name);
+                if (missing.contains(name)) { if (path.exists()) throw new IOException("unexpected input " + name); }
+                else equal(sha(path), files.get(name), "input " + name);
+            }
+            File rows = new File(snapshot, "profile.rows");
+            MessageDigest inputs = digest(), policy = digest();
+            policy.update(bytes("pn-full-config-1")); zero(policy); file(policy, rows); zero(policy);
+            for (String name : TABLES) {
+                File path = new File(snapshot, name);
+                inputs.update(bytes("game/" + name)); zero(inputs);
+                if (missing.contains(name)) inputs.update(bytes("missing")); else file(inputs, path);
+                zero(inputs);
+                if (!SCANNED.contains(name)) {
+                    policy.update(bytes(name)); zero(policy);
+                    if (missing.contains(name)) policy.update(bytes("missing")); else file(policy, path);
+                    zero(policy);
+                }
+            }
+            file(inputs, rows);
+            policy.update(bytes("chain\0" + chain));
+            equal(hex(policy.digest()), config, "APK translation policy");
+            String actualInputs = hex(inputs.digest()).substring(0, 12);
+            equal(values.get("inputs"), actualInputs, "inputs");
+            File library = new File(directory, "dmsh_vk.lib");
+            long librarySize = library.length(), libraryTime = library.lastModified();
+            equal(sha(library), values.get("library_sha256"), "library SHA-256");
+            Map<String, String> stamp = new HashMap<>();
+            for (String line : Files.readAllLines(new File(directory, "inputs.tsv").toPath(), StandardCharsets.UTF_8)) {
+                if (line.startsWith("#") || line.isEmpty()) continue;
+                String[] row = line.split("\t", -1);
+                if (row.length != 2 || stamp.put(row[0], row[1]) != null) throw new IOException("malformed input stamp");
+            }
+            equal(stamp.get("game"), titleId, "stamp title"); equal(stamp.get("inputs"), actualInputs, "stamp inputs");
+            TreeSet<String> keys = new TreeSet<>();
+            for (String line : Files.readAllLines(new File(snapshot, "shader_map.tsv").toPath(), StandardCharsets.UTF_8)) {
+                if (line.isEmpty() || line.startsWith("#") || line.startsWith("package\t")) continue;
+                String[] row = line.split("\t", -1);
+                if (row.length < 5 || !row[0].endsWith(".bin") || !KEY.matcher(row[3]).matches() || !keys.add(row[3])) throw new IOException("invalid full shader map");
+            }
+            if (keys.isEmpty()) throw new IOException("empty full shader map");
+            equal(values.get("shaders"), String.valueOf(keys.size()), "shader count");
+            try (RandomAccessFile stream = new RandomAccessFile(library, "r")) {
+                byte[] h = new byte[128]; stream.readFully(h);
+                if (u32(h, 0) != 0x4b56534dL || u32(h, 4) != 1) throw new IOException("invalid library header");
+                equal(text(h, 8, 16), chain, "header chain"); equal(text(h, 24, 16), version, "header Vulkan chain");
+                equal(text(h, 40, 16), titleId, "header title"); equal(text(h, 56, 16), actualInputs, "header inputs");
+                equal(text(h, 116, 12), abi, "header ABI");
+                long count = u32(h, 72), offset = u32(h, 76);
+                if (count != keys.size() || offset < 128 || offset + 64 * count > stream.length()) throw new IOException("invalid library index");
+                // Read the index in batches, not one 64-byte syscall per shader.
+                byte[] records = new byte[64 * 1024]; stream.seek(offset);
+                java.util.Iterator<String> expectedKeys = keys.iterator();
+                for (long at = 0; at < count; at += 1024) {
+                    int n = (int) Math.min(1024, count - at);
+                    stream.readFully(records, 0, n * 64);
+                    for (int i = 0; i < n; i++) {
+                        long value = u32(records, i * 64) | u32(records, i * 64 + 4) << 32;
+                        if (value != Long.parseUnsignedLong(expectedKeys.next(), 16)) throw new IOException("full-scan key coverage mismatch");
+                    }
+                }
+            }
+            equal(sha(receipt), receiptHash, "publication generation");
+            if (librarySize != library.length() || libraryTime != library.lastModified()) throw new IOException("library changed during validation");
+        }
+    }
+
+    // PEANUTS(upstream-candidate) end
 }

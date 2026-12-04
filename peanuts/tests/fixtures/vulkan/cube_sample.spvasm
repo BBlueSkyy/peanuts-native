@@ -1,0 +1,64 @@
+; Synthetic cube sampling regression, no game shader code.
+OpCapability Shader
+CAP_ARRAY
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main" %gid
+OpExecutionMode %main LocalSize 1 1 1
+OpDecorate %gid BuiltIn GlobalInvocationId
+OpDecorate %texture DescriptorSet 0
+OpDecorate %texture Binding 261
+OpDecorate %output DescriptorSet 0
+OpDecorate %output Binding 0
+OpDecorate %results ArrayStride 16
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block Block
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%uint = OpTypeInt 32 0
+%float = OpTypeFloat 32
+%v3u = OpTypeVector %uint 3
+%v3 = OpTypeVector %float 3
+%v4 = OpTypeVector %float 4
+%zero = OpConstant %uint 0
+%six = OpConstant %uint 6
+%fzero = OpConstant %float 0
+%one = OpConstant %float 1
+%neg = OpConstant %float -1
+%px = OpConstantComposite %v4 %one %fzero %fzero %fzero
+%nx = OpConstantComposite %v4 %neg %fzero %fzero %fzero
+%py = OpConstantComposite %v4 %fzero %one %fzero %fzero
+%ny = OpConstantComposite %v4 %fzero %neg %fzero %fzero
+%pz = OpConstantComposite %v4 %fzero %fzero %one %fzero
+%nz = OpConstantComposite %v4 %fzero %fzero %neg %fzero
+%directions = OpTypeArray %v4 %six
+%values = OpConstantComposite %directions %px %nx %py %ny %pz %nz
+%ptrdirs = OpTypePointer Private %directions
+%ptrdir = OpTypePointer Private %v4
+%dirs = OpVariable %ptrdirs Private %values
+%inputptr = OpTypePointer Input %v3u
+%gid = OpVariable %inputptr Input
+%image = OpTypeImage %float Cube 0 ARRAY_FLAG 0 1 Unknown
+%sampled = OpTypeSampledImage %image
+%textureptr = OpTypePointer UniformConstant %sampled
+%texture = OpVariable %textureptr UniformConstant
+%results = OpTypeRuntimeArray %v4
+%block = OpTypeStruct %results
+%blockptr = OpTypePointer StorageBuffer %block
+%resultptr = OpTypePointer StorageBuffer %v4
+%output = OpVariable %blockptr StorageBuffer
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%g = OpLoad %v3u %gid
+%i = OpCompositeExtract %uint %g 0
+%face = OpUMod %uint %i %six
+%cube = OpUDiv %uint %i %six
+%w = OpConvertUToF %float %cube
+%p = OpAccessChain %ptrdir %dirs %face
+%d = OpLoad %v4 %p
+COORDINATE
+%t = OpLoad %sampled %texture
+%color = OpImageSampleExplicitLod %v4 %t %coord Lod %fzero
+%dst = OpAccessChain %resultptr %output %zero %i
+OpStore %dst %color
+OpReturn
+OpFunctionEnd

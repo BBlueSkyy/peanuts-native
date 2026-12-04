@@ -49,6 +49,14 @@ One row per profile; the notes are each profile's `README.md`.
 
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
+| [Assassin's Creed: The Rebel Collection](010044700DEB0000/README.md) | `010044700DEB0000` | 1.0.0 (base) | 8.2.0 | Anvil/Scimitar | NVN <!-- PEANUTS: experimental profile; Android unverified --> |
+| [Outlast 2](0100DE70085E8000/README.md) | `0100DE70085E8000` | 1.0.0 (base) | 4.4.1 | Unreal Engine 3 | NVN <!-- PEANUTS: experimental, device untested --> |
+| [Milk inside a bag of milk and Milk outside a bag of milk](0100DBA0193F6000/README.md) | `0100DBA0193F6000` | 1.0 / 1.1 | 14.3.0 | Unity 2020.3.32f1 IL2CPP | NVN <!-- PEANUTS: experimental; no device run --> |
+| [Burnout Paradise Remastered](0100DBF01000A000/README.md) | `0100DBF01000A000` | 1.0.0 (base) | 9.3.0 | Criterion's engine | NVN <!-- PEANUTS: experimental Android profile --> |
+| [Red Dead Redemption](01007820196A6000/README.md) | `01007820196A6000` | Experimental fork profile |
+| [Oceanhorn 2: Knights of the Lost Realm](01006CB010840000/README.md) | `01006CB010840000` | 1.1 | 10.4.1 | Unreal Engine 4.24 | NVN <!-- PEANUTS: experimental Android profile --> |
+| [Stranded Deep](01004F4014C62000/README.md) | `01004F4014C62000` | Experimental fork profile |
+| [Bulletstorm: Duke of Switch Edition](01003DD00D658000/README.md) | `01003DD00D658000` | base v0 | 6.4.2 | UE3 | User-validated stock 30 FPS; full Prepare required |
 | [13 Sentinels: Aegis Rim](01003FC01670C000/README.md) | `01003FC01670C000` | 1.10 | 11.4.3 | Vanillaware's engine | NVN |
 | [13 Sentinels: Aegis Rim, Asian release](01008D7016438000/README.md) | `01008D7016438000` | 1.00 (base) | 11.4.3 | Vanillaware's engine | NVN |
 | [13 Sentinels: Aegis Rim, Japanese release](010045C014650000/README.md) | `010045C014650000` | 1.00 (base) | 10.8.2 | Vanillaware's engine | NVN |
@@ -81,7 +89,6 @@ One row per profile; the notes are each profile's `README.md`.
 | [Captain Tsubasa: Rise of New Champions](0100EAE010560000/README.md) | `0100EAE010560000` | v1048576 | 9.3.0 | Tamsoft in-house engine, CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Captain Toad: Treasure Tracker](01009BF0072D4000/README.md) | `01009BF0072D4000` | 1.4.2 | 8.2.0 | Nintendo EPD Tokyo (`al` over sead / agl) | NVN |
 | [Castlevania: Belmont's Curse](0100BA4026E94000/README.md) | `0100BA4026E94000` | 1.1.0 | 19.3.16 | Unity 2022.3.62f2 IL2CPP, FMOD | NVN |
-| [Burnout Paradise Remastered](0100DBF01000A000/README.md) | `0100DBF01000A000` | 1.0.0 (base) | 9.3.0 | Criterion's engine | NVN <!-- PEANUTS: experimental Android profile --> |
 | [Catherine: Full Body](0100BF00112C0000/README.md) | `0100BF00112C0000` | 1.0.1a | 8.2.1 | Atlus GFD (CRI middleware) | NVN |
 | [Celeste](01002B30028F6000/README.md) | `01002B30028F6000` | 1.4.1.1 | 15.3.2 | MonoGame (C# → C++ by BRUTE) | NVN |
 | [Chained Echoes](0100C510166F0000/README.md) | `0100C510166F0000` | v1310720 | 14.3.0 | Unity 2020.3.36f1 IL2CPP | NVN |
@@ -105,7 +112,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Donkey Kong Country: Tropical Freeze](0100C1F0051B6000/README.md) | `0100C1F0051B6000` | 1.0.2 | 4.4.0 | Retro Studios' engine | NVN |
 | [Double Dragon Revive](01006AE02236C000/README.md) | `01006AE02236C000` | 1.0.0, N1.10 | 18.3.1 | Unreal Engine 5.4.3 | NVN <!-- PEANUTS: host bring-up; Android gameplay unverified --> |
 | [DRAGON BALL FIGHTERZ](0100A250097F0000/README.md) | `0100A250097F0000` | 1.0.0 (base) | 4 | Unreal Engine 4.18 (RED) | NVN <!-- PEANUTS: Android bring-up --> |
-| [DRAGON BALL XENOVERSE 2 FOR NINTENDO SWITCH](010078D000F88000/README.md) | `010078D000F88000` | 1.26.01 | 10.4.1 | Dimps' engine, Havok, CRIWARE | NVN <!-- PEANUTS: experimental Android bring-up --> |
+| [DRAGON BALL XENOVERSE 2 FOR NINTENDO SWITCH](010078D000F88000/README.md) | `010078D000F88000` | 1.26.01 | 10.4.1 | Dimps' engine, Havok, CRIWARE | NVN <!-- PEANUTS: Android 12 owner validation --> |
 | [DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET](010051C0134F8000/README.md) | `010051C0134F8000` | 1.70 | 9.3.1 | Unreal Engine 4 | NVN <!-- PEANUTS: Android bring-up --> |
 | [DRAGON QUEST I & II HD-2D Remake](0100D7C01F254000/README.md) | `0100D7C01F254000` | 1.0.2 | 18.3.2 | Unreal Engine 4.27.2 | NVN |
 | [DRAGON QUEST III HD-2D Remake](01003E601E324000/README.md) | `01003E601E324000` | 1.1.2 | 16.2.6 | Unreal Engine 4.27 | NVN |
@@ -180,7 +187,6 @@ One row per profile; the notes are each profile's `README.md`.
 | [No More Heroes 3](01007C600EB42000/README.md) | `01007C600EB42000` | 1.1.1 | 10.4.1 | Unreal Engine 4.26 / 4.27 | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [OCTOPATH TRAVELER](010057D006492000/README.md) | `010057D006492000` | 1.0.5 | 3.5.1 | Unreal Engine 4.18 | NVN |
 | [Octopath Traveler 0](01005270232F2000/README.md) | `01005270232F2000` | 1.0.5 | 19.3.13 | Unreal Engine 5 | NVN |
-| [Oceanhorn 2: Knights of the Lost Realm](01006CB010840000/README.md) | `01006CB010840000` | 1.1 | 10.4.1 | Unreal Engine 4.24 | NVN <!-- PEANUTS: experimental Android profile --> |
 | [OCTOPATH TRAVELER II](0100A3501946E000/README.md) | `0100A3501946E000` | 1.1.1 | 12.3.2 | Unreal Engine 4.27 | NVN |
 | [Ōkami HD](0100276009872000/README.md) | `0100276009872000` | 1.0.0 (base) | 4.5.0 | Clover Studio's remastered PS2 engine, CRIWARE | NVN · [AYN Thor (Turnip)](0100276009872000/README.md#tested-on) <!-- PEANUTS: nxnative-derived profile; system driver issue open --> |
 | [Orbitals](040032B023CA4000/README.md) | `040032B023CA4000` | 1.1.2.0 (Switch 2) | 21.4.2 (Ounce) | Unreal Engine 5.6.1, Wwise, Bink 2 | NVN2 |
@@ -515,9 +521,3 @@ inner screen). `GameActivity` reads the window's size at the start (`ScreenShape
 Settings › Screen rotation is Landscape on a phone; none of it passed when the window is within 4 % of 16:9) and passes `DM_VK_PICTURE_ASPECT=<w>:<h>` like a fixed shape. The host's camera code accepts
 shapes from 0.4 to 4.0 (a narrower window is clamped to 4:5, a wider one to 3.99, so a portrait phone gets a mild shape with bars above and below), so 2.17:1 (13:6) works. The shape is read once: a fold or a turn afterwards leaves the picture at the old shape (fitted, with bars)
 until the next start. Display › Stretch with Screen shape changes nothing visible (the picture already fills the window).
-
-
-
-| [Stranded Deep](01004F4014C62000/README.md) | `01004F4014C62000` | Experimental fork profile |
-| [Red Dead Redemption](01007820196A6000/README.md) | `01007820196A6000` | Experimental fork profile |
-| [Crysis Remastered](0100E66010ADE000/README.md) | `0100E66010ADE000` | Experimental fork profile |

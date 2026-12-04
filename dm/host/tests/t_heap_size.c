@@ -1,5 +1,5 @@
 // Exercise the production SVC dispatcher, including its fatal path, without game files.
-#include "../dm.h"
+#include "memory_posix.h"
 #include <assert.h>
 #include <errno.h>
 #include <signal.h>
@@ -119,7 +119,7 @@ static void used_memory(size_t heap_size) {
 }
 int main(void) {
     mem_init();
-    page = (size_t)getpagesize(); g_heap_cap = 4 * page;
+    page = 0x200000; g_heap_cap = 4 * page; // Horizon heap granularity, independent of host pages.
     assert(g_heap_cap < APP_POOL);
     // The reservation stays lazy; only four host pages of its heap are used.
     success(2 * page); used_memory(2 * page);   // initial growth

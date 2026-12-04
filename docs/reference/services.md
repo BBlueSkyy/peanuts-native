@@ -764,7 +764,7 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Cause:** the host unconditionally failed Initialize, SetDescription and Commit. SDK 10.4.1 stores the Uid in the first 16 bytes of the existing object. SetDescription is a pure local operation over a bounded key/value dictionary shared with SetAppValue; the void object methods DeclareOpenOnlinePlaySession / DeclareCloseOnlinePlaySession change a local intent byte. Commit is the service boundary.
 - **Fix:** Initialize validates a configured local account and copies only its Uid. Commit validates that initialized Uid and accepts the local object without network publication or fabricated connection/session handles. Invalid Uids return the SDK-observed friends invalid-argument result `0x479`, unavailable users `0x679`. SetDescription's forced failure is removed; it, constructors, Clear, app values and the void declaration methods execute unchanged in the SDK. The no-argument Initialize remains native and obtains the local preselected user through the existing account hooks. Free Declare*OnlinePlaySession functions, friend queries, invitations and network-account authorization retain their unavailable behavior.
 - **Checks:** production account/friends handlers under ASan/UBSan cover default and configured users, repeated and failed initialization, object bounds, unchanged commit payloads, concurrency and network failures. Local execution of the supplied SDK 10.4.1 ARM64 code confirms constructor size, bounded description dictionary, declaration values and Clear behavior; those SDK bytes are not test fixtures or repository content.
-- **Found on:** [Dragon Ball Xenoverse 2](../../dm/games/010078D000F88000/README.md#post-introduction-local-presence). Passing the movie transition on the phone remains unverified.
+- **Found on:** [Dragon Ball Xenoverse 2](../../dm/games/010078D000F88000/README.md#post-introduction-local-presence). The owner subsequently confirmed the corrected game runs on Android 12.
 
 ### Account, friends, play data and Nintendo Account calls
 
@@ -839,6 +839,22 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** while a co-op node exists ([above](#opt-in-ldn-sessions-and-virtual-udp-sockets)), `hle_friends.c` makes a key in the console's layout (Ryujinx's `FriendService`, command 10700: type 0x101, the bool argument, the user's UUID at 0x10, then an HMAC that nothing here checks, left zero) and both `AddPlayHistory` overloads succeed (`hle_friends.c`, `hle_offline.c`); without a node they fail as before. The UUID is FNV-1a over the Uid and `DM_UID`, so it differs between devices whose first users share a Uid.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) 4.0.1, local play between two Android devices (2026-11-29).
 - **Check:** `t_net_coop` (`dm/host/tests`).
+
+### Local play drops a player in the middle of a race on devices with different panels
+
+- **Symptom:** in Mario Kart 8 Deluxe's local play between two Android devices, the lobby and the race start work, then one player leaves the room in the middle of the race (station: `Close`, then `ldn: state 5 -> 4`, the game's own disconnect reason 1; host: `node 1 left`). Every datagram arrived; nothing in the network failed.
+- **Cause:** the host's pacing clocks (acquire pacer, frame limiter, vi vsync event) ticked in whole refreshes of each device's measured panel (`DM_VK_PACE_PANEL`). Two 120 Hz panels measured at 121.80 and 118.76 Hz put the two games at 60.9 and 59.4 fps. The race keeps every player's frames in step, so the slower game fell further behind each second until it left.
+- **Fix:** while a co-op node is up, `vka_panel_tick` (`vka_present.c`, through `vkpanel_tick` in `vka_panel.h`) returns the period as given, so every player paces on the host's 60.000 Hz clock. The panel line says `fallback: local play`. A panel that is not exactly 60 or 120 Hz then shows a frame for one refresh more now and then (about once a second at 121.8 Hz).
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md), local play between an Odin 3 (host) and an Odin 2 Portal (station), 0.1.10 (2026-12-02).
+- **Check:** `t_android_panel` (`dm/host/tests`); the panel line in each device's log shows `acquire pacer 16.667 ms a frame (fallback: local play)`.
+
+### Local-play datagrams that would need IP fragments
+
+- **Symptom:** Mario Kart 8 Deluxe's datagrams of up to 1,460 bytes (lobby and race set-up; 340 bytes in a race) go out as IP-fragmented UDP packets. On a path that drops fragments they never arrive while smaller ones do (seen on WSL's mirrored loopback: 1,488-byte UDP payloads lost, 1,200-byte ones delivered).
+- **Cause:** the co-op module sent every game datagram over UDP once the station's endpoint was proven. Its 16-byte header (24 and a 16-byte tag in internet play) plus IPv4 and UDP make a 1,460-byte datagram 1,516 bytes, over a 1,500-byte link's MTU; a console's own local network carries it in one frame.
+- **Fix:** a datagram whose UDP payload would exceed 1,200 bytes (`UDP_SAFE_MAX`, `coop_mpnet.c`) rides the TCP control link as `M_DGRAM`, which every build already reads; smaller ones stay on UDP. The same limit applies to the relay's UDP extension.
+- **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) 4.0.1, datagram sizes from local play between two Android devices (2026-11-29).
+- **Check:** `t_peanuts_local` (`dm/host/tests`).
 
 <!-- PEANUTS(upstream-candidate): offline NSD application environment query. -->
 ### NSD application server environment query aborts during startup
@@ -1215,3 +1231,11 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Cause:** `PlayReport::Send` returns a nontrivial `AsyncContext` in the caller's x8 storage that expects an initialized state and connects to `prepo:u` if unhandled.
 - **Fix:** in `dm/host/hle_offline.c`, `h_prepo_SendU` invokes the guest's `nn::prepo::AsyncContext::AsyncContext(Result)` constructor with `RES_OK` via x8, completing the asynchronous telemetry report offline without requiring a service session.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md).
+
+
+### Non-returning index-zero program relaunch
+
+- **Symptom:** a game requests ExecuteProgram(0) and expects its current process to end before the selected program starts again.
+- **Cause:** acknowledging the request without a process lifecycle transition returns into a path expected never to return.
+- **Fix:** validate the request and retain the launch intent, end the guest through the existing shutdown path, and wait for binder death before starting the fresh game process. Preserve save paths and user identity; consume launch parameters once. Other program indices fail explicitly.
+- **Found on:** Black Flag's existing index-zero path, now approved by the owner for consolidation. The synthetic host parameter tests do not replace an Android lifecycle run.

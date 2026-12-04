@@ -31,7 +31,18 @@ if (nxLive && (nxPlay || nxApp)) throw new GradleException('nxLive builds the re
 def nxRelease = providers.gradleProperty('nxRelease').getOrElse('false') == 'true'
 if (nxRelease && nxApp != 'peanuts') throw new GradleException('nxRelease builds the Peanuts Native release: give -PnxApp=peanuts')
 def nxVersion = providers.gradleProperty('nxVersion').getOrElse('0.1-bringup')
-def nxVersionCode = providers.gradleProperty('nxVersionCode').getOrElse('1') as int
+// PEANUTS: without -PnxVersionCode a version X.Y.Z or X.Y.Z.W (a "-<suffix>" after it ignored) gives X*10^7 + Y*10^5 + Z*10^2 + W, which rises with every release and
+// hotfix (peanuts/docs/RELEASING.md); any other version (the default 0.1-bringup) keeps 1, so a test app built without a version never goes down
+def nxVersionCode = providers.gradleProperty('nxVersionCode').orNull?.toInteger()
+if (nxVersionCode == null) {
+    def m = nxVersion =~ /^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-.*)?$/
+    nxVersionCode = 1
+    if (m.matches()) {
+        def (x, y, z, w) = (1..4).collect { (m.group(it) ?: '0') as long }
+        if (x > 200 || y > 99 || z > 999 || w > 99) throw new GradleException("nxVersion $nxVersion does not fit the version code formula (X up to 200, Y up to 99, Z up to 999, W up to 99): give -PnxVersionCode")
+        nxVersionCode = (x * 10000000 + y * 100000 + z * 100 + w) as int
+    }
+}
 def signStore = System.getenv('NX_SIGN_STORE'), signAlias = System.getenv('NX_SIGN_ALIAS'), signPass = System.getenv('NX_SIGN_PASS')
 if ((nxLive || nxRelease) && !(signStore && signAlias && signPass && new File(signStore).isFile()))   // PEANUTS: nxRelease too
     throw new GradleException('nxLive and nxRelease need the release key: NX_SIGN_STORE (an existing keystore), NX_SIGN_ALIAS and NX_SIGN_PASS')   // PEANUTS: nxRelease too
@@ -125,6 +136,13 @@ def shaderInputsOf = { String game ->
         return 'vulkan:' + vk[0][1]
     }
     try { def r = providers.exec { commandLine('python3', new File(repo, 'dm/gfx/tools/dmsh_chain.py').path, '--inputs'); environment('DM_GAME', game); ignoreExitValue = true }.standardOutput.asText.get().trim(); r ==~ /[0-9a-f]{12}/ ? r : 'unknown' } catch (Exception e) { 'unknown' }
+}
+// PEANUTS: complete scans have dynamic tables, but a fixed APK translation policy.
+def fullScanConfigOf = { String game ->
+    if (!tsvRows(game, 'shader_scan').any { it.size() == 2 && it[1] == 'full' }) return ''
+    def result = providers.exec { commandLine('python3', new File(repo, 'dm/peanuts/reuse/full_scan.py').path, '--config', new File(repo, "dm/games/$game").path) }.standardOutput.asText.get().trim()
+    if (!(result ==~ /[0-9a-f]{64}/)) throw new GradleException("$game has no full-scan translation policy")
+    result
 }
 // The games' profiles as the launcher reads them (Profile.java): one line per game, tab-separated: title ID, name, the shader count Prepare translates (shaderTotalOf:
 // vk_android_build.py's total), the shader inputs digest (dmsh_chain.py --inputs: a pack's library is current only when its stamp
@@ -378,8 +396,23 @@ def handheldGames = nxGames.findAll { g -> tsvRows(g, 'op_mode').any { it.size()
 def cheatsOf = { String game -> tsvRows(game, 'cheats').isEmpty() ? '' : '1' }
 def timeOfDayOf = { String game -> tsvRows(game, 'time_of_day').any { it.size() > 1 && it[1].trim() == '1' } ? '1' : '' }   // the Game tab's Time of day row only for profiles whose day/night cycle follows the user clock
 // PEANUTS: include each game's supported options in the launcher profile.
-def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning)
+def nxProfiles = nxGames.collect { g -> [g, nameOf(g).replaceAll(/[\t\n\\"]/, ' '), shaderTotalOf(g), shaderInputsOf(g), buildsOf(g), reqsOf(g), statusOf(g), deltaOf(g), stampOf(g), resolutionOf(g), romfsChecksOf(g), gpuTsOf(g), windowOf(g), decoupleOf(g), drsOf(g), fpsLimitOf(g), dlssOf(g), presentOnlyOf(g), stepsOf(g), tsvRows(g, 'mesh_vegetation_cut').isEmpty() ? '' : '1', optionsOf(g), sceneOf(g), presetsOf(g), skipLayersOf(g), recommendOf(g), variantsOf(g), presetFromOf(g), linkPlayOf(g), aspectsOf(g), timeOfDayOf(g), cheatsOf(g), fpsLimitMaxOf(g), fpsLockerOf(g), fpsLockerPlanOf(g), fpsLimitMinOf(g), fpsModesOf(g), fpsPlan120Of(g), tsvRows(g, 'fps_step_elapsed').isEmpty() ? '' : '1', tsvRows(g, 'fps_owned_default').isEmpty() ? '' : '1', aspectPlanOf(g), tsvRows(g, 'aspect_plan_untested').isEmpty() ? '' : '1', fpsTargetOf(g), fpsRatesOf(g), tsvRows(g, 'thermal_cap').isEmpty() ? '' : '1', optionGroupsOf(g), localPlayOf(g), androidThreadTuningOf(g), tsvRows(g, 'shader_coverage').any { it.size() > 1 && it[1].trim() == 'partial' } ? 'partial' : '', fullScanConfigOf(g)].join('\\t') }.join('\\n')   // PEANUTS: fps_owned_default, then aspect_plan and aspect_plan_untested, then fps_target and the engine rows' rates (Profile.fpsTarget, fpsRates), then thermal_cap (Profile.thermalCap), then option groups (Profile.optionGroups), then local_play (Profile.localPlay), then android_thread_tuning (Profile.threadTuning)
 def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.lock'); f.isFile() ? (f.readLines().find { it.startsWith(key + '\t') }?.split('\t')?.getAt(1) ?: 'unknown') : 'unknown' }
+
+// PEANUTS begin: scanner identity is separate from the shader translation ABI.
+def splitDigest = java.security.MessageDigest.getInstance('SHA-256')
+fileTree(repo) {
+    include 'dm/gfx/tools/*.py', 'dm/tools/*.py', 'dm/games/*.py'
+    include 'dm/games/*/game.tsv', 'dm/games/*/*.py'
+    include 'dm/peanuts/pack_worker/nxlzo.c', 'dm/peanuts/pack_worker/nxyaz0.c'
+    include 'dm/peanuts/reuse/split_reuse.py'
+}.files.sort { repo.toPath().relativize(it.toPath()).toString() }.each { f ->
+    splitDigest.update(repo.toPath().relativize(f.toPath()).toString().replace('\\', '/').getBytes('UTF-8'))
+    splitDigest.update((byte) 0)
+    splitDigest.update(f.bytes)
+}
+def nxSplitSource = splitDigest.digest().encodeHex().toString()
+// PEANUTS end
 
 android {
     namespace 'dev.nxnative.android'
@@ -420,6 +453,7 @@ android {
         // The DM_ switches some part of this build reads (docs/env_switches.tsv, which dm/tools/env_switches.py keeps current), space-separated: a user line naming
         // another DM_ variable gets a [RED] line in the game's log (Readiness.unknownSwitches; GitHub #40 had DM_VK_PS0_ASYNC, a zero for the O)
         buildConfigField 'String', 'NX_ENV_SWITCHES', "\"${new File(repo, 'docs/env_switches.tsv').readLines().drop(1).collect { it.split('\t')[0].trim() }.findAll { it ==~ /DM_[A-Z0-9_]+/ }.join(' ')}\""
+        buildConfigField 'String', 'NX_SPLIT_SOURCE', "\"${nxSplitSource}\""   // PEANUTS: completed split invalidation
         buildConfigField 'String', 'NX_XLATE_SOURCE', "\"${lockOf('xlate_source')}\""
         // The rewriter's files in pack_android.py's rewrite key (its REWRITER tuple): the launcher computes the key a pack's code must have (PackCheck)
         buildConfigField 'String', 'NX_REWRITER', "\"$nxRewriter\""
@@ -482,11 +516,26 @@ android {
 // The log digest's tables (ExitWatch's notice, LogDigest.java): dm/tools/log_rules.tsv and log_noise.tsv, the files dm/tools/log_digest.py reads, copied at every build
 // into the APK's assets/digest/ (never a copy kept in the app's sources; test_android_logdigest.py checks)
 def nxDigest = tasks.register('nxDigestAssets', Sync) {
-    from(new File(repo, 'dm/tools')) { include 'log_rules.tsv', 'log_noise.tsv' }
+    from(new File(repo, 'dm/tools')) { include 'log_rules.tsv', 'log_noise.tsv', 'errors.tsv' }
     into layout.buildDirectory.dir('generated/nxdigest/assets/digest')
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxdigest/assets'))
 tasks.named('preBuild') { dependsOn nxDigest }
+
+// PEANUTS begin: baseline metadata for partial-profile validation, independent of the native packer.
+def nxPartialProfiles = tasks.register('nxPartialProfiles', Sync) {
+    from(new File(repo, 'dm/games')) {
+        nxGames.findAll { g -> tsvRows(g, 'shader_coverage').any { it.size() > 1 && it[1].trim() == 'partial' } }.each { g ->
+            include "$g/game.tsv", "$g/shader_facts.tsv", "$g/shader_map.tsv", "$g/shader_map.tsv.conflicts.tsv",
+                    "$g/shader_pairs.tsv", "$g/pso_pairs.tsv", "$g/bf_want.tsv", "$g/geo_mesh.tsv", "$g/dual_want.tsv"
+        }
+        if (!nxGames.any { g -> tsvRows(g, 'shader_coverage').any { it.size() > 1 && it[1].trim() == 'partial' } }) exclude '**'
+    }
+    into layout.buildDirectory.dir('generated/nxpartial/assets/partial-profiles')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxpartial/assets'))
+tasks.named('preBuild') { dependsOn nxPartialProfiles }
+// PEANUTS end
 
 // The Advanced pages' table (AdvancedTable.java): docs/advanced_settings.tsv (and env_switches.tsv, for the developer rows' meanings), copied at every build into the APK's assets/advanced/ (dm/tools/advanced_switches.py keeps it
 // in step with docs/env_switches.tsv)
@@ -571,9 +620,10 @@ if (nxPackEngine == 'native') {
     need += ['lib/libdmsh_rwspin.so']   // PEANUTS: the rewriter's spin wait search in C (zbic makes it too); in Python it was most of the phone's rewrite
     need += ['lib/libunoodle.so']   // PEANUTS: the split's Oodle decoder (zbic makes it too); without it the split waits for the rewrite beside it at its first Oodle stream
     // PEANUTS: HAL's .cmp containers need lz4.frame; an older stage silently lost Kirby's 9,693 particle shaders (issue #78).
-    need += ['python/lib/python3.14/site-packages/lz4/frame/__init__.py', 'python/lib/python3.14/site-packages/lz4/frame/_frame.cpython-314-aarch64-linux-android.so']
+    need += ['python/lib/python3.14/site-packages/lz4/block/__init__.py', 'python/lib/python3.14/site-packages/lz4/block/_block.cpython-314-aarch64-linux-android.so', 'python/lib/python3.14/site-packages/lz4/frame/__init__.py', 'python/lib/python3.14/site-packages/lz4/frame/_frame.cpython-314-aarch64-linux-android.so']
     // PEANUTS: shader_split.py's Yaz0 in C (dm/peanuts/pack_worker/nxyaz0.c); a stage without it splits in Python, many times slower (peanuts/scripts/ondevice-stage.sh <work dir> zbic adds it)
     need += ['python/lib/python3.14/lib-dynload/_nxyaz0.cpython-314-aarch64-linux-android.so']
+    need += ['python/lib/python3.14/lib-dynload/_nxlzo.cpython-314-aarch64-linux-android.so']   // PEANUTS: never ship an unaccelerated Forge stage
     need.each { if (!new File(stage, it).isFile()) throw new GradleException("$stage has no $it: run android/ondevice/build.sh <work dir> (it makes <work dir>/stage)") }
     // The stage's translator must be built from this tree: vk_android_build.py check_translator refuses any other on the phone, so an APK with a stale one fails
     // every Prepare at the shaders step (2026-11-10: a stage made before a translator change). xlate_tree.py --check-lib reads the digests the library embeds

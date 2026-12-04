@@ -1,12 +1,12 @@
 # Dragon Ball Xenoverse 2 (`010078D000F88000`)
 
-**Status:** Experimental Android profile. Prepare completed and the introduction plays on Android 12 / Adreno 650. The post-introduction presence correction still needs phone validation; gameplay remains unverified. Upstream nxnative reported offline gameplay on Mac for update 1.26.01 (v2621440). This profile imports the original stock-rate registration and generated tables from [nxnative's initial port](https://github.com/seedds/nxnative/commit/d67a69af13dc6905ed01abbfa684c04975d1013d).
+**Status:** Android 12 / Adreno 650: Prepare completed; the owner reports the game works after the post-introduction presence correction. Extended gameplay and performance testing have not been documented. Upstream nxnative reported offline gameplay on Mac for update 1.26.01 (v2621440). This profile imports the original stock-rate registration and generated tables from [nxnative's initial port](https://github.com/seedds/nxnative/commit/d67a69af13dc6905ed01abbfa684c04975d1013d).
 
 Nintendo SDK 10.4.1; Dimps engine, Havok, CRIWARE, NVN. Load main, subsdk0 (GLSLC), subsdk1 (NintendoSDK_movie), sdk. Preserve upstream memory layout and depth_mode zero.
 
 ## Shaders
 
-8,014 distinct source keys in the historical map: 1,802 vertex, 6,204 pixel, 8 compute. Sources: main 3,963, data.cpk 1,640, data2.cpk 2,411. The EMZ reader in this branch handles raw Deflate wrappers before the existing BNSH scanner. The subsequent device launch confirms that the complete Vulkan library loads; gameplay remains unverified.
+8,014 distinct source keys in the historical map: 1,802 vertex, 6,204 pixel, 8 compute. Sources: main 3,963, data.cpk 1,640, data2.cpk 2,411. The EMZ reader in this branch handles raw Deflate wrappers before the existing BNSH scanner. The subsequent device launch confirms that the complete Vulkan library loads; the owner subsequently confirmed the game works.
 
 A complete merged update RomFS is required for local Prepare to reproduce the map. Do not accept incomplete split output or omit missing keys.
 
@@ -20,9 +20,9 @@ The remaining 2,411 keys belong to `data2.cpk`; its shader payload was not recov
 
 The fix changes the scan digest, so an old `targeted.failed` marker and cached scan results cannot force the repaired tool back into the old full scan. Resume or Retry can use the existing `.nup` and work folder without reimporting the game.
 
-## Validation pending
+## Validation
 
-Test the post-introduction transition and gameplay with the corrected host on Android 12 / Adreno 650 with stock timing. No 60 fps patches have been imported. This profile is not enabled in the stable release catalog.
+The owner confirmed the corrected host runs the game on Android 12 / Adreno 650. Long-session stability remains unverified. Stock timing is retained; no 60 fps patches have been imported. Included in the fork's consolidated Android catalogue.
 
 ## Startup memory accounting
 
@@ -36,7 +36,7 @@ The owner confirmed that `b4577fbb` initializes and plays the introduction at 30
 
 SDK 10.4.1's constructor zeros a `0xe0`-byte object. Initialize writes only the 16-byte Uid after user validation. SetDescription updates the SDK's `0xc0`-byte dictionary at offset `0x20`, rather than storing an unstructured description string. The object declaration methods write 1 (open intent) or 2 (close intent) at `0x18`, return void and perform no service call. Clear retains the Uid and clears presence data. These facts were checked against the supplied original SDK; its pure operations were also executed locally in an ARM64 CPU harness, without a network backend.
 
-The [generic local-presence implementation](../../../docs/reference/services.md#local-userpresence-without-a-friends-network-session) replaces only the account validation/service boundary and lets the SDK preserve its object semantics. It changes no shader inputs, chain versions, memory limits or networking availability. The prepared library remains reusable. Phone validation of the transition is pending.
+The [generic local-presence implementation](../../../docs/reference/services.md#local-userpresence-without-a-friends-network-session) replaces only the account validation/service boundary and lets the SDK preserve its object semantics. It changes no shader inputs, chain versions, memory limits or networking availability. The prepared library remains reusable. The owner confirmed the game works after the correction.
 
 ## Found on this game
 

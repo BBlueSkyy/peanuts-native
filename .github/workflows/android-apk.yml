@@ -1,8 +1,11 @@
-name: Android experimental APK
+name: Android consolidated APK
 
 on:
   push:
-    branches: [feat/xenoverse2-support]
+    branches: [main, consolidation/approved-0.1.11-20261203]
+    paths-ignore:
+      - '.github/workflows/android-apk.yml'
+      - '.github/workflows/android-validation.yml'
   workflow_dispatch:
 
 permissions:
@@ -26,97 +29,57 @@ jobs:
             echo "::error::Configure PEANUTS_KEYSTORE_B64 and PEANUTS_KEYSTORE_PASSWORD in repository Actions secrets before building."
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
           dotnet-version: '10.0.114'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.14'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev
-          python3 -m pip install fonttools lz4 capstone pycryptodome
+          bash .github/scripts/install-android-build-dependencies.sh
+          python3 -m pip install fonttools lz4 capstone pycryptodome pillow
           sdkmanager --version
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/app/local.properties
           echo "NX_PACK_STAGE=$RUNNER_TEMP/peanuts-packer/stage" >> "$GITHUB_ENV"
-      - name: Validate Xenoverse 2 EMZ reader and profile
-        env:
-          DM_GAME: '010078D000F88000'
-        run: |
-          python3 -m py_compile dm/gfx/tools/shader_split.py
-          python3 dm/gfx/tests/test_emz.py
-          python3 -m unittest discover -s dm/tools/tests -p test_split_targeted.py
-          python3 -m unittest discover -s dm/tools/tests -p test_split_resume.py
-          python3 dm/tools/tests/test_svc_module_budget.py
-          python3 dm/tools/tests/test_friends_presence.py
-          sh peanuts/scripts/check-profiles.sh 010078D000F88000
-          python3 - <<'PY'
-          from pathlib import Path
-          from collections import Counter
-          p = Path('dm/games/010078D000F88000')
-          rows = [line.split('\t') for line in (p/'shader_map.tsv').read_text().splitlines() if line.startswith(('vs_', 'ps_', 'cs_'))]
-          assert len(rows) == len({r[3] for r in rows}) == 8014
-          assert Counter(r[2] for r in rows) == {'vertex': 1802, 'pixel': 6204, 'compute': 8}
-          print('Xenoverse 2 reference map: 8014 unique keys')
-          PY
-      - name: Cache native packer
-        id: stage
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/peanuts-packer/stage
-          key: packer-linux-ndk28-dotnet10-v1-${{ hashFiles('android/ondevice/**', 'peanuts/scripts/ondevice-stage.sh', 'dm/peanuts/pack_worker/**', 'dm/gfx/tools/**', 'dm/third_party/ryujinx/**', 'dm/third_party/zstd-zbic/**') }}
-      - name: Build native packer
-        if: steps.stage.outputs.cache-hit != 'true'
-        run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/peanuts-packer"
-      - name: Test standalone DLC index
-        run: |
-          javac -Xlint:all -Werror -d "$RUNNER_TEMP/dlc" android/app/src/main/java/dev/nxnative/android/DlcStore.java android/app/src/jvmtest/java/dev/nxnative/android/DlcStoreJvmTest.java
-          java -cp "$RUNNER_TEMP/dlc" dev.nxnative.android.DlcStoreJvmTest
       - name: Test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
-      - name: Test Unreal profile tools
-        run: |
-          python3 dm/tools/tests/test_ue_malloc.py
-          python3 dm/tools/tests/test_peanuts_ue_v1.py
-      - name: Test Criterion bundle reader
-        run: python3 dm/tools/tests/test_split_bnd2.py
-      - name: Test RPF6 archive reader
-        run: |
-          python3 -m py_compile dm/gfx/tools/rpf6.py dm/gfx/tools/shader_split.py
-          python3 dm/tools/tests/test_rpf6.py
-      - name: Validate multiversion profiles and Vulkan loader dispatch
-        env:
-          DM_GAME: '0100000000010000'
-        run: |
-          python3 -m unittest dm/tools/tests/test_dbfz_multiversion.py dm/tools/tests/test_vulkan_loader_compat.py dm/tools/tests/test_peanuts_ue_v1.py
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
-      - name: Build experimental APK
+      - name: Cache native packer
+        id: stage
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/peanuts-packer/stage
+          key: packer-linux-ndk28-dotnet10-v1-${{ hashFiles('android/ondevice/**', 'peanuts/scripts/ondevice-stage.sh', 'dm/peanuts/pack_worker/**', 'dm/gfx/tools/**', 'dm/third_party/ryujinx/**', 'dm/third_party/zstd-zbic/**', 'dm/peanuts/reuse/**') }}
+      - name: Build native packer
+        if: steps.stage.outputs.cache-hit != 'true'
+        run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/peanuts-packer"
+      - name: Build consolidated APK
         working-directory: android/app
         run: |
           chmod +x gradlew
-          # Keep the released catalogue intact and include experimental titles only in this APK.
-          games="$(sed -n 's/^nxGames=//p' gradle.properties),010092B0091D0000,01006CB010840000,0100DBF01000A000,0100A250097F0000,01007820196A6000,01004F4014C62000,0100E66010ADE000,010078D000F88000"
-          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12 Test" -PnxMinSdk=31 -PnxGenericHost=true apk
+          # Package the consolidated catalogue, including the eleven owner-approved titles.
+          games="$(sed -n 's/^nxGames=//p' gradle.properties)"
+          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.1.11.1-consolidated -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key
         env:
           PEANUTS_KEYSTORE_B64: ${{ secrets.PEANUTS_KEYSTORE_B64 }}
@@ -131,17 +94,21 @@ jobs:
           apk=android/app/out/nxnative-android-peanuts.apk
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$signer" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias peanuts --ks-pass env:PEANUTS_KEYSTORE_PASSWORD --key-pass env:PEANUTS_KEYSTORE_PASSWORD --v4-signing-enabled false --out "$apk.signed" "$apk"
-          "$signer" verify --verbose --print-certs "$apk.signed"
+          verification="$("$signer" verify --verbose --print-certs "$apk.signed")"
+          printf '%s\n' "$verification"
+          expected=482ff0be91435830db6b1b2fc68f8836326ddb18c01d0da0f3486bb8e4fe1bfc
+          actual="$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr 'A-F' 'a-f')"
+          [[ "$actual" == "$expected" ]] || { echo "::error::Permanent signing certificate mismatch"; exit 1; }
           mv "$apk.signed" "$apk"
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: peanuts-android12-test
+          name: peanuts-android12-consolidated
           path: android/app/out/nxnative-android-peanuts.apk
           if-no-files-found: error
       - name: Upload build diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: build-diagnostics
           path: |

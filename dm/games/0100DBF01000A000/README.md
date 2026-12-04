@@ -1,5 +1,11 @@
 # Burnout Paradise Remastered (`0100DBF01000A000`)
 
+> Current consolidation decision (2026-12-03): the owner reports Moto G100
+> validation and approves inclusion in the unified APK. Earlier investigation
+> status and observations below remain historical evidence. No fresh device run
+> was performed while adapting to upstream 0.1.11. Known graphics limitations
+> remain accepted; this integration does not assert full-game coverage.
+
 The base game, 1.0.0 (v0, no update), SDK 9.3.0, NVN. Criterion's engine, with Criterion's Bundle 2 files (`.BNDL`, `.BUNDLE`, `.BIN`, `.DAT`) and MP4 movies. Modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. The RomFS has 8,152 files, 3.96 GB.
 
 Status: **plays on the Mac** (Apple M6, 16 GB, macOS 27.2, 2026-11-16). From a new save it reaches the title, the main menu, the intro flyover of Paradise City, the junkyard and a drive on the I-88, with the world, the player's car and traffic drawn and the game's autosaves. A restart loads that save into the city. Over about seven minutes on the Mac (the two recording runs below), frames held 16.67 ms (p50 in every 300-frame window while the window was in front), and the GPU took 2–5 ms a frame while driving (p50). No shader was missing from the map, and the host's footprint stayed under 2.6 GB. No iPhone or iPad run, and no race or event was played here. A contributor's earlier report ([#1219](https://github.com/seedds/nxnative/issues/1219), before the version 2 reader) won a Road Rage event, with menus, HUD, minimap, music and events working.

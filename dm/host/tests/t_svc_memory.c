@@ -1,6 +1,6 @@
 // Exercise the production dispatcher with real backing, including protection
 // failures and concurrent operations. No alternate allocator implementation.
-#include "../dm.h"
+#include "memory_posix.h"
 #include <assert.h>
 #include <errno.h>
 #include <signal.h>
@@ -24,7 +24,10 @@ static int memory_getpagesize(void) {
 #define mprotect memory_mprotect
 #define mmap memory_mmap
 #define abort memory_abort
-#include "../hle_svc.c"
+#ifndef HLE_SVC_SOURCE
+#define HLE_SVC_SOURCE "../hle_svc.c"
+#endif
+#include HLE_SVC_SOURCE
 #undef abort
 #undef mprotect
 #undef mmap
@@ -39,7 +42,7 @@ int svc_thread(int num, uint64_t *regs) { (void)num; (void)regs; return 0; }
 void dm_backtrace(uint64_t fp) { (void)fp; }
 void guest_clock_read_wait(void) {}
 uint64_t guest_ns(void) { return 0; }
-uint64_t guest_ticks(void) { return 0; }
+uint64_t guest_ticks(void) { return 1; }
 uint64_t dm_entropy64(void) { return 0; }
 int thr_limit_used(void) { return 0; }
 int dm_ue_heap_owns(uint64_t a, uint64_t n) { (void)a; (void)n; return 0; } // No Unreal allocator is installed in this fixture.
@@ -205,14 +208,15 @@ static void ownership(void) {
     assert(!pages(1, alias + 15 * P, 2 * P));
     expect(alias + P, alias + P, 2 * P, 5, 1, 0);
     assert(*(uint8_t *)(alias + P) == 0x34);
-    expect(UINTPTR_MAX, UINTPTR_MAX - P + 1, P, 0, 0, 0);
+    // The upstream process view coalesces the final host-free span through 2^64.
+    memory_info tail = query(UINTPTR_MAX);
+    assert(!tail.state && !tail.attr && !tail.perm && tail.size && tail.base + tail.size == 0);
     assert(call(2, alias + P, P, 3) == BAD && call(3, alias + P, P, 0) == BAD);
-    assert(unmap(stack + P, alias + P, P) == BAD);
     assert(unmap(stack + P, alias + 4 * P, 2 * P) == BAD);
     assert(!pages(0, alias, P) && !pages(1, alias, P));
     assert(*(uint8_t *)(alias + P) == 0x34);
     memset((void *)(stack + P), 0x76, 2 * P);
-    readonly_base = alias; readonly_size = memory_getpagesize();
+    readonly_size = memory_getpagesize(); readonly_base = (alias + P) & ~(uintptr_t)(readonly_size - 1);
     assert(!mprotect((void *)readonly_base, readonly_size, PROT_READ));
     assert(!unmap(stack + P, alias + P, 2 * P) && !readonly_size);
     for (size_t i = P; i < 3 * P; ++i) assert(((uint8_t *)alias)[i] == 0x76);
@@ -364,11 +368,35 @@ static void fragmented_queries(void) {
     }
     assert(!pages(0, alias, N * P));
 }
+static void partial_unmap(void) {
+    assert(!pages(1, alias, 16 * P));
+    memset((void *)alias, 0x43, 16 * P);
+    assert(!map(stack, alias, 6 * P));
+    memset((void *)stack, 0x71, 6 * P);
+    assert(!unmap(stack + 2 * P, alias + 2 * P, 2 * P));
+    expect(stack + 2 * P, stack + 2 * P, 2 * P, 0, 0, 0);
+    expect(alias + 2 * P, alias + 2 * P, 2 * P, 5, 0, 3);
+    expect(alias, alias, 2 * P, 5, 1, 0);
+    expect(alias + 4 * P, alias + 4 * P, 2 * P, 5, 1, 0);
+    assert(*(uint8_t *)(alias + 2 * P) == 0x71 && *(uint8_t *)alias == 0x43);
+    // Reuse the hole with the same physical identity, then unmap across three
+    // records. A wrong source must fail before copying or editing anything.
+    assert(!map(stack + 2 * P, alias + 2 * P, 2 * P));
+    int count = g_nmap;
+    assert(unmap(stack, alias + P, 6 * P) == BAD && g_nmap == count);
+    assert(!unmap(stack, alias, 6 * P));
+    for (unsigned i = 0; i < 6 * P; ++i) assert(((uint8_t *)alias)[i] == 0x71);
+    expect(alias, alias, 16 * P, 5, 0, 3);
+    assert(!pages(0, alias, 16 * P) && !g_nmap);
+}
 static void lazy_commit(void) {
     size_t n = DM_GAME_APP_POOL - DM_GAME_MEM_USED, pg = memory_getpagesize();
+#ifdef DM_TEST_MEMORY_POSIX
+    pg = (size_t)sysconf(_SC_PAGESIZE); // mincore uses real pages even in the 16 KiB simulation.
+#endif
     char *resident = malloc(n / pg); assert(resident);
     assert(!pages(1, alias, n));
-    assert(!mincore((void *)alias, n, resident));
+    assert(!mincore((void *)alias, n, (void *)resident));
     size_t count = 0;
     for (size_t i = 0; i < n / pg; ++i) count += !!(resident[i] & MINCORE_INCORE);
     assert(count < 32); // metadata scans must not fault the anonymous backing in
@@ -391,6 +419,21 @@ static void metadata_limit(void) {
     for (unsigned i = 0; i < MAX_MAP; ++i)
         assert(!unmap(stack + i * P, alias + (i == 123 ? MAX_MAP : i) * P, P));
     assert(!pages(0, alias, (MAX_MAP + 1) * P));
+    // A middle cut needs one extra record. Exhaustion must leave every byte
+    // and both residual ownership ranges untouched, then succeed after a free.
+    assert(!pages(1, alias, (MAX_MAP + 2) * P));
+    assert(!map(stack, alias, 3 * P));
+    for (unsigned i = 1; i < MAX_MAP; ++i) assert(!map(stack + (i + 2) * P, alias + (i + 2) * P, P));
+    *(uint8_t *)(stack + P) = 0x75;
+    assert(unmap(stack + P, alias + P, P) == 0xce01 && g_nmap == MAX_MAP);
+    assert(*(uint8_t *)(alias + P) == 0);
+    expect(alias + P, alias, 3 * P, 5, 1, 0);
+    assert(!unmap(stack + (MAX_MAP + 1) * P, alias + (MAX_MAP + 1) * P, P));
+    assert(!unmap(stack + P, alias + P, P) && g_nmap == MAX_MAP);
+    assert(*(uint8_t *)(alias + P) == 0x75);
+    assert(!unmap(stack, alias, P) && !unmap(stack + 2 * P, alias + 2 * P, P));
+    for (unsigned i = 1; i < MAX_MAP - 1; ++i) assert(!unmap(stack + (i + 2) * P, alias + (i + 2) * P, P));
+    assert(!pages(0, alias, (MAX_MAP + 2) * P) && !g_nmap);
 }
 #ifdef TEST_REAL_DIRTY
 static _Atomic int dirty_done;
@@ -403,7 +446,7 @@ static void dirty_integration(void) {
     struct sigaction sa = {.sa_sigaction=memory_fault, .sa_flags=SA_SIGINFO};
     sigemptyset(&sa.sa_mask);
     assert(!sigaction(SIGBUS, &sa, NULL) && !sigaction(SIGSEGV, &sa, NULL));
-    size_t pg = memory_getpagesize(); assert(pg > P);
+    size_t pg = memory_getpagesize();
     assert(!pages(1, alias, 2 * pg));
     nvn_dirty_add_range((void *)alias, P);
     nvn_dirty_add_range((void *)(alias + P), P);
@@ -413,7 +456,7 @@ static void dirty_integration(void) {
         nvn_dirty_protect((void *)(alias + P), P);
         uint64_t stamp = nvn_dirty_now();
         assert(!pages(0, alias + P, P) && !pages(1, alias + P, P));
-        assert(nvn_dirty_since((void *)alias, P, stamp));
+        assert(!!nvn_dirty_since((void *)alias, P, stamp) == (pg > P));
         assert(nvn_dirty_since((void *)(alias + P), P, stamp));
         assert(*(uint8_t *)alias == 0x29 && *(uint8_t *)(alias + P) == 0);
         assert(!map(stack, alias, P));
@@ -432,7 +475,7 @@ static void dirty_integration(void) {
     atomic_store(&dirty_done, 1); assert(!pthread_join(thread, NULL));
     nvn_dirty_remove_range((void *)alias); nvn_dirty_remove_range((void *)(alias + P));
     assert(!pages(0, alias, 2 * pg));
-    puts("real GPU dirty tracking: shared-page recommit, copyback and concurrent protection passed");
+    puts("real GPU dirty tracking: recommit, copyback and concurrent protection passed");
 }
 #endif
 static void failures(void) {
@@ -610,6 +653,14 @@ static void hook_run(void) {
 // Host reads of guest storage (dm_guest_read_mapped, the Vulkan replay's uploads): a page whose bitmap bit still says mapped but that is already inaccessible (the guest unmapping
 // it during the copy: Mario Kart World 1.8.0 docked, SEGV_ACCERR on vk-replay) reads as zeros without a fault, and after Unmap the pages read as zeros from the bitmap
 static void read_mapped_race(void) {
+#ifdef DM_TEST_MEMORY_POSIX
+    char byte = 0, copy = 0;
+    struct iovec local = {&copy, 1}, remote = {&byte, 1};
+    if (process_vm_readv(getpid(), &local, 1, &remote, 1, 0) != 1) {
+        puts("SKIP read_mapped_race: process_vm_readv is unavailable in this test environment");
+        return;
+    }
+#endif
     uintptr_t a = alias + 40 * P; int64_t before = g_alias_mapped; static uint8_t buf[8 * P];
     assert(!pages(1, a, 8 * P));
     memset((void *)a, 0x5a, 8 * P);
@@ -643,7 +694,7 @@ static void module_budget(void) {
     g_nmod = 2;
     g_mod[0] = (module_t){.size=0x9fffff};   // rounded to 10 MiB; profile floor is 2 MiB
     g_mod[1] = (module_t){.size=0x160000000, .nro=1};
-    assert(image_bytes() == 0xa00000);
+    assert(module_charge() == 0xa00000);
     assert(info(I_UsedMem) == 0xa00000 && info(I_UsedNonSys) == 0xa00000);
     assert(resize(0x800000) == LIMIT);   // old total-minus-profile-floor no longer lies
     assert(!resize(info(I_TotalMem) - info(I_UsedMem)));
@@ -656,7 +707,6 @@ static void module_budget(void) {
     assert(!resize(0) && !pages(0, alias, 0x200000));
     g_mod[0] = (module_t){.size=0x10000000, .file_image_len=0x100000, .patch_off=-0x2000000};
     assert(info(I_UsedMem) == DM_GAME_MEM_USED + 0xff00000);   // large bss counted once, NRO excluded
-    assert(resize(0x200000) == LIMIT);   // a module charge over the pool cannot underflow its remaining budget
     g_mod[0].file_image_len = 0x800000;
     assert(info(I_UsedMem) == image_bytes());   // actual image wins when larger than profile + bss
     g_nmod = 0; memset(g_mod, 0, sizeof test_modules);
@@ -664,37 +714,55 @@ static void module_budget(void) {
 }
 // PEANUTS(upstream-candidate) end
 int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--heap-audit")) {
+        mem_init(); heap = (uintptr_t)g_heap; alias = (uintptr_t)g_alias; stack = (uintptr_t)g_stack;
+        if (!strcmp(argv[2], "alignment")) {
+            unsigned before = protects;
+            assert(resize(P) == 0xca01 && !g_heap_cur && protects == before);
+        } else if (!strcmp(argv[2], "retained")) {
+            assert(!resize(0x400000));
+            memset(g_heap, 0x65, 0x400000);
+            fail_mmap = 1; assert(!resize(0x200000)); fail_mmap = 0;
+            assert(!resize(0x400000));
+            for (size_t i = 0; i < 0x400000; ++i) assert(g_heap[i] == (i < 0x200000 ? 0x65 : 0));
+        } else if (!strcmp(argv[2], "pressure")) {
+            assert(!resize(0x400000));
+            // A growing charge elsewhere must never prevent releasing heap pages.
+            g_nmod = 1; g_mod[0].size = APP_POOL;
+            assert(!resize(0x200000)); assert(!resize(0));
+        } else if (!strcmp(argv[2], "partial")) partial_unmap();
+        else assert(0);
+        puts("heap audit passed"); return 0;
+    }
     // PEANUTS: replay the logged startup sizes using real virtual memory, without touching 3 GiB of physical RAM.
-    if (argc == 2 && (!strcmp(argv[1], "--large-module-budget") || !strcmp(argv[1], "--xenoverse-module-budget"))) {
-        mem_init(); g_nmod = 2;
-        g_mod[0] = (module_t){.size=0x5bd0000}; g_mod[1] = (module_t){.size=0xd7c000};
-        int xenoverse = !strcmp(argv[1], "--xenoverse-module-budget");
-        if (xenoverse) {
-            g_nmod = 4;
-            g_mod[0].size = 0x4c08000; g_mod[1].size = 0x934000;
-            g_mod[2].size = 0x734000; g_mod[3].size = 0xda8000;
-        }
-        size_t charged = xenoverse ? 0x6c00000 : 0x6a00000;
-        assert(image_bytes() == charged && info(I_UsedMem) == charged && info(I_UsedNonSys) == charged);
+    if (argc == 2 && !strcmp(argv[1], "--xenoverse-module-budget")) {
+        mem_init(); g_nmod = 4;
+        g_mod[0].size = 0x4c08000; g_mod[1].size = 0x934000;
+        g_mod[2].size = 0x734000; g_mod[3].size = 0xda8000;
+        assert(image_bytes() == 0x6c00000 && info(I_UsedMem) == 0x6c00000 && info(I_UsedNonSys) == 0x6c00000);
         assert(info(I_TotalMem) == APP_POOL && info(I_TotalNonSys) == APP_POOL);
         assert(resize(0xc9400000) == LIMIT);
         size_t request = (info(I_TotalMem) - info(I_UsedMem)) & ~(size_t)0x1fffff;
-        assert(request == (xenoverse ? 0xc6800000 : 0xc6a00000) && !resize(request));
+        assert(request == 0xc6800000 && !resize(request));
         assert(info(I_UsedMem) == request + image_bytes() && info(I_UsedMem) <= APP_POOL);
         assert(resize(request + 0x200000) == LIMIT && !resize(0));
-        printf("large module budget passed: %zu MiB modules, %zu MiB heap, unchanged 3285 MiB pool\n", charged >> 20, request >> 20); return 0;
+        puts("Xenoverse module budget passed: 108 MiB modules, 3176 MiB heap"); return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--large-module-budget")) {
+        mem_init(); g_nmod = 2;
+        g_mod[0] = (module_t){.size=0x5bd0000}; g_mod[1] = (module_t){.size=0xd7c000};
+        assert(image_bytes() == 0x6a00000 && info(I_UsedMem) == image_bytes());
+        assert(resize(0xc9400000) == LIMIT);
+        size_t request = (info(I_TotalMem) - info(I_UsedMem)) & ~(size_t)0x1fffff;
+        assert(request == 0xc6a00000 && !resize(request));
+        assert(info(I_UsedMem) == request + image_bytes() && info(I_UsedMem) <= APP_POOL);
+        assert(resize(request + 0x200000) == LIMIT && !resize(0));
+        puts("large module budget passed: 106 MiB modules, 3178 MiB heap, unchanged 3285 MiB pool"); return 0;
     }
     // PEANUTS: portable CI runs the actual dispatcher without unrelated platform-specific fixtures.
     if (argc == 2 && !strcmp(argv[1], "--module-budget")) {
-        mem_init(); alias = info(I_AliasAddr); stack = info(I_StackAddr); heap = info(I_HeapAddr);
+        mem_init(); alias = info(I_AliasAddr); heap = info(I_HeapAddr);
         module_budget();
-        // Existing release/concurrency fixtures use allocations aligned to the
-        // native host page, while module_budget also supports simulated 16K.
-        if (memory_getpagesize() == getpagesize()) {
-            lazy_commit(); alias_lifecycle();
-            failures(); release_fallback(); concurrency(); guest_helper();
-        }
-        if (DM_GAME_MEM_MAP_LIMIT) reported_lower();
         printf("module budget passed (map limit=%d, host page=%d)\n", DM_GAME_MEM_MAP_LIMIT, memory_getpagesize()); return 0;
     }
     if (argc == 2 && !strcmp(argv[1], "--heap-probe")) {
@@ -708,7 +776,7 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < 8; ++i) assert(!pthread_create(&threads[i], NULL, init_worker, &addresses[i]));
     for (unsigned i = 0; i < 8; ++i) { assert(!pthread_join(threads[i], NULL)); assert(addresses[i] == addresses[0]); }
     alias = addresses[0]; stack = info(I_StackAddr); heap = info(I_HeapAddr);
-    lazy_commit(); alias_lifecycle(); ownership(); module_sources(); module_back_patch(); failures(); release_fallback(); concurrency(); fragmented_queries();
+    lazy_commit(); alias_lifecycle(); ownership(); module_sources(); module_back_patch(); failures(); release_fallback(); concurrency(); fragmented_queries(); partial_unmap();
     guest_helper(); read_mapped_race(); hook_run();   // PEANUTS: hook_run
     if (!DM_GAME_MEM_MAP_LIMIT) metadata_limit();
     else reported_lower();

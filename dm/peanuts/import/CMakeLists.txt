@@ -80,6 +80,11 @@ else()
     add_test(NAME font_test COMMAND font_test)
     # the meta blocks the .nup writer puts in (issue #158): dumps with control data written by the test (tests/nsp_fixture.h), no game data; also run by
     # peanuts/tests/test_nup_icon.py, which reads its .nups with dm/tools/nup.py and the launcher's Nup
+    # CNMT ordering must never select a different program of a collection.
+    add_executable(cnmt_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/cnmt_test.c ${NXIMPORT_SOURCES})
+    target_include_directories(cnmt_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cnmt_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    add_test(NAME cnmt_test COMMAND cnmt_test)
     add_executable(nup_meta_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/nup_meta_test.c ${NXIMPORT_SOURCES})
     target_include_directories(nup_meta_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(nup_meta_test PRIVATE Threads::Threads ZLIB::ZLIB)
@@ -106,6 +111,12 @@ else()
     target_link_libraries(take_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
     target_compile_options(take_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
     add_test(NAME take_test COMMAND take_test)
+    # keys a prod.keys derives from its master keys (issue #1427): a DLC whose meta NCA is of a key generation the file does not list; no game data
+    add_executable(keys_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/keys_test.c ${NXIMPORT_SOURCES})
+    target_include_directories(keys_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(keys_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    target_compile_options(keys_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
+    add_test(NAME keys_test COMMAND keys_test)
     # A game card's XCI with update, normal, secure and logo partitions (GitHub issue #280): the game is taken from secure only; no game data
     add_executable(xci_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/xci_test.c ${NXIMPORT_SOURCES})
     target_include_directories(xci_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -154,6 +165,16 @@ else()
     target_link_options(comp_test PRIVATE -static)
     target_link_options(zip_test PRIVATE -static)
   endif()
+endif()
+# nx_icon.c embeds stb_image, which uses pow and other libm functions.
+# Darwin provides these through libSystem and MinGW through its CRT.
+# Link every consumer of NXIMPORT_SOURCES explicitly on Linux and Android.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+  foreach(t nximport nximport_cli comp_test font_test cnmt_test nup_meta_test ncz_test xci_test nsp_test nsp_compare)
+    if(TARGET ${t})
+      target_link_libraries(${t} PRIVATE m)
+    endif()
+  endforeach()
 endif()
 if(TARGET nximport)
   target_include_directories(nximport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

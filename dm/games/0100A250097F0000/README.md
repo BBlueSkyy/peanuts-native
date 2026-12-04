@@ -1,4 +1,10 @@
 <!-- PEANUTS begin: Android bring-up profile. -->
+
+> Current consolidation decision (2026-12-03): the owner reports Moto G100
+> validation and approves inclusion in the unified APK. Earlier investigation
+> status and observations below remain historical evidence. No fresh device run
+> was performed while adapting to upstream 0.1.11. Known graphics limitations
+> remain accepted; this integration does not assert full-game coverage.
 # DRAGON BALL FIGHTERZ
 
 ## Status
@@ -53,6 +59,18 @@ The upstream device results above apply to v0 only. Integration checks of table
 selection, Build IDs, absent-key integrity, and pair filtering use source metadata;
 neither dump has been prepared or played on a device in this integration session.
 
+### Checking the preserved version metadata
+
+Run `sh scripts/check_dbfz_metadata.sh` from a local source checkout with the
+shader tools' Python dependencies installed. It checks both original snapshot
+hashes, the exact Build IDs, version-specific key membership, pair selection
+and rejection of a missing required shader. A failed check exits nonzero;
+it never repairs tables by copying one version over the active merged index.
+The old `publicar_dbfz.sh` path now forwards to this local check for existing
+users. Its embedded 01.50-only payload and GitHub authentication, commit and
+push operations have been retired. Neither entry point rewrites or publishes
+metadata. No shader library is compiled or game dump read by this check.
+
 ### Earlier fork investigation
 
 # DRAGON BALL FighterZ (`0100A250097F0000`)
@@ -92,7 +110,7 @@ on Horizon, and the game takes its heap from the 3.25 GB heap region. The provis
 
 The story-mode cutscenes and parts of the lobby and versus screens came out black or miscoloured, while the
 game ran at a steady 60 fps with no `[RED]` line — a stale-texture problem, not a decode or pipeline one. A
-`DM_NVN_FZDIAG` pass (a temporary per-texture print after `tex_from_storage` in `nvn_mtl.m`, since removed)
+DM_NVN_FZDIAG pass (a temporary per-texture print after `tex_from_storage` in `nvn_mtl.m`, since removed)
 showed all 2,784 textures in pools with flags `0xe2` (CPU_UNCACHED | GPU_CACHED | SHADER_CODE | COMPRESSIBLE),
 and every one `pkg=0` — none taken from its storage. Many of them, including the DXT character/UI textures and
 a 1920×1080 R8 and a 960×540 RG8, held data in their storage (`nz=1`) yet were never uploaded: the game

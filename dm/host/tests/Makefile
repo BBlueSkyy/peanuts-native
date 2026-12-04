@@ -17,7 +17,8 @@ GAME_H = ../gen/$(GAME)/game_profile.h
 WEAK_HOST = -Wl,-U,_vka_swap_rb
 
 run: $(B)/t_touch_hist   # PEANUTS: hle_touch.c touch_history (a prerequisite of run; its line in the recipe below runs it)
-run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture $(B)/t_oe $(B)/t_fs $(B)/t_fs_commit_list $(B)/t_thread_leak $(B)/t_fs_case $(B)/t_audio $(B)/t_output_stream $(B)/t_opus_hw $(B)/t_audio_spsc $(B)/t_swkbd $(B)/t_altstack $(B)/t_condvar $(B)/t_condvar_old $(B)/t_pollwait $(B)/t_pctl $(B)/t_sf $(B)/t_time $(B)/t_shared_font $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_hid $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_cheats $(B)/t_pad_hid
+run: $(B)/t_program_launch $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture $(B)/t_oe $(B)/t_fs $(B)/t_fs_commit_list $(B)/t_thread_leak $(B)/t_fs_case $(B)/t_audio $(B)/t_output_stream $(B)/t_opus_hw $(B)/t_audio_spsc $(B)/t_swkbd $(B)/t_altstack $(B)/t_condvar $(B)/t_condvar_old $(B)/t_pollwait $(B)/t_pctl $(B)/t_sf $(B)/t_time $(B)/t_shared_font $(B)/t_vorbis $(B)/t_vorbis_divides $(B)/t_hid $(B)/t_haptics $(B)/t_haptics_apple $(B)/t_cheats $(B)/t_pad_hid
+	$(B)/t_program_launch
 	$(B)/t_language
 	$(B)/t_heap_size
 	$(B)/t_touch
@@ -68,6 +69,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_motion_apple
 	$(B)/t_pad_apple
 	$(B)/t_account # PEANUTS(upstream-candidate): nxnative 84e63860
+	$(B)/t_account_image
 	$(B)/t_motion_pro
 	$(B)/t_motion_pro_mac
 	TMPDIR="$(abspath $(B))" $(B)/t_hid
@@ -191,8 +193,8 @@ $(B)/t_pack_modules: t_pack_modules.c ../pack_modules.h | $(B)
 $(B)/t_game_args: t_game_args.c ../game_args.h | $(B)
 	$(CLANG) -O1 -Wall -Werror -fsanitize=undefined -I.. -o $@ t_game_args.c
 
-$(B)/t_heap_size: t_heap_size.c ../hle_svc.c ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -fsanitize=undefined -I.. $(GINC) -o $@ t_heap_size.c
+$(B)/t_heap_size: t_heap_size.c memory_posix.h memory_profile/game_profile.h ../hle_svc.c ../dm.h ../plat/plat.h | $(B)
+	$(CLANG) $(MEM_FLAGS) -fsanitize=undefined -o $@ t_heap_size.c
 .PHONY: heap_size
 heap_size: $(B)/t_heap_size
 	$(B)/t_heap_size
@@ -316,8 +318,16 @@ $(B)/t_motion_apple: t_motion_apple.m ../motion_apple.h ../dm_input.h | $(B)
 run: $(B)/t_pad_apple
 $(B)/t_pad_apple: t_pad_apple.m ../pad_apple.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -I.. -o $@ t_pad_apple.m -framework Foundation -framework GameController
+# Generic account-image fallback and bounded copies, no game files or ARM64 entry trampoline.
+$(B)/t_account_image: t_account_image.c ../hle_account.c ../hle.h ../dm.h memory_profile/game_profile.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -DDM_TEST_MEMORY_POSIX -Imemory_profile -o $@ t_account_image.c -pthread
+
+.PHONY: account-image
+account-image: $(B)/t_account_image
+	$(B)/t_account_image
+
 # PEANUTS begin(upstream-candidate): nxnative 84e63860, account::GetUserId takes any handle
-run: $(B)/t_account
+run: $(B)/t_account $(B)/t_account_image
 $(B)/t_account: t_account.c ../hle_account.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(GINC) -o $@ t_account.c
 # PEANUTS end
@@ -403,8 +413,12 @@ tsan: $(B)/t_audio_spsc_tsan $(B)/t_hid_tsan
 	$(B)/t_audio_spsc_tsan
 	TMPDIR="$(abspath $(B))" $(B)/t_hid_tsan
 
-MEM_FLAGS = -O1 -Wall -Werror -Wno-unused-function -Imemory_profile -I..
-MEM_DEPS = t_svc_memory.c memory_profile/game_profile.h ../hle_svc.c ../hle_guestthread.c ../hle.h ../dm.h
+MEM_FLAGS = -O1 -g -Wall -Werror -Wno-unused-function -Imemory_profile -I..
+ifeq ($(shell uname -s),Linux)
+MEM_FLAGS += -pthread -Wno-format
+MEM_DIRTY_FLAGS = -D_GNU_SOURCE -DDM_TEST_MEMORY_POSIX
+endif
+MEM_DEPS = t_svc_memory.c memory_posix.h memory_profile/game_profile.h ../hle_svc.c ../hle_guestthread.c ../hle.h ../dm.h ../plat/plat.h
 $(B)/t_svc_memory: $(MEM_DEPS) | $(B)
 	$(CLANG) $(MEM_FLAGS) -fsanitize=undefined -o $@ t_svc_memory.c
 $(B)/t_svc_memory_unlimited: $(MEM_DEPS) | $(B)
@@ -414,8 +428,8 @@ $(B)/t_svc_memory_16k: $(MEM_DEPS) | $(B)
 $(B)/t_svc_memory_tsan: $(MEM_DEPS) | $(B)
 	$(CLANG) $(MEM_FLAGS) -fsanitize=thread -o $@ t_svc_memory.c
 $(B)/t_svc_memory_dirty: $(MEM_DEPS) ../../gfx/nvn/nvn_dirty.c ../../gfx/nvn/nvn_dirty.h | $(B)
-	$(CLANG) $(MEM_FLAGS) -DTEST_REAL_DIRTY -o $@ t_svc_memory.c ../../gfx/nvn/nvn_dirty.c
-.PHONY: memory memory-tsan memory-dirty memory-profile
+	$(CLANG) $(MEM_FLAGS) $(MEM_DIRTY_FLAGS) -DTEST_REAL_DIRTY -o $@ t_svc_memory.c ../../gfx/nvn/nvn_dirty.c
+.PHONY: memory memory-tsan memory-dirty memory-profile memory-audit
 memory: $(B)/t_svc_memory $(B)/t_svc_memory_unlimited $(B)/t_svc_memory_16k
 	$(B)/t_svc_memory
 	$(B)/t_svc_memory_unlimited
@@ -426,7 +440,13 @@ memory-dirty: $(B)/t_svc_memory_dirty
 	$(B)/t_svc_memory_dirty
 memory-profile: $(B)/t_svc_memory
 	DM_TEST_BUILD=$(B) $(PYTHON) test_memory_profile.py
-run: memory memory-dirty memory-profile
+memory-audit: $(B)/t_svc_memory $(B)/t_svc_memory_unlimited $(B)/t_svc_memory_16k
+	@for binary in t_svc_memory t_svc_memory_unlimited t_svc_memory_16k; do \
+	  for check in alignment retained pressure partial; do \
+	    $(B)/$$binary --heap-audit $$check || exit 1; \
+	  done; \
+	done
+run: memory memory-dirty memory-profile memory-audit
 
 # A native blocking notification wait must release the thread's guest core.
 $(B)/t_notify_sched: t_notify_sched.c t_condvar_stub.c ../hle_thread.c ../hle_oe.c ../hle.h ../dm.h $(GAME_H) | $(B)
@@ -924,3 +944,7 @@ peanuts-host: pause-native-wait
 $(B)/t_pause_native_wait: t_pause_native_wait.c ../hle_thread.c ../hle_oe.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_THREAD_ENTER -I.. $(GINC) -o $@ t_pause_native_wait.c -lpthread -lm
 # PEANUTS end
+
+# PEANUTS: binary launch-parameter handling is independent of the guest ISA.
+$(B)/t_program_launch: t_program_launch.c ../program_launch.h | $(B)
+	$(CLANG) -O1 -Wall -Werror -o $@ t_program_launch.c

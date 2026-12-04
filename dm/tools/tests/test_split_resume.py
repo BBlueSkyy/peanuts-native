@@ -77,6 +77,21 @@ class Resume(unittest.TestCase):
         got, _, scanned = self.run_pooled(c2)
         self.assertEqual(got, want); self.assertGreater(scanned, 0)
 
+    # PEANUTS begin: unreadable jobs and parseable corruption must never resume.
+    def test_unreadable_results_are_retried(self):
+        c = self.cache('D')
+        c.add(0, [('bad.forge', {}, set(), ('unreadable', 'I/O error'))]); c.flush()
+        self.assertIsNone(self.cache('D').cached(0, 1))
+
+    def test_parseable_corruption_fails_checksum(self):
+        c = self.cache('D'); c.add(0, [fake_scan(('/rom/f0', 'f0'))]); c.flush()
+        p = next(Path(self.d).glob('*.pkl'))
+        data = p.read_bytes(); self.assertIn(b'f0', data)
+        p.write_bytes(data.replace(b'f0', b'g0', 1))
+        self.assertEqual(self.cache('D').have, {})
+        self.assertFalse(p.exists())
+    # PEANUTS end
+
     def test_other_inputs_start_over(self):
         self.run_pooled(self.cache('D'))
         c = ss.ScanCache(self.d, 'E')

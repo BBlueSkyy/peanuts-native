@@ -29,6 +29,15 @@ public final class BuildMemory {
 
     private BuildMemory() {}
 
+    /** A Python allocation failure also lowers the next split's plan. */
+    public static boolean splitMemoryFailure(String step, String reason) {
+        return "split".equals(step) && reason != null && reason.contains("MemoryError");
+    }
+
+    /** Disk transport is bounded independently of the number of RomFS files. */
+    public static int splitPending(int workers) { return Math.max(1, workers) * 2; }
+
+
     /** The counts for a phone with totalMb / availMb (0 or less: not known: the CPU's counts stay) and kills earlier kills of the job's process; cpuWorkers is CpuCores' count */
     public static Plan plan(long totalMb, long availMb, int kills, int cpuWorkers) {
         int w = Math.max(1, cpuWorkers), x = 4;

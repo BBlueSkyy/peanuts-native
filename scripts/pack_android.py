@@ -1152,6 +1152,23 @@ def shader_work(a, work):
 def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
     """shaders/v-<V>/ in the pack: an up-to-date library from the cache (built there first when it is missing or stale, from the shader package, split from the dump
     first when there is none and --shader-pkg names none). → the library path in the pack, or None"""
+    # PEANUTS: a survey profile packs the complete locally scanned library.
+    full_source = g if g.get('shader_scan', '') == 'full' else None
+    if g.get('shader_scan', '') == 'full':
+        import game as game_profiles
+        sys.path.insert(0, str(REPO / 'dm/peanuts/reuse'))
+        import full_scan  # pyright: ignore[reportMissingImports] # loaded from the explicit reuse path; included in the APK
+        scan_cache = (a.shader_cache or work / 'android-shaders' / 'lib').resolve()
+        local = scan_cache.parent / 'scan-profile' / g.id
+        package = (a.shader_pkg or work / 'android-shaders' / 'pkg').resolve()
+        if not local.is_dir() and (scan_cache / (VK_PREFIX + vk_chain()) / full_scan.SNAPSHOT).is_dir():
+            # PEANUTS: an already validated library carries its own scan inputs.
+            local = full_scan.make_profile(g, scan_cache / (VK_PREFIX + vk_chain()) / full_scan.SNAPSHOT / 'pkg', local.parent)
+        if not local.is_dir():
+            if a.in_process: raise Error('full local shader scan profile is missing; run the shaders step first')
+            if not package.is_dir(): split_shaders(a, g, vdir, package, parts, aoc, collected_nros(work))
+            local = full_scan.make_profile(g, package, local.parent)
+        g = game_profiles.load(str(local))
     require_shaders(g)   # PEANUTS: an empty map without the profile's word for it is no library to pack
     v = vk_chain(); name = VK_PREFIX + v
     cache = (a.shader_cache or work / 'android-shaders' / 'lib').resolve(); lib = cache / name
@@ -1167,7 +1184,7 @@ def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
         py = shader_python(a.shader_python)
         print(f'shaders: building the Vulkan library {lib} from {pkg} with {py} (J={a.J}; about 10 minutes on DKB)', flush=True)
         swork = shader_work(a, work); swork.mkdir(parents=True, exist_ok=True)   # PEANUTS(upstream-candidate): beside a --shader-cache folder (shader_work)
-        env = child_env(DM_GAME=g.id, J=str(a.J), WORK=str(swork))
+        env = child_env(DM_GAME=str(g.dir), J=str(a.J), WORK=str(swork))
         env.update(peanuts_env('shaders'))   # PEANUTS: as the phone's shaders step (PackService): zstd 3
         env.update(windows_shader_workers(py, a.J))   # PEANUTS(upstream-candidate): Windows, the shaders in worker processes
         keys = selected_keys(g.dir)   # a profile with a selected set (shader_seen.tsv): only its shaders, as the phone builds them (PackService, ShaderLibs.selection)
@@ -1204,6 +1221,8 @@ def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
         if f == VK_LIB: copy_counted(s_, tmp, 'copying the shaders into the build')  # PEANUTS: build text in the player's words (0.1.8)
         else: shutil.copyfile(s_, tmp); copy_time(s_, tmp)   # PEANUTS(upstream-candidate): not copy2, whose copystat stops on a microSD card (copy_time, #495)
         os.replace(tmp, d_)   # replace: Windows' rename does not take an existing name
+    if full_source is not None:   # PEANUTS: publish complete local inputs, never the survey signature
+        full_scan.publish(full_source, g, dst, v, full_scan.modules()[2].abi_digest())
     others = sorted(o.name for o in (out / 'shaders').iterdir() if o.name != name and o.name.startswith(VK_PREFIX) and o.is_dir())
     if others:   # kept: another APK (the test and the play app, an older build) may load one of them from this pack; delete by hand to save the space
         print(f'shaders: kept the libraries of other versions in {out / "shaders"}: {", ".join(others)} (about 350 MB each)')

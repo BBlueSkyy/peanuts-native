@@ -19,10 +19,11 @@ class PackDlcShaders(unittest.TestCase):
         """pack_shaders of a game with no library and no shader package yet, with these add-on roots: shader_split.py's command line"""
         with tempfile.TemporaryDirectory(prefix='dlcsplit_') as t:
             t = Path(t)
-            romfs, exefs, work, out, gdir = t / 'romfs', t / 'exefs', t / 'work', t / 'out', t / 'profile'
+            romfs, exefs, work, out, gdir = t / 'romfs', t / 'exefs', t / 'work', t / 'out', t / '0100317013770000'
             for d in (romfs, exefs, work, out, gdir): d.mkdir()
             a = types.SimpleNamespace(shader_cache=None, shader_pkg=None, shader_python=None, in_process=False, J=1)
-            g = types.SimpleNamespace(id='0100317013770000', dir=gdir)
+            (gdir / 'game.tsv').write_text('title_id\t0100317013770000\nname\tDLC split fixture\n')
+            g = pack_android.game.Game(gdir)
             seen = []
 
             def run(argv, **kw):

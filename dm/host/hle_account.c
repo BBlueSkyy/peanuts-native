@@ -203,7 +203,8 @@ HLE_FORCE("_ZN2nn7account16GetUserExistenceEPbRKNS0_3UidE", "whether a user exis
 HLE_FORCE_BIG("_ZN2nn7account15ShowUserCreatorEv", "user creation applet; users are added in the launcher's settings", Result, h_acc_ShowCreator, void) { DM_APPLET("user creator"); return RES_OK; }   // PEANUTS: big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
 // PEANUTS: every existing local user has a profile image, even without a selected avatar.
 #define USER_IMAGE_MAX (128u << 10)
-// Original neutral 256x256 baseline RGB-compatible JPEG (YCbCr 4:2:0).
+// Neutral 256x256 baseline JPEG, reproduced without image inputs by
+// peanuts/tests/test_account_image.py (zero DCT coefficients, YCbCr 4:2:0).
 static const uint8_t default_user_image[] = {
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
     0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,

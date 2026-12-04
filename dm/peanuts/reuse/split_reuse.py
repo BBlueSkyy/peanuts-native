@@ -76,10 +76,11 @@ def own_sources():
     there (_nxyaz0: its bytes are the loop's or None, but a module of another build must not keep results it made). → [(name, its SHA-256)]"""
     out = [('split_reuse.py', hashlib.sha256(Path(__file__).read_bytes()).digest())]
     import importlib.util
-    spec = importlib.util.find_spec('_nxyaz0')
-    if spec is None: out.append(('_nxyaz0', b'none'))
-    elif spec.origin and os.path.isfile(spec.origin): out.append(('_nxyaz0', hashlib.sha256(Path(spec.origin).read_bytes()).digest()))
-    else: out.append(('_nxyaz0', f'module {spec.origin}'.encode()))   # (built in: no file to hash)
+    for name in ('_nxyaz0', '_nxlzo'):
+        spec = importlib.util.find_spec(name)
+        if spec is None: out.append((name, b'none'))
+        elif spec.origin and os.path.isfile(spec.origin): out.append((name, hashlib.sha256(Path(spec.origin).read_bytes()).digest()))
+        else: out.append((name, f'module {spec.origin}'.encode()))
     return out
 
 
@@ -194,6 +195,7 @@ class Context:
             try:
                 with open(f, 'rb') as fh: part = self.unpickler(fh).load()
                 if isinstance(part, dict): out.update(part)
+            except MemoryError: raise
             except Exception: f.unlink(missing_ok=True)
         if len(list(self.root.glob('empty-*.pkl'))) > 16 and out:   # many small lists: one again
             self._write('empty-0.pkl', pickle.dumps(out, pickle.HIGHEST_PROTOCOL))
@@ -212,6 +214,7 @@ class Context:
         try:
             with open(self._path(key), 'rb') as f: r = self.unpickler(f).load()
             if isinstance(r, tuple) and len(r) == 4: return r
+        except MemoryError: raise
         except Exception: pass
         self._path(key).unlink(missing_ok=True)
         return None
@@ -228,6 +231,63 @@ class Context:
         print(f'[RED] split reuse: {e}: off for this split (every file is scanned)', flush=True)
 
     # the split's side -----------------------------------------------------------------------------------------------------------------------------------
+    def fill_stream(self, cache, jobs, start):
+        """Keep only cache keys in RAM; adopt one unchanged file into disk storage at a time."""
+        if self.off: return
+        try:
+            self.keys = [self.key(j) for j in jobs]
+            can = [i for i, k in enumerate(self.keys) if k is not None and start + i not in cache.have and self._has(k)]
+            salt = os.urandom(16)
+            order = sorted(can, key=lambda i: digest('pn-sample', salt, self.keys[i]))
+            n = min(len(can), max(SAMPLE_MIN, -(-len(can) // SAMPLE_SHARE)))
+            check = set(order[:n]) if len(can) >= CHECK_FROM else set()
+            for i in can:
+                if i in check: self.expect[i] = self.keys[i]
+                else:
+                    result = self._get(self.keys[i])
+                    if result is not None:
+                        cache.put(start + i, result); self.filled.append(start + i)
+                    del result
+        except MemoryError: raise
+        except Exception as e:
+            self.forget(cache); self._stop(e)
+
+    def store_stream(self, jobs, i, result, start, cache):
+        """Compare/write one file, never an array of all results or a pickle.dumps copy."""
+        if self.off or self.keys[i] is None: return
+        key = self.keys[i]
+        rel, keys, pairs, extra = result
+        raw = (rel, {k: cache.blobs.expand(v) for k, v in keys.items()}, pairs, extra)
+        if i in self.expect:
+            old = self._get(self.expect[i])
+            if old is None or canon(raw) != canon(old):
+                print(f'[RED] split reuse: checked result differs ({jobs[i][1]}); kept results deleted and files scanned again', flush=True)
+                shutil.rmtree(self.root, ignore_errors=True)
+                raise Stale([jobs[i][1]])
+            del old
+        if start + i in self.filled or self._has(key) or isinstance(extra, tuple): return
+        try:
+            path = self._path(key); path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix('.tmp')
+            try:
+                with tmp.open('wb') as f:
+                    pickle.dump(raw, f, pickle.HIGHEST_PROTOCOL)
+                    f.flush(); os.fsync(f.fileno())
+                if not self.loads_ok:
+                    with tmp.open('rb') as f: self.unpickler(f).load()
+                    self.loads_ok = True
+                os.replace(tmp, path)
+            finally: tmp.unlink(missing_ok=True)
+        except MemoryError: raise
+        except Exception as e: self._stop(e)
+
+    def finish_stream(self, jobs):
+        if self.off: return
+        self._cap()
+        same = f' (the same: {", ".join(jobs[i][1] for i in sorted(self.expect)[:8])})' if self.expect else ''
+        print(f'split reuse: {len(self.filled)} of {len(jobs)} files kept, {len(self.expect)} of them scanned to check{same}, '
+              'results consumed one file at a time', flush=True)
+
     def fill(self, cache, jobs, start, chunk):
         """The kept results into the ScanCache (pooled() then scans only the others); the files to check are left out and their kept results noted"""
         if self.off: return
