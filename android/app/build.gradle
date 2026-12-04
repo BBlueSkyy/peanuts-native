@@ -404,6 +404,7 @@ def splitDigest = java.security.MessageDigest.getInstance('SHA-256')
 fileTree(repo) {
     include 'dm/gfx/tools/*.py', 'dm/tools/*.py', 'dm/games/*.py'
     include 'dm/games/*/game.tsv', 'dm/games/*/*.py'
+    include 'dm/games/*/versions/*/shader_map.tsv'   // PEANUTS: targeted scan locations per build
     include 'dm/peanuts/pack_worker/nxlzo.c', 'dm/peanuts/pack_worker/nxyaz0.c'
     include 'dm/peanuts/reuse/split_reuse.py'
 }.files.sort { repo.toPath().relativize(it.toPath()).toString() }.each { f ->

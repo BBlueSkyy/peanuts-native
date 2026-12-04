@@ -3070,12 +3070,12 @@ def ue3_shaders(d, label, out=None):   # PEANUTS: optional incremental sink
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
 # PEANUTS(upstream-candidate): pure asset/audio/video/locale extensions inside legacy UE paks that never hold inline shaders.
 UE_LEGACY_SKIP_EXTS = {'.wem', '.bnk', '.ubulk', '.bk2', '.png', '.ttf', '.otf', '.ufont', '.res', '.locres', '.locmeta', '.ini', '.txt', '.json', '.csv', '.xml', '.pem', '.dict', '.brk', '.icu', '.nrm', '.cfu', '.cnv', '.ace', '.tps', '.uplugin', '.uproject', '.upluginmanifest', '.dat'}
-def ue_map_entries(files):
+def ue_map_entries(files, version=None):
     """PEANUTS(upstream-candidate): the targeted scan's UE legacy pak members (ue_legacy_jobs' names=): {rel of a .pak of files: {member labels}} from shader_map.tsv ('/<pak>#<member>#UE…')."""
     paks = {r for _, r in files if r.lower().endswith('.pak')}
     if not paks: return {}
     out = {}
-    for s in map_sources():
+    for s in map_sources(version=version):
         r = source_file(s, paks)
         if r and len(s) > len(r) + 1 and s[len(r)] == '#': out.setdefault(r, set()).add(s[len(r) + 1:].split('#', 1)[0])
     return out
@@ -4737,12 +4737,26 @@ def source_file(s, rels):
     return next((s[:i] for i in [i for i, ch in enumerate(s) if ch in '/#:'] + [len(s)] if s[:i] in rels), None)   # ':' a Unity bundle's member (profile_files)
 
 # PEANUTS: on-device split support (see file header)
-def map_sources(keys=False):
+def profile_map(version=None):
+    """A registered build's preserved source locations, else the joint map.
+    Shared keys can move between pak files or members in an update; a union's
+    first appearances cannot describe both. This selects scan inputs only:
+    profile_differs still checks the result against the joint integrity tables."""
+    if version in GAME.words('shader_versions', ''):
+        path = os.path.join(str(GAME.dir), 'versions', version, 'shader_map.tsv')
+        if os.path.isfile(path): return path
+    return GAME.table('shader_map.tsv')
+
+
+def map_sources(keys=False, version=None):
     """The RomFS sources of the profile's shader_map.tsv, without their leading '/' (main's and the captures' are not RomFS files: NOT_ROMFS); with keys, {(source, key)}"""
     srcs = set()
-    with open(GAME.table('shader_map.tsv'), encoding='utf-8') as f:
+    with open(profile_map(version), encoding='utf-8') as f:
         for ln in f:
             c = ln.rstrip('\n').split('\t')
+            if version and len(c) > 4:
+                if (v := profile_source_version(c[4])) and v != version: continue
+                c[4] = source_for_version(c[4], version)
             if len(c) > 4 and c[0].endswith('.bin') and c[4].startswith('/') and not c[4].startswith(NOT_ROMFS): srcs.add((c[4][1:], c[3]) if keys else c[4][1:])
     return srcs
 
@@ -5037,6 +5051,11 @@ def digest_sources():
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
     if os.path.isfile(p := GAME.table('shader_map.tsv')): out.append(p)
+    # PEANUTS: build-specific maps guide targeted files/members and invalidate
+    # previous scan results when their recorded locations change.
+    for version in GAME.words('shader_versions', ''):
+        p = profile_map(version)
+        if os.path.isfile(p) and p not in out: out.append(p)
     out.append(os.path.join(here, '../../peanuts/reuse/split_stream.py'))   # PEANUTS: streamed cache format
     out.append(os.path.join(here, '../../peanuts/reuse/ue3_cache.py'))   # PEANUTS: checked UE3 envelopes
     # PEANUTS: native decoders are scan inputs too, including their absence.
@@ -5387,7 +5406,7 @@ def profile_files(files, main_v, version=None):
     targeted scan is not taken)"""
     # PEANUTS: sample-derived maps are a minimum, never a complete file index.
     if GAME.get('shader_coverage', '') == 'partial': return None, 'partial shader coverage requires every RomFS file'
-    m = GAME.table('shader_map.tsv')
+    m = profile_map(version)   # PEANUTS: include shared shaders relocated by this build
     if not os.path.isfile(m): return None, 'the profile has no shader_map.tsv'
     # PEANUTS: an executable can be registered for rewriting without its RomFS having contributed to the shader map.
     builds = GAME.builds()
@@ -5527,7 +5546,7 @@ def scan_jobs(files, want=None, mains=(), nros=()):
     big = [j for p, r in files for j in (linkdata_jobs(p, r) or [])]   # Three Houses' 6.9 GB DATA1.bin: one job per range of entries, not one read of the whole file
     pak_jobs, paks = kpka_jobs(files)   # Monster Hunter Rise's PAKs: the newest copy of each path, in ranges of entries
     tr_jobs, trp = trpfs_jobs(files, targeted=want is not None)   # PEANUTS: Pokémon Legends: Z-A's Trinity packs (data.trpfs and its index data.trpfd), decoded by the game's own Oodle in the Mac host
-    ue_jobs, uep = ue_legacy_jobs(files, mains=mains, names=ue_map_entries(files) if want is not None else None)   # Unreal paks with inline shaders: DRAGON QUEST XI S's legacy ones (the game's own LZ5 in the Mac host), OCTOPATH TRAVELER II's (Zlib); PEANUTS: targeted pak members only
+    ue_jobs, uep = ue_legacy_jobs(files, mains=mains, names=ue_map_entries(files, single_shader_version(mains)) if want is not None else None)   # Unreal paks with inline shaders; PEANUTS: targeted members at the active build's locations
     bd_jobs, bdts = bdt_jobs(files)   # Dark Souls Remastered's dvdbnd archives: the entries of each .bdt by its .bhd5 index, in ranges
     arc_jobs, arcs = smash_arc_jobs(files)   # Super Smash Bros. Ultimate's data.arc: its current files, in ranges
     pz_jobs, pkzs = pkz_jobs(files)   # Bayonetta 3's PKZ archives, Oodle Kraken decoded by the game's own decoder in the Mac host

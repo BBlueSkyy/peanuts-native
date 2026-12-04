@@ -141,3 +141,44 @@ black and miscoloured scenes render correctly for a full play session.
 ## Peanuts Android experimental integration
 
 Imported from EltonGu/nxnative PR seedds/nxnative#3396 (51a1240), MIT. Android shader extraction and gameplay are unverified. No host changes in this integration.
+
+## Prepare regression, December 2026
+
+The December 4 report reproduces the failure at global-cache offset `0x316` on
+Android 12. Its current APK summary names `ab310bb09902`; the earlier successful
+NUP extraction ran `c9b4cafb7477`. The latest report contains two attempts, with
+10,436 keys in the targeted scan and 11,569 after the full scan. It stops before
+translation, rather than crashing in the translator or exhausting memory.
+
+Resolved in source: [headerless compute code in LSLG records](../../../docs/reference/shaders.md#headerless-compute-code-in-lslg-records).
+This was introduced by the consolidation's `674b5197` reader checks. The real
+shader at `#UE316`, key `7b1787d81399d59b`, is headerless compute; the old check
+rejects all 272 compute records in the recovered 1.50 corpus. Stopping that
+member also loses later graphics shaders. The full-scan deficit is 976 keys:
+272 compute, 3 geometry, 628 pixel and 73 vertex.
+
+The targeted warnings are independent. Of the 10,626 keys common to both builds,
+2,928 change their recorded location; 1,133 are first found in `pakchunk1-Switch.pak`
+in 1.50. The joint map records their base location in `pakchunk0-Switch.pak`.
+Prepare now takes file and member locations from the existing snapshot selected
+by the main Build ID. Both original snapshots, the joint key set, grouping and
+all integrity tables remain byte-identical. No incomplete extraction is accepted.
+
+The existing scanner stamp resets split, translation and packaging when the reader
+changes, preserving identification, rewritten modules and imported/direct game
+files. Scan results produced by the old reader are invalidated; interruption with
+the corrected reader can resume normally. Install the corrected APK over the
+existing installation and Retry Prepare; reimporting is unnecessary for this fix.
+
+The recovered real `split.zip` contains every 1.50 code/control pair and its
+original tables. All 12,545 records revalidate with their exact original key,
+stage, package index, source offset, compute facts and 2,837 pairs. Reconstructed
+LSLG/zlib envelopes exercise the parser without changing those bytes. Full strict
+translation produced 16,352 SPIR-V modules, all valid for Vulkan 1.3. These are
+offline results: the original PAK/NSP bytes, all 53 base-only payloads and a fresh
+Moto G100 Prepare/gameplay run were unavailable. The PAK index is needed to name
+each of the 199 reported missing members; the preserved maps establish the
+location-selection defect without assuming damaged storage or a bad update.
+
+Validation commands and the unchanged baseline failures are recorded in
+[Prepare validation](prepare-validation.md).
