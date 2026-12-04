@@ -41,8 +41,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y zsh ninja-build cmake clang lld libz-dev libvpx-dev spirv-tools libvulkan1 mesa-vulkan-drivers
+          bash .github/scripts/install-android-build-dependencies.sh
           python3 -m pip install fonttools lz4 capstone pycryptodome pillow
           sdkmanager --version
           sdkmanager "platforms;android-36"
