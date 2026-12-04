@@ -1,6 +1,6 @@
 # Dragon Ball Xenoverse 2 (`010078D000F88000`)
 
-**Status:** Experimental Android profile. Prepare completed on Android 12 / Adreno 650, but gameplay remains unverified. Upstream nxnative reported offline gameplay on Mac for update 1.26.01 (v2621440). This profile imports the original stock-rate registration and generated tables from [nxnative's initial port](https://github.com/seedds/nxnative/commit/d67a69af13dc6905ed01abbfa684c04975d1013d).
+**Status:** Experimental Android profile. Prepare completed and the introduction plays on Android 12 / Adreno 650. The post-introduction presence correction still needs phone validation; gameplay remains unverified. Upstream nxnative reported offline gameplay on Mac for update 1.26.01 (v2621440). This profile imports the original stock-rate registration and generated tables from [nxnative's initial port](https://github.com/seedds/nxnative/commit/d67a69af13dc6905ed01abbfa684c04975d1013d).
 
 Nintendo SDK 10.4.1; Dimps engine, Havok, CRIWARE, NVN. Load main, subsdk0 (GLSLC), subsdk1 (NintendoSDK_movie), sdk. Preserve upstream memory layout and depth_mode zero.
 
@@ -22,7 +22,7 @@ The fix changes the scan digest, so an old `targeted.failed` marker and cached s
 
 ## Validation pending
 
-Test startup and gameplay with the corrected host on Android 12 / Adreno 650 with stock timing. No 60 fps patches have been imported. This profile is not enabled in the stable release catalog.
+Test the post-introduction transition and gameplay with the corrected host on Android 12 / Adreno 650 with stock timing. No 60 fps patches have been imported. This profile is not enabled in the stable release catalog.
 
 ## Startup memory accounting
 
@@ -30,7 +30,16 @@ The post-Prepare launch on `aeaf323a8` aborts in `nninitStartup`, with backtrace
 
 The [shared module-accounting fix](../../../docs/reference/memory.md#startup-heap-request-disagrees-with-reported-used-memory), recovered from Black Flag's `6eafe9b0`, makes the same SDK calculation request `0xc6800000` (3,176 MiB). The production-dispatcher regression accepts that request and still rejects the old one and a further 2 MiB growth. The profile, memory limits, shader inputs and both shader-chain versions are unchanged, so the existing prepared shaders can be reused. This reproduces the failing memory operation locally; it does not establish gameplay on the phone.
 
+## Post-introduction local presence
+
+The owner confirmed that `b4577fbb` initializes and plays the introduction at 30 FPS. Skipping it aborts with Result `0x2a2` at `sdk+0x144ad8`, returning through `main+0x93a188`, `main+0x93b014` and `main+0x93ac18`. The original executable calls UserPresence's constructor, Initialize(Uid), SetDescription, a void declaration method and Commit. The branch at `main+0x93a060` sends Initialize failure to the abort path.
+
+SDK 10.4.1's constructor zeros a `0xe0`-byte object. Initialize writes only the 16-byte Uid after user validation. SetDescription updates the SDK's `0xc0`-byte dictionary at offset `0x20`, rather than storing an unstructured description string. The object declaration methods write 1 (open intent) or 2 (close intent) at `0x18`, return void and perform no service call. Clear retains the Uid and clears presence data. These facts were checked against the supplied original SDK; its pure operations were also executed locally in an ARM64 CPU harness, without a network backend.
+
+The [generic local-presence implementation](../../../docs/reference/services.md#local-userpresence-without-a-friends-network-session) replaces only the account validation/service boundary and lets the SDK preserve its object semantics. It changes no shader inputs, chain versions, memory limits or networking availability. The prepared library remains reusable. Phone validation of the transition is pending.
+
 ## Found on this game
 
 - [Repeated shaders in main change the split map](../../../docs/reference/shaders.md#repeated-shaders-in-main-change-the-split-map).
 - [Startup heap request disagrees with reported used memory](../../../docs/reference/memory.md#startup-heap-request-disagrees-with-reported-used-memory).
+- [Local UserPresence without a friends network session](../../../docs/reference/services.md#local-userpresence-without-a-friends-network-session).

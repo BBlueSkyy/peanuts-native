@@ -67,6 +67,13 @@ static void users_load(void) {
 static void users(void) { pthread_once(&g_users_once, users_load); }
 static int user_index(const Uid *u) { users(); if (!u) return -1; for (int k = 0; k < g_nusers; k++) if (uid_eq(&g_users[k].uid, u)) return k; return -1; }
 
+// Local service clients share the same configured account set as the user picker.
+int dm_account_user_exists(const void *uid) {
+    if (!uid) return 0;
+    Uid value; memcpy(&value, uid, sizeof value);
+    return user_index(&value) >= 0;
+}
+
 // A user's save directory under the application's save directory base (DM_SAVE, no trailing slash): base itself for k_uid (the save every earlier run kept) and for no user
 // (the device save's caller), base_user_<uid> for every other user. 1 when it is base. hle_fs.c MountSaveData / EnsureSaveData / IsSaveDataExisting
 int dm_account_save_dir(const void *uid, const char *base, char *out, size_t cap) {
