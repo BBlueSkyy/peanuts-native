@@ -63,6 +63,7 @@ jobs:
           python3 dm/gfx/tests/test_emz.py
           python3 -m unittest discover -s dm/tools/tests -p test_split_targeted.py
           python3 -m unittest discover -s dm/tools/tests -p test_split_resume.py
+          python3 dm/tools/tests/test_svc_module_budget.py
           sh peanuts/scripts/check-profiles.sh 010078D000F88000
           python3 - <<'PY'
           from pathlib import Path

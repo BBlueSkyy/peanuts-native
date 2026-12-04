@@ -38,6 +38,14 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Found on:** [Hyrule Warriors: Age of Calamity](../../dm/games/01002B00111A2000/README.md); [Monster Hunter Rise](../../dm/games/0100B04011742000/README.md); [Metroid Dread](../../dm/games/010093801237C000/README.md); [Catherine: Full Body](../../dm/games/0100BF00112C0000/README.md) (SDK 8.2.1; one boot). The source names no game for the late failures in a busy scene.
 - **Check:** probe `DM_SVC=1`'s `svc 0x1` request and the `AllocateMemoryBlock` result.
 
+### Startup heap request disagrees with reported used memory
+
+- **Symptom:** startup aborts after `SetHeapSize 0xc9400000 + modules 0x6c00000 > app pool 0xcd500000`, despite using a heap calculated from `GetInfo` total minus used memory.
+- **Cause:** `GetInfo` reports the profile's 64 MiB overhead plus large BSS, while `SetHeapSize` separately enforces the aligned footprint of loaded NSO modules. Those modules occupy 108 MiB in this case, so the SDK requests more heap than the host accepts.
+- **Fix:** reuse the generic accounting correction from [Black Flag commit 6eafe9b0](https://github.com/BBlueSkyy/peanuts-native/commit/6eafe9b0f2a8a83c8e08f5a317f6313cd2ad9e42). `module_charge` is the greater of the loaded NSO footprint and the profile overhead floor plus large BSS. GetInfo's two used-memory queries, SetHeapSize and MapPhysicalMemory share that charge. Large BSS is counted once; NRO backing already in the heap remains excluded. Pool limits, heap-region bounds, map-limit policy and low-RAM total reporting remain enforced.
+- **Checks:** `test_svc_module_budget.py` executes the production dispatcher under UBSan, using real mmap/mprotect, with 4K/16K pages and map limits on/off. It covers profile floors, NROs, large BSS, insufficient pool space, native-page mapping lifecycle, failures and concurrency. Separate device-size cases reproduce the Black Flag and Xenoverse 2 budgets without filling the large virtual heaps with physical RAM.
+- **Found on:** [Dragon Ball Xenoverse 2](../../dm/games/010078D000F88000/README.md#startup-memory-accounting). No shader-chain or prepared-library change is needed. Phone boot with the corrected host remains pending.
+
 ### Offline NRO copies are not additional guest memory
 
 - **Symptom:** `SetHeapSize OOM: req 0xffffffffe0000000 > cap 0xd0000000`, followed by an abort when allocating the launcher NRO.
