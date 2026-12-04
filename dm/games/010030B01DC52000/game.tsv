@@ -1,0 +1,27 @@
+# Constance: provisional, no device validation yet.
+# Memory values agree with profile_guess.py for both NPDMs and imports; not measured on device.
+# Both build rows are from original NSO headers. Do not release before shader and device validation.
+title_id	010030B01DC52000
+program_id	010030B01DC52000
+name	Constance
+ipa	Constance.ipa
+app_category	public.app-category.games
+build	v0	1.0.3	main=e0bea52d485662c31475fc4870cc3b8a	subsdk0=6f60c52c0088abef05adc16d71cc1103	sdk=c3c9bfaa757a1a23dc892ea38ab032b5
+build	v131072	1.1.2.18259	main=18c151eef21e659021e78c57c7316fee	subsdk0=6f60c52c0088abef05adc16d71cc1103	sdk=c3c9bfaa757a1a23dc892ea38ab032b5
+package	v131072
+shader_versions	v0 v131072
+modules	main subsdk0 sdk
+romfs_marker	Data/resources.assets
+zip_store	.assets:.bundle:.dat:.resS:.resource
+sys_resource	0x1000000
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xcd500000
+# Rewritten module budget; update is larger than base (see README.md, Memory).
+mem_used	0xca2c000
+# The supplied union cannot pass per-version targeted table comparison (README.md, Prepare).
+# Use the existing full-scan path and derive tables from the installed version.
+shader_scan	full
+shader_groups	/Data/=data
+shader_note	Constance shaders (provisional; both builds)
