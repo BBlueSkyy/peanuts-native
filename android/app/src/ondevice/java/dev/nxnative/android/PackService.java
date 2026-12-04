@@ -1033,6 +1033,7 @@ public final class PackService extends Service {
 
     // PEANUTS begin: the shaders files mods bring (dev.peanuts.mods.ModShaders, android/SHADERS.md "Shaders a mod brings")
     private static volatile boolean modShadersRunning;
+    private static volatile String dlcRequest = "";
     /**
      * MSG_MOD_SHADERS from a bound client (dev.peanuts.mods.ModShadersUi, before a game starts or after a mod's install): ModShaders.TOOL for each mod folder asked,
      * in this process's Python as a job's tools run, on a thread of its own, with the shaders step's tools and workers: each mod gets the library of the shaders
@@ -1046,12 +1047,16 @@ public final class PackService extends Service {
         Bundle d = m.getData();
         String title = d.getString(dev.peanuts.mods.ModShaders.KEY_TITLE, ""), pack = d.getString(dev.peanuts.mods.ModShaders.KEY_PACK, "");
         ArrayList<String> mods = d.getStringArrayList(dev.peanuts.mods.ModShaders.KEY_MODS);
+        String dlcContainer = d.getString("dlc_container", "");
+        String request = d.getString("dlc_request", "");
+        ArrayList<String> dlcLibraries = d.getStringArrayList("dlc_libraries");
         if (to == null) return;
         String busy = mods == null || mods.isEmpty() || !title.matches("[0-9A-Fa-f]{16}") ? "nothing to translate"
                 : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : null;
         if (busy != null || !upgrading.compareAndSet(false, true)) { modShadersDone(to, dev.peanuts.mods.ModShaders.BUSY, busy != null ? busy : "another tool runs"); return; }
         File log = dev.peanuts.mods.ModShaders.logFile(getFilesDir(), title);
         modShadersRunning = true;
+        dlcRequest = request;
         Thread t = new Thread(() -> {
             int code = dev.peanuts.mods.ModShaders.FAILED;
             String line = "";
@@ -1076,15 +1081,23 @@ public final class PackService extends Service {
                 for (String md : mods) {
                     File mod = new File(md);
                     Files.write(log.toPath(), (dev.peanuts.mods.ModShaders.MOD_LINE + mod.getName() + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
-                    code = engine.run(dev.peanuts.mods.ModShaders.TOOL, new String[] {new File(mod, "romfs").getPath(), lib == null ? "-" : lib.getPath(), new File(mod, "shaders").getPath()}, log.getPath());
+                    String[] args = {dlcContainer.isEmpty() ? new File(mod, "romfs").getPath() : dlcContainer, lib == null ? "-" : lib.getPath(), new File(mod, "shaders").getPath()};
+                    if (!dlcContainer.isEmpty() && dlcLibraries != null && !dlcLibraries.isEmpty()) {
+                        args = java.util.Arrays.copyOf(args, 4); args[3] = String.join("\u001f", dlcLibraries);
+                    }
+                    code = engine.run(dlcContainer.isEmpty() ? dev.peanuts.mods.ModShaders.TOOL : "dm/peanuts/dlc/dlc_prepare.py", args, log.getPath());
                     Log.i(TAG, "mod shaders: " + mod + ": exit " + code);
                     if (code != 0) {   // the tool failed on this mod: marked, so each start does not translate it again (a reinstall or a new shader version tries anew)
-                        if (code != PackEngine.INTERRUPTED) try { File shaders = dev.peanuts.mods.ModShaders.dir(mod, dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN); shaders.mkdirs(); new File(shaders, dev.peanuts.mods.ModShaders.FAILED_MARK).createNewFile(); } catch (java.io.IOException ignored) { }
+                        if (dlcContainer.isEmpty() && code != PackEngine.INTERRUPTED) try { File shaders = dev.peanuts.mods.ModShaders.dir(mod, dev.nxnative.android.BuildConfig.NX_DMSH_VK_CHAIN); shaders.mkdirs(); new File(shaders, dev.peanuts.mods.ModShaders.FAILED_MARK).createNewFile(); } catch (java.io.IOException ignored) { }
                         break;
                     }
                     ok++;
                 }
                 line = code == 0 ? ok + " mod" + (ok == 1 ? "" : "s") + " done" : code == PackEngine.INTERRUPTED ? "stopped" : "the tool ended with code " + code;
+                if (!dlcContainer.isEmpty() && code != 0) {
+                    String details = dev.peanuts.build.ShaderUpgrade.read(log);
+                    if (details != null) for (String detail : details.split("\n")) if (detail.startsWith("[RED] DLC processing:")) line = detail;
+                }
                 if (code == PackEngine.INTERRUPTED) code = dev.peanuts.mods.ModShaders.STOPPED;
             } catch (Throwable e) {   // the end below runs whatever happened: a flag left set would hold every later job's start
                 Log.e(TAG, "mod shaders", e);
@@ -1092,6 +1105,7 @@ public final class PackService extends Service {
             } finally {
                 upgrading.set(false);
                 modShadersRunning = false;
+                dlcRequest = "";
                 Log.i(TAG, "mod shaders: " + title + ": code " + code + " after " + (SystemClock.elapsedRealtime() - t0) + " ms: " + line + " (log " + log + ")");
                 final int c = code;
                 final String l = line;
@@ -1963,7 +1977,7 @@ public final class PackService extends Service {
                 modShaders(m);
                 return true;
             case MSG_MOD_SHADERS_STOP:   // PEANUTS: Play without them
-                if (modShadersRunning) engine.interrupt();
+                if (modShadersRunning && dlcRequest.equals(m.getData().getString("dlc_request", ""))) engine.interrupt();
                 return true;
             default:
                 return false;

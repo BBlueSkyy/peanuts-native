@@ -750,6 +750,9 @@ public final class GameSheet {
                 + (left.isEmpty() ? "" : " Left out: " + String.join(", ", left) + ".") + (note == null ? "" : " " + note + ". They come with DLC that was not imported: the base game runs, and what the DLC adds is drawn without them. "
                 + "Import again takes the DLC found now.") + (found.isEmpty() ? " Add picks a DLC file yourself." : " Choose leaves one out or adds a file."), null),
                 keys(building ? null : new String[] {"A", dlcAct}, yKey(), new String[] {"B", "Back"})));
+        View manage = PUi.button(a, "Manage installed DLC…", PUi.Kind.SOFT, v -> manageInstalledDlc());
+        manage.setEnabled(!building);
+        PUi.add(box, manage, 6, PUi.wrap());
         // the DLC added here: each can be taken out again
         for (File f : added) {
             LinearLayout r = PUi.row(a);
@@ -834,6 +837,67 @@ public final class GameSheet {
             if (which == 0) LibrarySettings.pickFile(a, REQ_DLC, "Select DLC files (.nsp, .nsz, .xci or .xcz)");
             else LibrarySettings.pickFolder(a, LibrarySettings.REQ_DLC_FOLDER, "Choose a DLC folder");
         }).show();
+    }
+
+    private void manageInstalledDlc() {
+        if (title == null || title.base == null) return;
+        try {
+            File dir = dev.nxnative.android.DlcStore.dir(a.getFilesDir(), titleId);
+            Map<Integer,String> stored = dev.nxnative.android.DlcStore.read(dir);
+            java.util.Set<Integer> all = dev.nxnative.android.DlcContainers.embedded(title.base.file, title.packDir, titleId);
+            java.util.Set<Integer> embedded = new java.util.TreeSet<>(all);
+            all.addAll(stored.keySet());
+            List<Integer> indices = new ArrayList<>(all);
+            CharSequence[] labels = new CharSequence[indices.size()];
+            for (int j = 0; j < labels.length; j++) {
+                int index = indices.get(j); String source = stored.get(index);
+                String status = dev.nxnative.android.DlcStore.REMOVED.equals(source) ? "Removed"
+                        : source != null ? new File(dir, source).isFile()
+                                ? new File(dev.nxnative.android.DlcStore.assets(dir, source), dev.nxnative.android.DlcAssets.RECEIPT).isFile() ? "Installed separately" : "Installed; check before launch"
+                                : "Missing installed file"
+                        : embedded.contains(index) ? "Installed with the prepared game" : "Not installed";
+                labels[j] = PUi.joined(String.format(Locale.ROOT, "%016X", Long.parseUnsignedLong(titleId, 16) + 0x1000L + index), status);
+            }
+            new AlertDialog.Builder(a).setTitle("Installed DLC")
+                    .setItems(labels, (d, w) -> {
+                        int index = indices.get(w);
+                        new AlertDialog.Builder(a).setTitle("Remove DLC " + index + "?")
+                                .setMessage("Applies on the next launch. Other installed contents and the prepared game are kept.")
+                                .setPositiveButton("Remove", (dd, ww) -> dlcWork(() -> { dev.peanuts.build.DlcInstall.remove(a.getApplicationContext(), titleId, index); return "DLC removed for the next launch."; }))
+                                .setNegativeButton("Cancel", null).show();
+                    }).setPositiveButton("Install selected DLC", (d, w) -> {
+                        List<File> files = new ArrayList<>(state().dlcs);
+                        FileChoice take = choice(a, title);
+                        if (files.isEmpty()) { Toast.makeText(a, "Add or select DLC files first", Toast.LENGTH_LONG).show(); return; }
+                        dlcWork(() -> {
+                            int count = dev.peanuts.build.DlcInstall.install(a.getApplicationContext(), titleId, title.base.file, title.packDir, files, take);
+                            return count + " new DLC installed. Restart the game to use them.";
+                        });
+                    }).setNegativeButton("Close", null).show();
+        } catch (Exception error) {
+            new AlertDialog.Builder(a).setTitle("Installed DLC").setMessage(error.toString()).setPositiveButton("OK", null).show();
+        }
+    }
+
+    private interface DlcWork { String run() throws Exception; }
+
+    private void dlcWork(DlcWork work) {
+        AlertDialog progress = new AlertDialog.Builder(a).setTitle("Updating DLC")
+                .setMessage("Checking additional content. The prepared game is kept.").setCancelable(false).create();
+        progress.show();
+        new Thread(() -> {
+            String result; boolean ok;
+            try { result = work.run(); ok = true; }
+            catch (Exception | LinkageError error) { result = error.toString(); ok = false; }
+            final String message = result; final boolean success = ok;
+            a.runOnUiThread(() -> {
+                try { progress.dismiss(); } catch (RuntimeException ignored) { /* the activity may have closed */ }
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (current == this) refresh();
+                new AlertDialog.Builder(a).setTitle(success ? "DLC updated" : "DLC update failed")
+                        .setMessage(message).setPositiveButton("OK", null).show();
+            });
+        }, "standalone-dlc").start();
     }
 
     /** Which update goes in: each one found with whether this app knows it, none, or a file; the file picker at once when none was found */

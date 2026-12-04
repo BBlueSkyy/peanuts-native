@@ -110,7 +110,7 @@ final class Prepare {
      */
     File run(File dump, String titleId, File destination, boolean consent, Progress p) throws IOException {
         logId = titleId;
-        try {
+        try (dev.nxnative.android.ContentLock reservation = dev.nxnative.android.ContentLock.acquire(c.getFilesDir())) {
             return run0(dump, titleId, destination, consent, p);
         } catch (ReflectiveOperationException e) {
             Log.w(TAG, "prepare: upstream reflection", e);

@@ -75,6 +75,11 @@ int main(void) {
             "an update that is not there is refused, and nothing is written: \"%s\"", nximport_last_error()); }
     { const char *three[] = { g.base, one, g.upd }; NxTake t = { 0, NULL, 0 }; snprintf(sel, sizeof sel, "base,%s", both);
       CHECK(makes(nup, three, 3, tid, &t, sel), "the update in two of the files: from neither"); }
+    // Standalone management: no base or update is reimported, overlapping DLC inputs are unique.
+    { const char *addons[] = { d1.path, d2.path, d1.path }; NxTake t = { 0, NULL, 0 };
+      CHECK(makes(nup, addons, 3, tid, &t, both), "standalone multi-DLC import, without any base/update, deduplicates inputs"); }
+    { const char *addons[] = { d1.path, d2.path }; const char *excluded[] = { d1id }; NxTake t = { 0, excluded, 1 };
+      CHECK(makes(nup, addons, 2, tid, &t, a2), "incremental standalone import excludes an already installed title"); }
     // what is written is the base's own data, not the update's
     { NxTake t = { 0, NULL, 0 }; char out[500], path[300]; int bad = 0, n = 0; snprintf(out, sizeof out, "%s/x", dir);
       CHECK(!nximport_write_nup_take(nup, in, 1, tid, &t, NULL, NULL), "%s", nximport_last_error());

@@ -464,3 +464,10 @@
 - **Fix:** both write with a `FileOutputStream`, which an interrupt does not stop. The file is written beside itself and moved into place as before, and the interrupt stays set for the worker's loop.
 - **Check:** on an emulator with the fake pack engine, Stop 1 to 3 s into a build: before, the two errors, `running` and the restart that built again; after, the queue `stopped`, the history "stopped, cancelled", and nothing builds after a restart. Pause and Resume and a build that ends ready write both files. `BuildQueueJvmTest`/`BuildHistoryJvmTest` `interrupted()`, `peanuts/tests/test_build_queue.py` `test_written_after_a_stop`. Not run on a device.
 - **Found on:** the 0.1.11 test build on an AYN Thor (Tomodachi Life, Stop and Pause in the shader step); the same code is in 0.1.10. Applies to every game.
+
+### DLC selected after Prepare is listed but not available to AOC
+
+- **Symptom:** adding several DLC files after Prepare lists them on the game page, but the game does not recognize their content.
+- **Cause:** the saved selection describes a future Prepare; the existing prepared pack's AOC rows do not change. The earlier standalone installer also checked busy state without reserving the importer, leaving a race with a newly started build.
+- **Fix:** [independent DLC management](../standalone-dlc.md) publishes verified immutable containers through an atomic manifest, reserves content operations, processes only additional shader requirements and combines the active snapshot with the prepared AOC mounts. First AOC enumeration is synchronized. Runtime-module and incompatible shader-pair DLCs explicitly require the existing Prepare route.
+- **Found on:** [Dragon Ball FighterZ](../../dm/games/0100A250097F0000/README.md), 1.50 after Prepare on Moto G100; the new runtime behavior still requires device validation.

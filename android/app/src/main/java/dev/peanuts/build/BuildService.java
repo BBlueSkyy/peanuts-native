@@ -72,6 +72,7 @@ public final class BuildService extends Service {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private NotificationManager nm;
+    private volatile boolean contentReserved;
     private Thread worker;   // the queue's worker; set and cleared on the main thread only (onStartCommand, the worker's end)
     private volatile Prepare prepare;
     // The game's percent by the time each part of its build takes (BuildPercent)
@@ -147,7 +148,7 @@ public final class BuildService extends Service {
             }
             if (id != 0) {   // a game runs: it stops between steps
                 cancelled = true;
-                Importer.cancel(true);   // an import stops within a second (issue #149; it used to run to its end first)
+                if (contentReserved && dev.nxnative.android.ContentLock.ownedBy(worker)) Importer.cancel(true);   // an import stops within a second (issue #149; it used to run to its end first)
                 Prepare p = prepare;
                 if (p != null) {
                     boolean own = p.jobStarted();   // before its start the packer runs another game's job, which is not this Stop's
@@ -206,7 +207,7 @@ public final class BuildService extends Service {
         cancelAll = true;
         if (id != 0) {
             cancelled = true;
-            Importer.cancel(true);
+            if (contentReserved && dev.nxnative.android.ContentLock.ownedBy(worker)) Importer.cancel(true);
             Prepare p = prepare;
             if (p != null) p.cancel();
         }
@@ -674,7 +675,9 @@ public final class BuildService extends Service {
         BuildHistory h = BuildPipeline.history(this);   // this device's own times (BuildTime.measured), the fallback's where it timed none
         percent = new BuildPercent(BuildTime.measured(h == null ? null : h.list()), Upstream.shaderTotal(r.titleId), r.companionPackage != null && !r.companionPackage.isEmpty());
         BuildPipeline.percent(percent);   // Builds › Now: each step's own percent
-        try {
+        try (dev.nxnative.android.ContentLock reservation = dev.nxnative.android.ContentLock.acquire(getFilesDir())) {
+            contentReserved = true;
+            if (cancelled) throw new IOException("Build cancelled");
             if (r.buildDestination != null && !new File(r.buildDestination).isDirectory())
                 throw new IOException("The game's build folder cannot be reached. Connect its storage again, or pick another Build destination, then tap Retry.\n" + r.buildDestination);
             stepKit(r);
@@ -738,6 +741,7 @@ public final class BuildService extends Service {
                 BuildLogShare.line(this, logId, "crash in the build service:\n" + (oom ? e.toString() : Log.getStackTraceString(e).trim()));
             } catch (Throwable t) { /* the log is lost, the game's end is not */ }
         }
+        contentReserved = false;
         logEnd(ok, code, message);
         return new String[] {message, ok ? "" : code};
     }

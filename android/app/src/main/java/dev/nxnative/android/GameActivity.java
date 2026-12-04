@@ -1009,7 +1009,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         dev.peanuts.ui.StartCover.add(this, rootView, rootView.indexOfChild(pausedView), overlay, this::end);   // PEANUTS: Smooth Experience's start screen in place of the log's lines (dev.peanuts.ui.StartCover)
         File game = new File(getIntent().getStringExtra("game")), packDir = new File(getIntent().getStringExtra("pack"));
         File files = getExternalFilesDir(null);
-        try {
+        try (ContentLock reservation = ContentLock.tryAcquire(getFilesDir())) {
             Pack pack = Pack.read(packDir);
             String romfs = pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
             if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
@@ -1110,6 +1110,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String modOverlay = dev.peanuts.mods.ModRuntime.romfsOverlayEnv(this, modHome, id, sceneOverlay, packDir);   // PEANUTS: mods beside the game; packDir: a code mod's files only with its build
             if (modOverlay != null) env.add(modOverlay);
             String modShaders = dev.peanuts.mods.ModRuntime.shadersEnv(modHome, id, packDir, BuildConfig.NX_DMSH_VK_CHAIN);   // PEANUTS: the same mods' own shaders (vka_shader.c)
+            String dlcShaders = DlcAssets.libraries(DlcStore.dir(getFilesDir(), id), packDir, id, BuildConfig.NX_DMSH_VK_CHAIN);
+            if (!dlcShaders.isEmpty()) modShaders = (modShaders == null ? "DM_VK_SHLIB_MODS=" : modShaders + ":") + dlcShaders;
             if (modShaders != null) env.add(modShaders);
             env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(modHome, id, packDir));   // PEANUTS: mods for the game's add-on content (#633)
             env.addAll(dev.peanuts.mods.ModRuntime.sdcardEnv(modHome, id, packDir));   // PEANUTS: the SD card, with the mods' SD card files first (Cobalt)
@@ -1416,6 +1418,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private File aocLinks(File dir, File game, Pack pack, int nupFd) {
         List<String> skipped = new ArrayList<>();
         Map<String, String> links = pack.aocLinks(game, skipped);
+        DlcContainers.addLinks(DlcStore.dir(getFilesDir(), pack.titleId), pack.titleId, links, aocProblems);
         for (String p : skipped) aocProblems.add("[RED] [nxlaunch] DLC: " + p);
         for (String p : Pack.makeAocLinks(dir, links, t -> nupFd >= 0 ? PickedPath.forHost(t, game, nupFd) : t, (target, path) -> {
             try { Os.symlink(target, path); } catch (ErrnoException e) { throw new IOException(android.system.OsConstants.errnoName(e.errno) + " (" + e.getMessage() + ")"); }
@@ -1470,8 +1473,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     found.add(new RunVersions.Dlc(Long.parseUnsignedLong(d.getName(), 16), v, null, "dlc/" + d.getName() + (v >= 0 ? "/" + v : "")));
                 }
             }
+            found.addAll(DlcContainers.versions(DlcStore.dir(getFilesDir(), id), id));
             out.addAll(RunVersions.dlc(found, aocMap, pack.aoc.keySet()));
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             out.add("[nxlaunch] versions: not all read (" + e + ")");
         }
         return out;

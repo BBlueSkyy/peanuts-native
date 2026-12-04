@@ -82,8 +82,10 @@ public final class PackImport {
      *  happened. Off the main thread */
     public static Done run(Context c, FirstImport.Game g, File source, Titles titles) throws Refused {
         if (!busy(g.titleId)) throw new IllegalStateException("import pack: " + g.titleId + " was not taken");
-        try {
+        try (dev.nxnative.android.ContentLock reservation = dev.nxnative.android.ContentLock.acquire(c.getFilesDir())) {
             return run0(c, g, source, titles);
+        } catch (IOException e) {
+            throw failed(g, "The pack could not be reserved", e.toString());
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.w(TAG, "import pack: " + g.titleId + " from " + source + ": " + e, e);
             throw failed(g, "The pack could not be imported: the app ran into an error (see Details)", "Pack folder: " + g.target + "\n" + e);

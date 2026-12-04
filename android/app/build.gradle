@@ -413,6 +413,15 @@ fileTree(repo) {
     splitDigest.update(f.bytes)
 }
 def nxSplitSource = splitDigest.digest().encodeHex().toString()
+def dlcDigest = java.security.MessageDigest.getInstance('SHA-256')
+dlcDigest.update(nxSplitSource.getBytes('UTF-8'))
+fileTree(repo) {
+    include 'dm/peanuts/dlc/*.py', 'dm/peanuts/mods/mod_shaders.py'
+    include 'android/app/src/main/java/dev/nxnative/android/Dlc*.java'
+    include 'android/app/src/main/java/dev/peanuts/build/Dlc*.java'
+}.files.sort { it.path }.each { f -> dlcDigest.update(f.bytes) }
+def nxDlcSource = dlcDigest.digest().encodeHex().toString()
+
 // PEANUTS end
 
 android {
@@ -454,6 +463,7 @@ android {
         // The DM_ switches some part of this build reads (docs/env_switches.tsv, which dm/tools/env_switches.py keeps current), space-separated: a user line naming
         // another DM_ variable gets a [RED] line in the game's log (Readiness.unknownSwitches; GitHub #40 had DM_VK_PS0_ASYNC, a zero for the O)
         buildConfigField 'String', 'NX_ENV_SWITCHES', "\"${new File(repo, 'docs/env_switches.tsv').readLines().drop(1).collect { it.split('\t')[0].trim() }.findAll { it ==~ /DM_[A-Z0-9_]+/ }.join(' ')}\""
+        buildConfigField 'String', 'NX_DLC_SOURCE', "\"${nxDlcSource}\""
         buildConfigField 'String', 'NX_SPLIT_SOURCE', "\"${nxSplitSource}\""   // PEANUTS: completed split invalidation
         buildConfigField 'String', 'NX_XLATE_SOURCE', "\"${lockOf('xlate_source')}\""
         // The rewriter's files in pack_android.py's rewrite key (its REWRITER tuple): the launcher computes the key a pack's code must have (PackCheck)
@@ -703,6 +713,7 @@ if (nxPackEngine == 'native') {
             include 'dm/peanuts/nsp_romfs.py'   // PEANUTS: direct NSP/XCI RomFS reader for romfs.py (NSP Direct Stage 2)
             include 'dm/peanuts/reuse/*.py'   // PEANUTS: the shaders step's wrapper that keeps the older library's unchanged shaders (shader_reuse.py, issue #120)
             include 'dm/peanuts/mods/*.py'   // PEANUTS: the shaders a files mod brings (mod_shaders.py, dev.peanuts.mods.ModShaders)
+            include 'dm/peanuts/dlc/*.py'   // PEANUTS: independent, verified DLC asset processing
             include 'dm/tools/rewriter_equiv/*'   // earlier rewriter files of identical output: their pack keys still count (pack_android.py EQUIV, RewriteKey)
             nxGames.each { include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }   // the profile of each game the APK runs // PEANUTS: remote: its game.tsv only (PackCheck), the rest comes with its build kit
             // PEANUTS: the phone packer needs neither the development notes nor the host's prewarm seeds (assets/profiles or compiled into the host).
