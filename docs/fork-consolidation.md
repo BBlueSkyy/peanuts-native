@@ -3,7 +3,7 @@
 Base: `663e598b3c9381410eae6ba66be1afe7dbf587ce`.
 Branch: `consolidation/approved-0.1.11-20261203`.
 
-The owner explicitly approved these games and reported them functional on Moto G100 / Android 12, including Bulletstorm at both 30 and 60 FPS. These reports supersede the earlier audit's lack of device evidence. This session validates integration and source behavior; it does not claim a new phone run or a shader-library rebuild. Main remains unchanged until the owner validates the consolidated APK.
+The owner explicitly approved these games and reported them functional on Moto G100 / Android 12, including Bulletstorm at both 30 and 60 FPS. These reports supersede the earlier audit's lack of device evidence. This session validates integration and source behavior; it does not claim a new phone run or a shader-library rebuild. The owner approved the consolidation excluding experimental Crysis support; the correction preserves the previous full candidate in a backup branch.
 
 ## Included games
 
@@ -17,11 +17,10 @@ The owner explicitly approved these games and reported them functional on Moto G
 | Outlast 2 | 1.0.0, v0 | Checked UE3 package/BulkData readers, seven NROs, deferred initial SDK 4 pool state and geometry capability declaration |
 | Bulletstorm | 1.0.0, v0 | UE3 readers, EOS correction, complete private input tables; selectable 30/60 FPS, default 30 |
 | Dragon Ball FighterZ | 1.0.0/v0 and 1.50/v1703936 | Separate version snapshots, build IDs and active union of shader tables; existing texture-upload options retained |
-| Crysis Remastered | 1.6.0, v393216 | CryEngine reader, tables and functional memory fixes; known graphical issues remain |
 | Red Dead Redemption | 1.0.7, v458752 | Strict RPF6 reader and version-specific metadata/tables; known graphical issues remain |
 | Assassin's Creed IV: Black Flag | 1.0.0, v0 | Forge/LZO, complete Prepare, module accounting, program-zero relaunch and cube views; projected shadows remain absent |
 
-The catalogue, release selection, launcher assets and nxGames contain 163 titles. Other official games remain present. Xenoverse 2 is excluded from this addition.
+The catalogue, release selection, launcher assets and nxGames contain 162 titles. Other official games remain present. Crysis Remastered and Xenoverse 2 are excluded from this addition. The complete experimental Crysis profile, CPCK reader and opt-in UDP backend are preserved in `backup/consolidation-with-crysis-20261203`. Generic memory fixes remain in the consolidated release.
 
 ## Generic and launcher changes
 
@@ -71,4 +70,4 @@ The single Android workflow packages the consolidated catalogue, keeps minSdk 31
 
 A new game without a prepared pack requires Prepare. Black Flag, Bulletstorm, Milk and Outlast use dynamic input validation and must be prepared for this tool-chain fingerprint before Play is authorized. Prepare FighterZ separately for each selected game version/update/DLC set. For fixed official profiles, the existing ABI-compatible library/update mechanism remains available; the consolidation does not force rebuilding every official game's library.
 
-Publishing this branch triggers exactly one consolidated Android APK workflow. It does not merge main, open a PR or run builds for individual games. APK behavior and remaining graphics are for the owner's final Moto G100 validation.
+The Android APK workflow builds the consolidated catalogue on main and the consolidation branch; separate regression validation runs on main and pull requests. Earlier validation counts describe the original consolidation, not a fresh test run after excluding Crysis. APK behavior and remaining graphics are for the owner's final Moto G100 validation.

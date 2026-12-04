@@ -36,7 +36,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.1.11 includes 163 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.1.11 includes 162 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -65,7 +65,6 @@ Peanuts Native 0.1.11 includes 163 games. The Companion column shows whether a g
 | Crash Bandicoot N. Sane Trilogy | `0100D1B006744000` | 1.0.0 | No | <a href="https://github.com/Sed-El"><img src="https://img.shields.io/badge/Sed--El-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Sed-El"></a> |
 | Crash Team Racing Nitro-Fueled | `0100F9F00C696000` | 1.0.15 | Yes |  |
 | CRISIS CORE –FINAL FANTASY VII– REUNION | `01004BC0166CC000` | 1.0.0 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
-| Crysis Remastered | `0100E66010ADE000` | 1.6.0 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Cult of the Lamb | `01002E7016C46000` | 1.5.28 | Yes | <a href="https://github.com/bryan-era24"><img src="https://img.shields.io/badge/bryan--era24-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="bryan-era24"></a> |
 | DAVE THE DIVER | `010097F018538000` | 1.0.6.1267 | Yes |  |
 | Dead Cells | `0100646009FBE000` | 1.25.0 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
@@ -1005,7 +1004,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/BBlueSkyy](https://github.com/BBlueSkyy)
 
-- **Brought to Peanuts Native:** Assassin's Creed: The Rebel Collection, Bulletstorm: Duke of Switch Edition, Burnout Paradise Remastered, Crysis Remastered, Milk inside a bag of milk and Milk outside a bag of milk, Oceanhorn 2: Knights of the Lost Realm, Outlast 2, Red Dead Redemption, Stranded Deep, Team Sonic Racing
+- **Brought to Peanuts Native:** Assassin's Creed: The Rebel Collection, Bulletstorm: Duke of Switch Edition, Burnout Paradise Remastered, Milk inside a bag of milk and Milk outside a bag of milk, Oceanhorn 2: Knights of the Lost Realm, Outlast 2, Red Dead Redemption, Stranded Deep, Team Sonic Racing
 
 </details>
 

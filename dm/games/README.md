@@ -52,7 +52,6 @@ One row per profile; the notes are each profile's `README.md`.
 | [Assassin's Creed: The Rebel Collection](010044700DEB0000/README.md) | `010044700DEB0000` | 1.0.0 (base) | 8.2.0 | Anvil/Scimitar | NVN <!-- PEANUTS: experimental profile; Android unverified --> |
 | [Outlast 2](0100DE70085E8000/README.md) | `0100DE70085E8000` | 1.0.0 (base) | 4.4.1 | Unreal Engine 3 | NVN <!-- PEANUTS: experimental, device untested --> |
 | [Milk inside a bag of milk and Milk outside a bag of milk](0100DBA0193F6000/README.md) | `0100DBA0193F6000` | 1.0 / 1.1 | 14.3.0 | Unity 2020.3.32f1 IL2CPP | NVN <!-- PEANUTS: experimental; no device run --> |
-| [Crysis Remastered](0100E66010ADE000/README.md) | `0100E66010ADE000` | Experimental fork profile |
 | [Burnout Paradise Remastered](0100DBF01000A000/README.md) | `0100DBF01000A000` | 1.0.0 (base) | 9.3.0 | Criterion's engine | NVN <!-- PEANUTS: experimental Android profile --> |
 | [Red Dead Redemption](01007820196A6000/README.md) | `01007820196A6000` | Experimental fork profile |
 | [Oceanhorn 2: Knights of the Lost Realm](01006CB010840000/README.md) | `01006CB010840000` | 1.1 | 10.4.1 | Unreal Engine 4.24 | NVN <!-- PEANUTS: experimental Android profile --> |

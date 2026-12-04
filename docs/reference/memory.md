@@ -9,7 +9,7 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Symptom:** reopened heap bytes retain old data after a protection-only release, or a valid partial `UnmapMemory` is rejected.
 - **Cause:** the heap did not remember retained backing; stack unmaps required the exact original mapping extent. Heap alignment and allocation-budget checks also differed from Horizon.
 - **Fix:** validate 2 MiB heap sizes, initialize retained tails with guest-write preparation, apply allocation budgets only to growth, and preflight/split stack ownership records for partial unmaps. See the [audit and reference comparison](../memory-audit-20261129.md).
-- **Found on:** synthetic production-dispatcher regressions during the [Crysis investigation](../../dm/games/0100E66010ADE000/README.md#memory-audit); a causal link to its campaign failure remains unproven.
+- **Found on:** synthetic production-dispatcher regressions during the [Crysis investigation](../memory-audit-20261129.md); a causal link to its campaign failure remains unproven.
 
 ### Partitioning the guest block between alias region, stacks and heap
 

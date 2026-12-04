@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [consolidation/approved-0.1.11-20261203]
+    branches: [main, consolidation/approved-0.1.11-20261203]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
