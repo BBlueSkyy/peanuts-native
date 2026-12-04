@@ -33,10 +33,15 @@ public final class DlcAssets {
         } catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
     }
 
+    // Use Android-compatible NIO APIs rather than Java 11 Files.readString.
+    private static String readReceipt(File receipt) throws IOException {
+        return new String(Files.readAllBytes(receipt.toPath()), StandardCharsets.UTF_8);
+    }
+
     public static boolean current(File assets, String fingerprint, String chain) throws IOException {
         File receipt = new File(assets, RECEIPT);
         if (!receipt.isFile()) return false;
-        String[] row = Files.readString(receipt.toPath()).trim().split("\t");
+        String[] row = readReceipt(receipt).trim().split("\t");
         if (row.length != 2 || !row[1].matches("gen-[0-9a-f-]{36}")) return false;
         File ver = new File(assets, row[1] + "/shaders/v-" + chain);
         return row[0].equals(fingerprint)
@@ -71,7 +76,7 @@ public final class DlcAssets {
             if (DlcStore.REMOVED.equals(name) || name.equals(exclude)) continue;
             File assets = DlcStore.assets(dir, name);
             if (!current(assets, stamp, chain)) continue;
-            String generation = Files.readString(new File(assets, RECEIPT).toPath()).trim().split("\t")[1];
+            String generation = readReceipt(new File(assets, RECEIPT)).trim().split("\t")[1];
             File lib = new File(assets, generation + "/shaders/v-" + chain + "/dmsh_vk.lib");
             if (lib.isFile()) out.add(lib.getPath());
         }
@@ -86,7 +91,7 @@ public final class DlcAssets {
             if (DlcStore.REMOVED.equals(name)) continue;
             File assets = DlcStore.assets(dir, name);
             if (!current(assets, stamp, chain)) throw new IOException("Installed DLC needs checking. Open the game's page and launch again.");
-            String generation = Files.readString(new File(assets, RECEIPT).toPath()).trim().split("\t")[1];
+            String generation = readReceipt(new File(assets, RECEIPT)).trim().split("\t")[1];
             File lib = new File(assets, generation + "/shaders/v-" + chain + "/dmsh_vk.lib");
             if (lib.isFile()) out.append(out.length() == 0 ? "" : ":").append(lib.getPath());
         }
