@@ -182,3 +182,7 @@ location-selection defect without assuming damaged storage or a bad update.
 
 Validation commands and the unchanged baseline failures are recorded in
 [Prepare validation](prepare-validation.md).
+
+## Found on this game
+
+- [DLC selected after Prepare is listed but not available to AOC](../../../docs/reference/packing.md#dlc-selected-after-prepare-is-listed-but-not-available-to-aoc): the standalone management branch separates installed content from the saved Prepare selection. The owner reported the symptom on 1.50; the new DLC flow is not yet validated on Moto G100. The base/update shader tables remain unchanged.

@@ -24,7 +24,7 @@ UP = APP / 'main/java/dev/nxnative/android'
 OND = APP / 'ondevice/java/dev/nxnative/android'
 OWN = APP / 'main/java/dev/peanuts'
 SRC = [OWN / 'pack' / n for n in ('FirstImport.java', 'PackImport.java', 'Upstream.java')]
-REAL = [UP / f'{n}.java' for n in ('PackZip', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Nup', 'Nsp', 'Zstd', 'Profile', 'ShaderLibs', 'SaveStore', 'PackFind', 'Streams')]   # Streams: Android 12 (PackZip reads through it)
+REAL = [UP / f'{n}.java' for n in ('PackZip', 'Pack', 'DumpLayout', 'BuildCheck', 'RomfsCheck', 'Nup', 'Nsp', 'Zstd', 'Profile', 'ShaderLibs', 'SaveStore', 'PackFind', 'Streams', 'ContentLock')]   # Streams: Android 12 (PackZip reads through it)
 TEST = APP / 'jvmtest/java/dev/peanuts/pack/FirstImportJvmTest.java'
 
 BUILD_CONFIG = '''package dev.nxnative.android;
@@ -36,7 +36,7 @@ public final class BuildConfig {
 
 # Stand-ins for upstream's classes that need Android: each method has the parameters of upstream's (checked by Reflection.test_names); their state is public
 STUBS = {
-    'android/content/Context.java': 'package android.content;\npublic abstract class Context {}\n',
+    'android/content/Context.java': 'package android.content;\npublic abstract class Context { public java.io.File getFilesDir() { return new java.io.File(System.getProperty("content.test.files")); } }\n',
     'android/util/Log.java': '''package android.util;
 public final class Log {
     public static int i(String t, String m) { return 0; }
@@ -347,7 +347,7 @@ class FirstImportJvm(unittest.TestCase):
             c = subprocess.run(['javac', '-Xlint:all,-try', '-Werror', '-encoding', 'UTF-8', '-d', str(d / 'classes'), *srcs], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stdout + c.stderr)
             (d / 'run').mkdir()
-            r = subprocess.run(['java', '-cp', str(d / 'classes'), 'dev.peanuts.pack.FirstImportJvmTest', str(d / 'run'), *nups], capture_output=True, text=True, timeout=300)
+            r = subprocess.run(['java', '-Dcontent.test.files=' + str(d / 'run'), '-cp', str(d / 'classes'), 'dev.peanuts.pack.FirstImportJvmTest', str(d / 'run'), *nups], capture_output=True, text=True, timeout=300)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertTrue(r.stdout.startswith('ok '), r.stdout)
 
