@@ -1,6 +1,8 @@
-// nn::friends (friends / presence / invitations, out of scope): every interface that connects to the friends service is cut to "unavailable".
-// Not cut: the getters of Friend / Profile / FriendPresence and the constructors of Friend / Profile / UserPresence (they only read and write the game's own objects and do not go through the service).
-// Return convention: Result returns RES_FAIL; bool returns false; event pointers get a SystemEvent that is bound to a kernel event and never fires.
+// nn::friends: local UserPresence updates are accepted for configured local users;
+// network queries and invitations remain unavailable. Pure SDK object operations
+// (constructors, Clear, SetDescription, app values and session declaration methods)
+// run in the SDK, retaining its layout, validation and Result/void signatures.
+// Network Result calls return RES_FAIL; bool returns false; notification events never fire.
 #include "hle.h"
 #include "hle_coop.h"   // PEANUTS(upstream-candidate): the play history key while a co-op node exists
 
@@ -81,7 +83,25 @@ HLE_FORCE("_ZN2nn7friends18GetBlockedUserListEPiPNS_7account23NetworkServiceAcco
 // Online play sessions (DRAGON QUEST XI S)
 HLE_FORCE("_ZN2nn7friends28DeclareOpenOnlinePlaySessionERKNS_7account3UidE", "online play session unavailable (cut)", Result, h_fr_OpenSession, const void *uid) { (void)uid; return RES_FAIL; }
 HLE_FORCE("_ZN2nn7friends29DeclareCloseOnlinePlaySessionERKNS_7account3UidE", "online play session unavailable (cut)", Result, h_fr_CloseSession, const void *uid) { (void)uid; return RES_FAIL; }
-// Presence
-HLE_FORCE("_ZN2nn7friends12UserPresence10InitializeERKNS_7account3UidE", "presence unavailable (cut)", Result, h_fr_UpInit, void *self, const void *uid) { (void)self; (void)uid; return RES_FAIL; }
-HLE_FORCE("_ZN2nn7friends12UserPresence14SetDescriptionEPKc", "presence unavailable (cut)", Result, h_fr_UpDesc, void *self, const char *s) { (void)self; (void)s; return RES_FAIL; }
-HLE_FORCE("_ZN2nn7friends12UserPresence6CommitEv", "presence unavailable (cut)", Result, h_fr_UpCommit, void *self) { (void)self; return RES_FAIL; }
+// Local/offline presence. SDK 10.4.1's UserPresence::Initialize validates the Uid,
+// then copies only those 16 bytes to the start of the existing object. Commit
+// checks that Uid and sends the object to friends; offline it has no recipient.
+// Do not replace SetDescription: it maintains a bounded key/value dictionary,
+// shared with SetAppValue. The void session methods update a local intent byte;
+// they are distinct from the unavailable free Declare*OnlinePlaySession calls.
+static Result presence_user(const void *uid) {
+    uint64_t words[2];
+    if (!uid) return 0x479;   // friends module 121, description 2: invalid argument
+    memcpy(words, uid, sizeof words);
+    if (!(words[0] | words[1])) return 0x479;
+    return dm_account_user_exists(uid) ? RES_OK : 0x679;   // description 3: user not available
+}
+HLE_FORCE("_ZN2nn7friends12UserPresence10InitializeERKNS_7account3UidE", "initialize presence for a configured local user, without a friends session", Result, h_fr_UpInit, void *self, const void *uid) {
+    if (!self) return 0x479;
+    Result r = presence_user(uid);
+    if (!r) memmove(self, uid, 16);   // SDK object state; constructor and Clear remain native
+    return r;
+}
+HLE_FORCE("_ZN2nn7friends12UserPresence6CommitEv", "accept the initialized object's local presence; publish nothing to the network", Result, h_fr_UpCommit, void *self) {
+    return presence_user(self);
+}

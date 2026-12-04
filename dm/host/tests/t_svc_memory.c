@@ -33,7 +33,7 @@ static int memory_getpagesize(void) {
 #undef mmap
 #undef getpagesize
 
-static module_t test_modules[2];
+static module_t test_modules[4];
 module_t *g_mod = test_modules;
 int g_nmod;
 struct dm_flags g_flag;
@@ -735,6 +735,19 @@ int main(int argc, char **argv) {
         puts("heap audit passed"); return 0;
     }
     // PEANUTS: replay the logged startup sizes using real virtual memory, without touching 3 GiB of physical RAM.
+    if (argc == 2 && !strcmp(argv[1], "--xenoverse-module-budget")) {
+        mem_init(); g_nmod = 4;
+        g_mod[0].size = 0x4c08000; g_mod[1].size = 0x934000;
+        g_mod[2].size = 0x734000; g_mod[3].size = 0xda8000;
+        assert(image_bytes() == 0x6c00000 && info(I_UsedMem) == 0x6c00000 && info(I_UsedNonSys) == 0x6c00000);
+        assert(info(I_TotalMem) == APP_POOL && info(I_TotalNonSys) == APP_POOL);
+        assert(resize(0xc9400000) == LIMIT);
+        size_t request = (info(I_TotalMem) - info(I_UsedMem)) & ~(size_t)0x1fffff;
+        assert(request == 0xc6800000 && !resize(request));
+        assert(info(I_UsedMem) == request + image_bytes() && info(I_UsedMem) <= APP_POOL);
+        assert(resize(request + 0x200000) == LIMIT && !resize(0));
+        puts("Xenoverse module budget passed: 108 MiB modules, 3176 MiB heap"); return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--large-module-budget")) {
         mem_init(); g_nmod = 2;
         g_mod[0] = (module_t){.size=0x5bd0000}; g_mod[1] = (module_t){.size=0xd7c000};

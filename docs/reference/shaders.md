@@ -66,6 +66,13 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - Variation table at +0x80 (count at +0x7c); binary program at variation +0x10; six stage pointers from program +0x08 (vs, hs, ds, gs, ps, cs).
 - Stage code descriptor: control ptr +0x08, code ptr +0x10, code size +0x18, control size +0x1c. All pointers are relative to the BNSH start.
 
+### Repeated shaders in main change the split map
+
+- **Symptom:** the targeted split finishes its archive jobs but rejects `shader_map.tsv` and starts a full scan despite matching shader keys.
+- **Cause:** unchecked last-copy deduplication in `main` chooses a different occurrence of repeated embedded shaders. Source labels determine sort order and package indices, so equal keys alone do not reproduce the registered tables.
+- **Fix:** `main_entries` checks every copy through `uniq_keys` and retains the registered key, stage and source only when that exact occurrence was scanned. Otherwise it keeps the first checked copy. Strict comparisons of all generated tables and missing-key checks remain unchanged. Older profiles choosing a later observed occurrence keep their ordering.
+- **Found on:** [Dragon Ball Xenoverse 2](../../dm/games/010078D000F88000/README.md). Synthetic tests cover first-copy ordering, later registered copies, absent or wrong-stage sources, conflicting copies, targeted/full equivalence and resume.
+
 ### Nintendo EPD (sead / agl / gsys): BNSH, agl sharcb and resource packs
 
 - [Super Mario 3D World + Bowser's Fury](../../dm/games/010028600EBDA000/README.md): bfsha (BNSH) and agl sharcb (BAHS version 9, [next entry](#bahs-in-agl-sharcb)) in `ShaderData/*.szs`, particle effects (BNSH, including 25 compute shaders) in `EffectData`, six layouts and `SystemData/AglResource.szs` (BAHS), and two BNSH in `main`: 11,080 shaders. All bind with Mario's texture handle layout (`0x20 + 8 × slot`); the one failure is a geometry shader (fur fins, `RenderFinFur`), which Metal cannot express ([Geometry shaders with no Metal stage](#geometry-shaders-with-no-metal-stage)).

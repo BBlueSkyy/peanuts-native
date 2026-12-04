@@ -13,6 +13,8 @@ typedef uint32_t Result;   // nn::Result: w0, 0 = success
 #define RES_OK 0u
 #define RES_FAIL 0x2A2u      // Generic failure (cut features such as networking uniformly return this)
 
+int dm_account_user_exists(const void *uid);   // a configured local account, without network authorization
+
 // Guest address → host object side table
 void *objmap_get(const void *guest);
 void objmap_put(const void *guest, void *host);

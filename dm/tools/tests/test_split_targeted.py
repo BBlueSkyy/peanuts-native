@@ -180,6 +180,61 @@ class Targeted(unittest.TestCase):
         self.assertIn("targeted split: its tables are the profile's, byte for byte", said)
         self.same(full, t)
 
+    def test_repeated_main_shaders_keep_first_sources_and_targeted_tables(self):
+        # Embedded libraries can repeat a shader after other unique programs.
+        # Selecting the last copy changes both the source and package index.
+        first = bnsh(vs(10), ps(10))
+        middle = bnsh(vs(11), ps(11))
+        image = first + middle + first
+        header = bytearray(self.main.read_bytes())
+        struct.pack_into('<III', header, 0x10, 0x100, 0, len(image))
+        end = (len(image) + 0xfff) & ~0xfff
+        for offset in (0x20, 0x30):
+            struct.pack_into('<III', header, offset, 0x100 + len(image), end, 0)
+        self.main.write_bytes(header + image)
+        full, _ = self.split('full', False)
+        rows = [ln.split('\t') for ln in (full / 'shader_map.tsv').read_text().splitlines()
+                if ln.startswith(('vs_main.bin\t', 'ps_main.bin\t'))]
+        by_key = {r[3]: r for r in rows}
+        for shader in (vs(10), ps(10)):
+            self.assertEqual(by_key[self.key(shader)][1], '0')
+            self.assertEqual(by_key[self.key(shader)][4], 'main#BNSH@0x0#var0')
+        for shader in (vs(11), ps(11)):
+            self.assertEqual(by_key[self.key(shader)][1], '1')
+        self.profile_from(full)
+        scan = self.tmp / 'scan'
+        targeted, said = self.split('targeted', True, scan)
+        self.assertIn("targeted split: its tables are the profile's, byte for byte", said)
+        self.assertNotIn('not taken', said)
+        self.same(full, targeted)
+        resumed, said = self.split('resumed', True, scan)
+        self.assertIn('resuming the split', said)
+        self.assertNotIn('not taken', said)
+        self.same(targeted, resumed)
+
+    def test_main_deduplication_checks_conflicting_copies(self):
+        ctl, code = vs(10)
+        with mock.patch.object(ss, 'skey', return_value='0123456789abcdef'):
+            with self.assertRaisesRegex(SystemExit, 'control section or code area differs'):
+                ss.main_entries([('main#first', 'vs', ctl, code),
+                                 ('main#later', 'vs', ctl, code[:-1] + b'\xff')])
+
+    def test_main_preserves_only_an_observed_registered_occurrence(self):
+        ctl, code = vs(10)
+        key = ss.skey(ctl, code)
+        path = self.prof / 'shader_map.tsv'
+        copies = [('main#first', 'vs', ctl, code), ('main#last', 'vs', ctl, code)]
+        for stage_name, source, expected in [('vertex', 'main#last', 'main#last'),
+                                              ('pixel', 'main#last', 'main#first'),
+                                              ('vertex', 'main#missing', 'main#first')]:
+            with self.subTest(stage=stage_name, source=source):
+                path.write_text(f'vs_main.bin\t0\t{stage_name}\t{key}\t{source}\n'
+                                'vs_main.bin\t1\tvertex\tmissing-key\tmain#missing\n')
+                with mock.patch.object(ss.GAME, 'table', return_value=str(path)):
+                    actual = ss.main_entries(copies)
+                self.assertEqual(set(actual), {key})
+                self.assertEqual(actual[key][0], expected)
+
     def test_older_comment_lines_still_take_the_targeted_scan(self):   # Orbitals Deluxe Edition: its map's first line named the title ID; the split now writes the game's name
         full, _ = self.split('full', False); self.profile_from(full)
         m = self.prof / 'shader_map.tsv'

@@ -150,7 +150,16 @@ class Resume(unittest.TestCase):
     def test_profile_tables_the_scan_does_not_read_are_not_hashed(self):
         names = {os.path.basename(p) for p in ss.digest_sources()}
         self.assertIn('game.tsv', names)
-        for no in ('README.md', 'shader_map.tsv', 'shader_facts.tsv', 'c1_full.tsv', 'cb_extent.tsv'): self.assertNotIn(no, names)
+        self.assertIn('shader_map.tsv', names)   # main_entries reads registered duplicate locations
+        for no in ('README.md', 'shader_facts.tsv', 'c1_full.tsv', 'cb_extent.tsv'): self.assertNotIn(no, names)
+
+    def test_registered_source_changes_invalidate_scan_results(self):
+        mapping = self.tmp / 'shader_map.tsv'
+        with mock.patch.object(ss.GAME, 'dir', self.tmp):
+            mapping.write_text('vs_main.bin\t0\tvertex\tkey\tmain#first\n')
+            before = ss.scan_digest([], [])
+            mapping.write_text('vs_main.bin\t0\tvertex\tkey\tmain#last\n')
+            self.assertNotEqual(ss.scan_digest([], []), before)
 
     def test_unity_trees_load(self):   # what a Unity scan result holds goes through the allow-list
         import unityfs

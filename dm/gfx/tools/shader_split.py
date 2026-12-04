@@ -3854,6 +3854,22 @@ def d11_pack_shaders(path, label, out):
         out.extend(found)
 
 
+EMZ = b'#EMZ'
+
+
+def emz_decode(d, label, limit):
+    """Decode the raw Deflate stream in an EMZ wrapper, within the archive budget."""
+    size, start = field(d, '<II', 8, f'{label} EMZ header')
+    if not 16 <= start < len(d): red(f'{label}: invalid EMZ stream offset {start:#x}')
+    if size > limit: red(f'{label}: EMZ expands beyond the archive byte budget')
+    stream = zlib.decompressobj(-zlib.MAX_WBITS)
+    try: decoded = stream.decompress(d[start:], size + 1)
+    except zlib.error as e: red(f'{label}: invalid EMZ Deflate stream ({e})')
+    if len(decoded) != size or not stream.eof or stream.unused_data:
+        red(f'{label}: EMZ stream does not end at its declared size ({size} bytes)')
+    return decoded
+
+
 def scan_blob(d, label, out, depth=0, left=None):
     if depth > NEST: red(f'{label}: archives nested more than {NEST} deep')
     had = len(out)   # the shaders found before this blob: bigant_shaders reads it only when no reader below found one in it (the standalone SLCT scan included)
@@ -3879,6 +3895,9 @@ def scan_blob(d, label, out, depth=0, left=None):
             left[1] -= int.from_bytes(d[4:8], 'big')
             if left[1] < 0: red(f'{label}: the Yaz0 archive members expand to more than {NEST} times the file')
         d = yaz0(d, label)
+    elif d[:4] == EMZ:
+        d = emz_decode(d, label, left[1] if left is not None else min(256 << 20, max(16 << 20, 256 * stored)))
+        if left is not None: left[1] -= len(d)
     if left is None: left = [NEST * len(d)] * 2   # the file itself: what its archives' members may add up to, and what their Yaz0 may expand to
     else:
         left[0] -= stored
@@ -4653,7 +4672,7 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
     if kind == 'shn':   # PEANUTS: upstream's SHN! branch, through plain_blob
         found += shn_shaders(d, '/' + rel)
         return rel, uniq_keys(found), var_pairs(found), trees
-    if kind == 'monolith':
+    if kind in ('monolith', 'emz'):
         scan_blob(d, '/' + rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if kind == 'phyre':
@@ -4688,6 +4707,7 @@ def plain_blob(path, rel, head):
     if head[:4] == ZSTD_MAGIC: d = unzs(path)
     else:
         with open(path, 'rb') as f: d = f.read()
+    if d[:4] == EMZ: return d, 'emz'
     if d[:4] == b'SHN!': return d, 'shn'   # PEANUTS: upstream's shader archive of its own reader (shn_shaders), asked before the gzip probe as upstream's scan_whole asked
     if d[:3] == b'\x1f\x8b\x08': d = ungzip(d, '/' + rel); head = d[:16]
     if head[4:5] == b'\x78' and path.endswith('.gz') and (z := gust_gz(d)) is not None: d = z
@@ -4813,6 +4833,28 @@ def uniq_keys(found):
 
 def last_entries(found):   # {key: entry} of the last copy of each key, unchecked (main's and the host's saved shaders, as before)
     return {k: entry(w, s, c, code, k) for w, s, c, code in found for k in [skey(c, code)]}
+
+def main_entries(found):
+    """Check every copy; retain a profile occurrence only when it was actually found.
+
+    Older maps may choose either the first or last copy of a repeated shader.
+    Preserve their numbering without inventing a source or accepting a missing key.
+    An unregistered shader keeps the first occurrence, like the RomFS readers.
+    """
+    keys = uniq_keys(found)
+    path = GAME.table('shader_map.tsv')
+    if not os.path.isfile(path): return keys
+    registered = set()
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            c = line.rstrip('\r\n').split('\t')
+            if len(c) == 5 and c[0].endswith('.bin') and c[4].startswith('main'):
+                registered.add((c[3], c[2], c[4]))
+    for where, st, ctl, code in found:
+        key = skey(ctl, code)
+        if st == keys[key][1] and (key, STAGE_NAME[st], where) in registered:
+            keys[key] = entry(where, st, ctl, code, key)
+    return keys
 
 def nso_image(path):   # an NSO's image (dm/tools/nso.py); nso.Error (a ValueError) on a damaged file
     import nso
@@ -4986,7 +5028,7 @@ class ResultUnpickler(pickle.Unpickler):
 def digest_sources():
     """The files a scan's results depend on besides the inputs: the Python of this folder, dm/tools and dm/games (shader_split.py and every module it can import:
     romfs, unityfs, uepak, cpk, frostbite, smash_arc, profile_guess, game, nso, ...) and what the scan reads of the game's profile: game.tsv (the shader_* keys:
-    source groups, key skip; modules) and the profile's Python. Not its other tables: the split writes those (shader_map.tsv ...) or never reads them (README,
+    source groups, key skip; modules), its registered map (main_entries' choice of duplicate sources), and the profile's Python. Not its other tables: the split writes those or never reads them (README,
     c1_full.tsv, cb_extent.tsv, the shader build's tables); shader_facts_manual.tsv is merged into the outputs after the scan"""
     here = os.path.dirname(os.path.abspath(__file__))
     out = []
@@ -4994,6 +5036,7 @@ def digest_sources():
         if os.path.isdir(d): out += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith('.py')]
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
+    if os.path.isfile(p := GAME.table('shader_map.tsv')): out.append(p)
     out.append(os.path.join(here, '../../peanuts/reuse/split_stream.py'))   # PEANUTS: streamed cache format
     out.append(os.path.join(here, '../../peanuts/reuse/ue3_cache.py'))   # PEANUTS: checked UE3 envelopes
     # PEANUTS: native decoders are scan inputs too, including their absence.
@@ -5212,7 +5255,10 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
                 red(f'the RomFS has Unreal shader archives, but there are no decoded shader code archives in {ued} (the NSP script writes them)')
         for nm in names:
             if nm not in v1_names: found += ue_shaders(open(os.path.join(ued, nm), 'rb').read(), f'/ue_shaders/{nm}')   # PEANUTS: v1_names were taken above
-        results.append(('main', last_entries(found), var_pairs(found), {}))
+        # Keep a checked occurrence matching the profile, or the first one as
+        # the RomFS readers do. Repeated embedded TFXO shaders otherwise move
+        # source labels and package indices despite having unchanged keys.
+        results.append(('main', main_entries(found), var_pairs(found), {}))
     for romfs in dlc_v:
         name = os.path.basename(os.path.normpath(romfs))
         tag = 'aoc/' + (name.removesuffix('.img') if is_image(romfs) else name)

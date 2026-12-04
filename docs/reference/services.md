@@ -758,6 +758,14 @@ Most service calls can be found before they crash, before the first boot or the 
 
 ## Accounts, network, shop and parental controls
 
+### Local UserPresence without a friends network session
+
+- **Symptom:** a game aborts on `UserPresence::Initialize` after its opening movie, with Result `0x2a2`, although offline play does not require friends connectivity.
+- **Cause:** the host unconditionally failed Initialize, SetDescription and Commit. SDK 10.4.1 stores the Uid in the first 16 bytes of the existing object. SetDescription is a pure local operation over a bounded key/value dictionary shared with SetAppValue; the void object methods DeclareOpenOnlinePlaySession / DeclareCloseOnlinePlaySession change a local intent byte. Commit is the service boundary.
+- **Fix:** Initialize validates a configured local account and copies only its Uid. Commit validates that initialized Uid and accepts the local object without network publication or fabricated connection/session handles. Invalid Uids return the SDK-observed friends invalid-argument result `0x479`, unavailable users `0x679`. SetDescription's forced failure is removed; it, constructors, Clear, app values and the void declaration methods execute unchanged in the SDK. The no-argument Initialize remains native and obtains the local preselected user through the existing account hooks. Free Declare*OnlinePlaySession functions, friend queries, invitations and network-account authorization retain their unavailable behavior.
+- **Checks:** production account/friends handlers under ASan/UBSan cover default and configured users, repeated and failed initialization, object bounds, unchanged commit payloads, concurrency and network failures. Local execution of the supplied SDK 10.4.1 ARM64 code confirms constructor size, bounded description dictionary, declaration values and Clear behavior; those SDK bytes are not test fixtures or repository content.
+- **Found on:** [Dragon Ball Xenoverse 2](../../dm/games/010078D000F88000/README.md#post-introduction-local-presence). The owner subsequently confirmed the corrected game runs on Android 12.
+
 ### Account, friends, play data and Nintendo Account calls
 
 - **Symptom:** a null read at `sdk+0x336ccc` in `pdm::QueryApplicationPlayStatistics` (Pokémon Sword, the second boot); undefined `nn::account::` / `nn::friends::` imports with no hook, found from the import list ([Listing a game's unhooked imports before they are met](#listing-a-games-unhooked-imports-before-they-are-met)) before they were met.

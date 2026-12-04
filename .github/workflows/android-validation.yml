@@ -63,5 +63,22 @@ jobs:
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 make -C dm/host/tests memory memory-audit memory-profile heap_size memory-dirty account-image
           python3 dm/tools/env_switches.py --check
           python3 -m unittest dm.tools.tests.test_docs
+      - name: Validate Xenoverse 2 profile and local presence
+        env:
+          DM_GAME: '010078D000F88000'
+        run: |
+          python3 dm/gfx/tests/test_emz.py
+          python3 -m unittest discover -s dm/tools/tests -p test_split_targeted.py
+          python3 -m unittest discover -s dm/tools/tests -p test_split_resume.py
+          python3 dm/tools/tests/test_friends_presence.py
+          sh peanuts/scripts/check-profiles.sh 010078D000F88000
+          python3 - <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          p = Path('dm/games/010078D000F88000')
+          rows = [line.split('\t') for line in (p/'shader_map.tsv').read_text().splitlines() if line.startswith(('vs_', 'ps_', 'cs_'))]
+          assert len(rows) == len({r[3] for r in rows}) == 8014
+          assert Counter(r[2] for r in rows) == {'vertex': 1802, 'pixel': 6204, 'compute': 8}
+          PY
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"

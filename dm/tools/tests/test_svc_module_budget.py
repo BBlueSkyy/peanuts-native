@@ -63,6 +63,13 @@ class ModuleBudget(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertNotIn('runtime error:', run.stderr)
             print(run.stdout.strip())
+            result = subprocess.run([sys.executable, str(REPO / 'dm/games/game.py'), 'header', '010078D000F88000', str(host / 'game_profile.h')], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            compile_fixture(host, binary, [])
+            run = subprocess.run([str(binary), '--xenoverse-module-budget'], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertNotIn('runtime error:', run.stderr)
+            print(run.stdout.strip())
 
 
 if __name__ == '__main__':
