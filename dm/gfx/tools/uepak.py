@@ -869,7 +869,11 @@ def lslg(s):
     nctl, ncode = struct.unpack_from('<I', s, k - 4)[0], struct.unpack_from('<I', s, k + 0x704)[0]
     c = k - 4 - ncode
     if c < 10 or not ncode or nctl < 0x708 or k + nctl > len(s): return None
-    if struct.unpack_from('<I', s, c - 4)[0] != ncode or s[c:c + 4] not in (b'\x78\x56\x34\x12', b'\x79\x56\x34\x12'): return None
+    if struct.unpack_from('<I', s, c - 4)[0] != ncode: return None
+    # PEANUTS: SC records may start with Maxwell instructions, without a code header
+    # (FighterZ 1.0.0 and 1.50). Lengths still agree at both serialized boundaries
+    # and control +0x704; the caller also checks the stage and control section.
+    if s[c:c + 4] not in (b'\x78\x56\x34\x12', b'\x79\x56\x34\x12') and s[4:6] != b'SC': return None
     own = struct.unpack_from('<I', s, k + 0x20)[0]
     if own and not 0x760 <= own <= nctl: return None
     return s[4:6].decode('latin1'), s[k:k + nctl], s[c:c + ncode]

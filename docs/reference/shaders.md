@@ -597,6 +597,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Reader:** `shader_split.py` (`ue_legacy_jobs`, `ue_inline_shaders`) decodes every file of the newest copy of each path with the game's own LZ5 and takes each zlib stream that inflates whole from exactly the length in front of it and starts with `LSLG` (every such stream in the files looked at). Records stored uncompressed are taken too, but none were seen.
 - **Found on:** [DRAGON QUEST XI S](../../dm/games/01006C300E9F0000/README.md): 38,892 unique shaders (4,654 vertex, 33,981 pixel, 234 compute, 23 geometry) from 1,740 files; vertex and pixel shaders are paired as single-stage programs, as for Octopath Traveler 0.
 
+### Headerless compute code in LSLG records
+
+<!-- PEANUTS: an entry of this fork. -->
+- **Symptom:** Prepare stops at `GlobalShaderCache-GLSL_SWITCH.bin` with `the shader record at 0x316 is not an LSLG record of the known layout`; subsequent shaders in that member are unavailable.
+- **Cause:** the serialized `SC` record contains Maxwell instructions directly, without a `0x12345679` code header. The bounds checks introduced while consolidating the UE3 readers incorrectly required a graphics or compute code header for every LSLG record. Headerless compute is already supported by the shader checks, hashing and translator.
+- **Fix:** `uepak.lslg` accepts headerless code only for the `SC` tag. Both serialized lengths, control bounds and control `+0x704` agreement remain required; the caller still validates the stage and control section. Unknown or truncated records remain errors. A separate targeted-scan issue uses the registered build's preserved `versions/<version>/shader_map.tsv` for source locations when available: shared shaders can move between pak members and whole pak files, while the joint map records only their first appearance. The final result still passes `profile_differs` against the joint integrity tables. Source-map changes invalidate scan caches and the APK's split stamp.
+- **Found on:** [DRAGON BALL FIGHTERZ](../../dm/games/0100A250097F0000/README.md#prepare-regression-december-2026), both registered builds' metadata and the recovered 1.50 payload corpus. Regressions cover zlib-compressed global caches, malformed records, relocated shared shaders and scan invalidation.
+
 ### Unreal Engine 4.27 shaders inline in cooked packages (LZ4)
 
 - **Symptom:** `the RomFS has Unreal paks, but none … holds a shader code archive`, then `the shader split found no shaders in main or the RomFS`.
