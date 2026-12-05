@@ -134,6 +134,16 @@ rewrites and saves. A full Prepare is unnecessary for a matching existing
 library; other versions or incompatible inputs retain the normal fallback.
 Both 1.0.0 and 1.0.26 profiles and shader tables are unchanged.
 
+## Offline update data initialization
+
+The owner reports working base 1.0.0 gameplay after `2448a65e`. Update 1.0.26
+with 31 add-ons remains at "Updating Game Data..." in the submitted HLE captures.
+The update ExeFS confirms an unchecked cached-network-clock read feeding a
+five-second startup deadline. The generic host clock read is corrected without
+changing the shader chain, profiles, executable rewrites or prepared inputs.
+No new Prepare is required. See [HLE_VALIDATION.md](HLE_VALIDATION.md) for the
+callers, comparison with Strato, isolated deadline replay and remaining device test.
+
 ## Found on this game
 
 - [UE3 named sections and control-first shader records](../../../docs/reference/shaders.md#ue3-named-sections-and-control-first-shader-records).
@@ -141,3 +151,4 @@ Both 1.0.0 and 1.0.26 profiles and shader tables are unchanged.
 - [Movie allocator and output contracts](../../../docs/reference/movies.md#movie-allocator-and-output-contracts).
 - [Partial SSBO stores without atomic reads or descriptor bounds](../../../docs/reference/shaders.md#partial-ssbo-stores-without-atomic-reads-or-descriptor-bounds).
 - [Display images bound for storage after presentation](../../../docs/reference/rendering.md#display-images-bound-for-storage-after-presentation).
+- [Cached network clock reads while offline](../../../docs/reference/services.md#cached-network-clock-reads-while-offline).

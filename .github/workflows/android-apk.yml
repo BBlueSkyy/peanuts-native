@@ -66,6 +66,8 @@ jobs:
           export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
           test -n "$VK_ICD_FILENAMES"
           python3 -m unittest dm.gfx.tests.test_vk_small_store dm.tools.tests.test_vka_display_storage dm.tools.tests.test_mk11_multiversion peanuts.tests.test_built_with peanuts.tests.test_shader_upgrade
+      - name: Test cached network clock and existing user clocks
+        run: make -C dm/host/tests GAME=0100F2200C984000 SAN=-fsanitize=undefined network-clock peanuts-time
       - name: Test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/readiness"
