@@ -350,3 +350,12 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Cause:** Empty video EOS reused an input packet time instead of the decoder's last valid output time, which can poison the next player's offset.
 - **Fix:** Retain each valid picture timestamp, including reordered drain output, and use it for empty video EOS. Flush retains codec time, closing resets it, and audio keeps its existing protocol. The Linux ASan/UBSan regression uses synthetic decoded pictures and the production queue/worker; its POSIX platform guard affects test compilation only.
 - **Found on:** The fork's Bulletstorm movie fix (db5efe04), independently of its UE3 reader, game profile and selectable framerate.
+
+
+### Movie allocator and output contracts
+
+- **Symptom:** the MP4 extractor exhausts the SDK bootstrap allocator, native movie texture output rejects a valid zero-capacity object, or seeked audio contains decoder history from the previous position.
+- **Cause:** replacing NVN does not replace the SDK's internal NvOs allocator dispatch; a native output describes an opaque NVN object rather than a byte extent; returning queued buffers alone does not reset AAC/Vorbis history.
+- **Fix:** forward both graphics allocator setters to their original SDK exports before recording host callbacks. Validate native output with the texture API, retaining null/invalid-object rejection. Close AAC and Vorbis under the existing decoder lock during Flush, reopening from retained configuration on the next packet. The queue, stale-input and event rules remain unchanged. Android uses its AAC backend, without an AudioToolbox dependency.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md), from the separately reviewed NxNative movie prerequisite; phone playback remains unverified.
+- **Check:** allocator forwarding and absent-setter cases in `dm/host/tests/t_nv.c`; native object, repeated AAC reset and queue regressions in `peanuts/tests/movie_eos.c` under ASan/UBSan. Actual device codec PCM and story transitions remain unchecked.

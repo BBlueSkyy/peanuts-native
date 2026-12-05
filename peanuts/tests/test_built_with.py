@@ -74,7 +74,8 @@ class Source(unittest.TestCase):
     def test_the_build_names_this_version(self):
         # this release's versions are the build's, never written in the table
         src = read(BW)
-        self.assertNotIn(define('dmsh_chain_vk.h', 'DMSH_VK_CHAIN'), src)
+        # A supported upgrade may target the current chain. Release labels must still use the caller's current version.
+        self.assertNotIn(define('dmsh_chain_vk.h', 'DMSH_VK_CHAIN'), src.replace(table('HOPS'), ''))
         self.assertIn('BuildConfig.NX_DMSH_CHAIN', read(SHEET))
 
     def test_table(self):

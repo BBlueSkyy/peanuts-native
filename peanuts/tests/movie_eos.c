@@ -15,14 +15,22 @@ void *dm_guest_thread_spawn(void (*fn)(void *), void *arg, int prio, size_t stac
     (void)fn; (void)arg; (void)prio; (void)stack; return NULL;
 }
 int plat_mem_read(uint64_t p, void *out, size_t n) { memcpy(out, (void *)(uintptr_t)p, n); return 0; }
-void *guest_sym(const char *n) { (void)n; abort(); }
+void *guest_sym(const char *n) { (void)n; return NULL; }
+static int native_texture, native_copies, aac_closed;
 int nvn_host_write_texture(const void *t, const void *p, int w, int h, size_t row, int *tw, int *th) {
-    (void)t; (void)p; (void)w; (void)h; (void)row; (void)tw; (void)th; abort();
+    if (t != &native_texture) return -1;
+    if (tw) *tw = 2;
+    if (th) *th = 2;
+    if (p) { assert(w == 2 && h == 2 && row == 8); native_copies++; }
+    return 0x25;
 }
 int nvn_host_signal_sync(void *s) { (void)s; abort(); }
 typedef struct { uint8_t data[384]; int off, size; } buffer;
 static void *data(const void *p) { return (void *)((const buffer *)p)->data; }
 static size_t capacity(const void *p) { (void)p; return 384; }
+typedef struct { void *object; size_t capacity; } native_buffer;
+static void *native_data(const void *p) { return ((const native_buffer *)p)->object; }
+static size_t native_capacity(const void *p) { return ((const native_buffer *)p)->capacity; }
 static void range(void *p, int off, int size) { ((buffer *)p)->off = off; ((buffer *)p)->size = size; }
 
 struct mavc { int64_t time[64]; int n, delayed; };
@@ -43,7 +51,7 @@ int mavc_queued(const mavc *a) { return a->n; }
 void mavc_drop(mavc *a) { a->n = 0; }
 int mavc_colour(const mavc *a, int *bt709, int *full) { (void)a; (void)bt709; (void)full; return 0; }
 maac *maac_new(int *r, int *c, const uint8_t *p, int n) { (void)r; (void)c; (void)p; (void)n; abort(); }
-void maac_free(maac *a) { (void)a; abort(); }
+void maac_free(maac *a) { assert(a == (maac *)&aac_closed); aac_closed++; }
 int maac_decode(maac *a, const uint8_t *p, int n, int64_t t, int16_t *v, int c) {
     (void)a; (void)p; (void)n; (void)t; (void)v; (void)c; abort();
 }
@@ -185,5 +193,24 @@ int main(void) {
             for (int data = 0; data <= 1; data++) terminal(slots, delayed, data);
     negative_time(); seek_time(); zero_times(); consecutive_players(); audio_unchanged();
     vpx_video(MD_TYPE_VP8); vpx_video(MD_TYPE_VP9);
+    // Opaque native buffers accept zero capacity, while null/invalid objects
+    // remain errors. The production renderer, not Capacity, validates them.
+    mdec_t d = {.type = MD_TYPE_AVC, .mode = MD_MODE_TEX, .nout = 1, .w = 2, .h = 2};
+    uint8_t pixels[16] = {0};
+    pthread_mutex_init(&d.mu, NULL);
+    d.out[0].pic = 1; d.out[0].frm = pixels;
+    G.data = native_data; G.cap = native_capacity;
+    native_buffer b = {&native_texture, 0};
+    assert(!md_out_tex(&d, 0, &b) && native_copies == 1);
+    b.capacity = 8; assert(!md_out_tex(&d, 0, &b) && native_copies == 2);
+    b.object = NULL; assert(md_out_tex(&d, 0, &b) == 0x100b && native_copies == 2);
+    b.object = pixels; assert(md_out_tex(&d, 0, &b) == 0x100b && native_copies == 2);
+    pthread_mutex_destroy(&d.mu);
+    G.data = data; G.cap = capacity;
+    // A Flush closes the AAC backend while excluding new decode jobs and is
+    // safe to repeat. The next packet reopens from retained configuration.
+    init(&d, 1); d.type = MD_TYPE_AAC; d.aac = (maac *)&aac_closed;
+    md_reset(&d, 0); assert(aac_closed == 1 && !d.aac);
+    md_reset(&d, 0); assert(aac_closed == 1); finish(&d);
     puts("movie EOS: passed 20 drain/reset cases, invalid PTS, seek, two players, 16 held slots, VP8/VP9 and audio");
 }

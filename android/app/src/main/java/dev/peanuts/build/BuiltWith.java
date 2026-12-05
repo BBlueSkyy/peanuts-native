@@ -34,7 +34,8 @@ public final class BuiltWith {
      */
     static final String[][] THIS_CYCLE = {};
     /** vk_android_upgrade.py HOPS as (from, to) DMSH_VK_CHAIN pairs, in its order (test_built_with.py checks they are the tool's) */
-    static final String[][] HOPS = {{"c679ddfbc5db", "c9337a3f4e01"}, {"c9337a3f4e01", "68162be2976c"}, {"68162be2976c", "327c6383b614"}};
+    static final String[][] HOPS = {{"c679ddfbc5db", "c9337a3f4e01"}, {"c9337a3f4e01", "68162be2976c"}, {"68162be2976c", "327c6383b614"},
+            {"ff83bf80b969", "194f7a3d5172"}};
     /** The oldest release whose library still plays while its shaders are made again once (its ABI is this host's or one it also plays, vka_abi_compat.h) */
     static final String REMAKE_FROM = "0.1.7";
 

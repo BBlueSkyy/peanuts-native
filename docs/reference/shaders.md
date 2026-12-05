@@ -612,6 +612,22 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Reader:** `uepak.py` `inline_shaders` tells such a pak from one with archives by its directory index (cooked packages and no `.ushaderbytecode`; an encrypted index is taken for one with archives), and `shader_split.py` `ue_legacy_jobs` reads it file by file, Zlib and LZ4 blocks decoded in Python (`Pak.read`), so no host runs. `ue_inline_shaders` finds each LZ4 block by its first literals, the record's `LSLG`, with the token and literal length bytes in front of it, and takes it when it decodes to exactly the raw size after the block.
 - **Found on:** [OCTOPATH TRAVELER II](../../dm/games/0100A3501946E000/README.md): 13,980 unique shaders (1,910 vertex, 11,346 pixel, 694 compute, 30 geometry) from the 3.3 GB pak in 13 s.
 
+### UE3 named sections and control-first shader records
+
+- **Symptom:** a valid UE3 shader package is rejected as an invalid summary or compressed block, or yields no shaders despite valid controls.
+- **Cause:** some UE3 packages declare named sections with 64-bit chunk directory entries and 64-bit compressed block headers. Their shader records serialize `{control size, code size, zero, control size}`, control (including compiler text), then code. Blocks can use small-window RFC 1950 headers, Oodle LZB16 or stored Oodle envelopes.
+- **Fix:** `dm/peanuts/reuse/ue3_cache.py` validates the section directory, contiguous extents, aggregate sizes and every block table before spooling. It never searches BulkData for another compression magic. `shader_split.py` checks control-first lengths/stages and routes supported Oodle envelopes to the existing decoder. Its generic bounded spool and duplicate suppression remain active.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md), base UE3 768/licensee 157; all 393 supplied shader packages decoded with the original decoder.
+- **Check:** `peanuts/tests/test_ue3_sections.py`, the existing Bulletstorm/Outlast UE3 tests, and the private base corpus.
+
+### Absolute Maxwell LDC addresses
+
+- **Symptom:** an absolute constant-buffer access at `0x8448` becomes a huge binding in the next bank.
+- **Cause:** LDC's unsigned absolute immediate was sign-extended. Register-relative LDC uses a signed displacement and must keep that behavior.
+- **Fix:** the incremental Ryujinx vendor update uses the unsigned immediate only when the address register is RZ. The chain includes `InstEmitMemory.cs`, so caches cannot reuse shaders translated with the old addressing. No host-specific Metal handling is needed.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md); the negative-displacement regression additionally protects register-relative users.
+- **Check:** `dm/gfx/tests/test_dmsh_ldc_offset.py` with `DMSH_TEST_XLATE` and `SPIRV_VAL`.
+
 ### Unreal Engine 3 shader caches (Oodle packages)
 
 - **Symptom:** `the shader split found no shaders in main or the RomFS`; the survey lists the RomFS as cooked packages (`.xxx`) and `.usm` movies only.
@@ -739,6 +755,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Found on:** [Catherine: Full Body](../../dm/games/0100BF00112C0000/README.md): in all 1,244 vertex shaders A writes no generic output, A ends in an `EXIT` predicated on CC FCSM_TR (which Ryujinx never takes; left as it is), an unconditional `EXIT` and a `BRA` to itself, and neither part has an absolute or table jump, so moving B keeps every branch; c1 (what follows part B) is zero padding in all of them. A census of the other games' packages and of every `main` on hand found no other type-0 vertex shader.
 
 ## Translation
+
+### Partial SSBO stores without atomic reads or descriptor bounds
+
+- **Symptom:** shaders containing byte or half-word global stores have U32 CAS loops with ordinary initial loads and no descriptor-range checks. SPIR-V validation alone accepts these loops.
+- **Cause:** Ryujinx's `GlobalToStorage.GenerateAtomicCasLoop` already emulates U8/S8/U16/S16 stores with `OpBitFieldInsert` and `OpAtomicCompareExchange`, but an ordinary load can race with another invocation's atomic write. With robustness disabled, a CAS outside the actual bound range can access unrelated memory or fail to converge. Arithmetic `shaderInt8`/`shaderInt16` and small-buffer storage features are separate requirements; neither is needed for this U32 path.
+- **Fix:** Android's final `small_store_cas` pass recognizes this direct scalar runtime-array SSBO lowering. It substitutes binding-specific helpers with an atomic initial load and an `OpArrayLength` guard before pointer construction, on both the load and CAS. Invalid indices, null descriptors supported by `nullDescriptor`, and ranges without a complete word return zero, allowing the existing loop to finish. Valid writes retry without a cap and preserve adjacent fields. Helpers take scalar indices and values, requiring no variable-pointer or narrow-storage capability. Physical-address and shared-memory accesses keep their existing paths. Native and Python post-processing share this pass.
+- **Validation:** signed/unsigned 8/16-bit fixtures, both Vulkan SSBO storage classes, loop-header phis, native/Python byte equality, idempotency, and actual contended Vulkan execution with robustness disabled. Alignment tests cover legal descriptor offsets and naturally aligned half-word fields; this does not define malformed or misaligned guest instructions.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md#android-graphics-corrections), with nine base compute shaders containing 12 byte-store and four half-word-store CAS sites. Three affected keys also occur in the supplied runtime dispatch summaries. Device rendering remains to be checked.
+
 
 ### Tested tools and compiler-specific shader caches
 

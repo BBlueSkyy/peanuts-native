@@ -1,0 +1,15 @@
+{
+  "historical_commit": "e41e8a9678056d587d96b227c7c6f9590daae654",
+  "files": {
+    "shader_seen.tsv": "1839fc6a19600c2dca4c68b9c5eaf5b408f22036a699182786f9d91db568db64",
+    "pso_pairs.tsv": "f7ff7877621c87f2aad2cfbdd8d307f55c6b02161dd3e80adb19a3eb2f668d57",
+    "shader_map.tsv.conflicts.tsv": "9027ebaa0013f171b19fac84a1cb371690776f242a887db69164ff3084449568",
+    "shader_map.tsv": "3a0e75d6c66a408cba4fc1c32f5d0cdd01d87527e67952e3b99b2b24476cd054",
+    "shader_pairs.tsv": "e09e0c78100721636b2e036a28469e509ff6b560cf0f76a92570c54d0442d9ea",
+    "README.md": "96e3683cb836368ed3d4dfb59d342bf15d2f091451922b1eb199d9544b38284f",
+    "game.tsv": "4c049126e472fe713bbc3000a685946edafc5da8806b2c51288e6e1c29088323",
+    "shader_facts.tsv": "ea7189ae40446da2d9565e432d2ac71ed3e06252a83ac85401c65ba33e5f14ee",
+    "bf_want.tsv": "8e91845e3b2e8793a97b7a0e7c33c58ad92761e7d2ed7ffe60f8fb0e196649cf",
+    "pso_manifest.tsv": "45f8b3ac74a9e6b54e5038518d697b20eb54bf684e90d9a6b8a6af448eda41b7"
+  }
+}
