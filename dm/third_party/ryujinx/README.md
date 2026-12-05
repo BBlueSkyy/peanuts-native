@@ -46,3 +46,12 @@ The shader translation tool in `dm/gfx/tools/dmsh_xlate` references them to tran
 - Switch 2 (NVN2) task and mesh programs (`TranslationFlags.TaskShader` / `MeshShader`, job stages `ts` / `ms`): `Instructions/InstEmitAmpereMesh.cs` (opcodes 0x923 / 0x927, the stage memories), `StructuredIr/MeshShaderInfo.cs`, `CodeGen/Spirv/SpirvMeshEntry.cs` (the TaskEXT / MeshEXT entry point, SPV_EXT_mesh_shader) and the mesh hunks of `IGpuAccessor.cs`, `ShaderProperties.cs`, `Translator.cs`, `TranslatorContext.cs`, `CodeGenContext.cs`, `Declarations.cs`, `Instructions.cs`, `SpirvGenerator.cs` and `Spv.Generator` (`spirv.cs`, `CoreGrammar.cs`, `Module.cs`). After [switch2mac](https://github.com/azmasm/switch2mac) (azmasm): its Ryujinx mesh changes are MIT; its decoding of 0x923 / 0x927 (`nx2_lower`, from [Eglantine](https://github.com/djihads80/eglantine)) is GPL-3.0-or-later, and so is `InstEmitAmpereMesh.cs`, which ports it (see below). See [NVN2 task and mesh programs filed under their SPH's stage](../../../docs/reference/shaders.md#nvn2-task-and-mesh-programs-filed-under-their-sphs-stage).
 
 License: MIT, see `LICENSE.txt`, except `src/Ryujinx.Graphics.Shader/Instructions/InstEmitAmpereMesh.cs`, which is GPL-3.0-or-later (its SPDX header; full text in [COPYING.GPL-3.0](COPYING.GPL-3.0)). `Ryujinx.Graphics.Shader.dll`, the translator `dm/gfx/tools/dmsh_xlate_bin` and the Android `libdmsh_xlate.so` are built with that file, so each of them is a combined work distributed under GPL-3.0-or-later as a whole; every other file keeps its MIT license and notice on its own. Upstream: <https://github.com/Ryubing>.
+
+## Incremental vendor version: Maxwell LDC addressing (2026-12-04)
+
+The local vendor snapshot now includes the absolute-versus-register-relative LDC
+addressing correction from seedds/nxnative at `e41e8a9678056d587d96b227c7c6f9590daae654`,
+`Instructions/InstEmitMemory.cs`, in addition to the existing local changes. Only
+that correction is advanced: Ra=RZ uses the unsigned 16-bit byte address; a real
+address register retains a signed displacement. No Metal host changes are imported.
+The focused synthetic translation regression covers both addressing forms.
