@@ -1,0 +1,64 @@
+name: Upstream integration
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check and merge locally only (no branch or PR)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-integration
+  cancel-in-progress: false
+
+jobs:
+  integrate:
+    if: github.repository == 'BBlueSkyy/peanuts-native' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      candidate: ${{ steps.sync.outputs.candidate }}
+      pr: ${{ steps.sync.outputs.pr }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check and integrate upstream without touching main
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        shell: bash
+        run: bash .github/scripts/sync-upstream.sh
+
+  validate:
+    needs: integrate
+    if: needs.integrate.outputs.candidate != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-validation.yml
+    with:
+      source_ref: ${{ needs.integrate.outputs.candidate }}
+
+  build:
+    needs: [integrate, validate]
+    if: needs.validate.result == 'success' && needs.integrate.outputs.candidate != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-apk.yml
+    with:
+      source_ref: ${{ needs.integrate.outputs.candidate }}
+    secrets:
+      PEANUTS_KEYSTORE_B64: ${{ secrets.PEANUTS_KEYSTORE_B64 }}
+      PEANUTS_KEYSTORE_PASSWORD: ${{ secrets.PEANUTS_KEYSTORE_PASSWORD }}
