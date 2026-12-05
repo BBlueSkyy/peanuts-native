@@ -2954,7 +2954,8 @@ def ue3_block(blk, raw_size, label):
     """Stored, zlib, LZ4, or Oodle block; accept decoded data only at its declared size."""
     if len(blk) == raw_size:
         return blk
-    if blk[:1] == b'\x78':
+    if (len(blk) >= 2 and blk[0] & 15 == 8 and blk[0] >> 4 <= 7
+            and int.from_bytes(blk[:2], 'big') % 31 == 0):
         try:
             z = zlib.decompressobj()
             raw = z.decompress(blk, raw_size + 1)
@@ -2962,7 +2963,10 @@ def ue3_block(blk, raw_size, label):
                 return raw
         except zlib.error:
             pass
-    if not uepak.OODLE_BLOCK.match(blk):
+    # UE3 also uses Oodle's legacy LZB16 (type 2) and stored Oodle
+    # blocks (0xcc). The game's decoder accepts both; ooz may refuse them.
+    is_oodle = len(blk) >= 2 and blk[0] in (0x8c, 0xcc) and blk[1] & 0x7f in (2, 6, 10, 11, 12)
+    if not is_oodle:
         import lz4.block
         try:
             raw = lz4.block.decompress(blk, uncompressed_size=raw_size)
@@ -2970,7 +2974,7 @@ def ue3_block(blk, raw_size, label):
                 return raw
         except lz4.block.LZ4BlockError:
             pass
-    if not uepak.OODLE_BLOCK.match(blk):
+    if not is_oodle:
         red(f'{label}: invalid or unsupported UE3 compressed block')
     raw = oodle(blk, raw_size)
     if len(raw) != raw_size:
@@ -3054,10 +3058,30 @@ def ue3_shaders(d, label, out=None):   # PEANUTS: optional incremental sink
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
         if c + 0x708 > len(d): continue
+        # UE3 control-first serialization, including compiler text after the
+        # control's own binary length. The four preceding words identify it.
+        if c >= 16:
+            nc, nk, zero, repeat = struct.unpack_from('<IIII', d, c - 16)
+            own = struct.unpack_from('<I', d, c + 0x20)[0]
+            if not zero and nc == repeat and 0x760 <= own <= nc:
+                if not nk or nk != struct.unpack_from('<I', d, c + 0x704)[0] or nc + nk > len(d) - c:
+                    red(f'{label}: invalid control-first UE3 shader at {c:#x}')
+                ctl, code = d[c:c + nc], d[c + nc:c + nc + nk]
+                st = glslc_stage(ctl, code)
+                why = check(label, st, ctl, code) if st else 'unknown shader stage'
+                if why: red(f'{label}: control-first UE3 shader at {c:#x}: {why}')
+                out.append((f'{label}#UE3@{c:x}', st, ctl, code))
+                continue
         n = struct.unpack_from('<I', d, c + 0x704)[0]; a = c - n
-        if a < 12 or d[a:a + 4] not in (GFX_MAGIC, CS_MAGIC): continue
+        own = struct.unpack_from('<I', d, c + 0x20)[0]
+        plausible = 0x760 <= own <= 0x10000 and n > 0
+        if a < 12 or d[a:a + 4] not in (GFX_MAGIC, CS_MAGIC):
+            if plausible: red(f'{label}: unrecognized UE3 shader record at {c:#x}')
+            continue
         nctl = next((lc for k in (4, 8) if a - k - 4 >= 0 for ln, lc in [struct.unpack_from('<II', d, a - k - 4)] if ln == n and 0x760 <= lc <= 0x1000), None)
-        if nctl is None or c + nctl > len(d): continue
+        if nctl is None or c + nctl > len(d):
+            if plausible: red(f'{label}: invalid UE3 shader record lengths at {c:#x}')
+            continue
         ctl, code = d[c:c + nctl], d[a:c]
         st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code)
         why = check(label, st, ctl, code) if st else 'no stage in the code area header'
@@ -5455,6 +5479,21 @@ def profile_differs(t, pairsout, psopairsout, version=None):
     shader_files.tsv lists it, the targeted scan leaves it out, and this comparison sends such a dump to the full scan. A table the profile does not have is not compared.
     A registered build may lack keys of the map (shader_optional.tsv: Mario Kart World 1.8.0 as update 917504 lacks one agl compute program). The targeted scan reads the
     file each such key's row names, so a key it did not find is not in the dump: the profile's tables less those keys (absent_tables) are what a full scan of it makes"""
+    # A profile can retain complete, independently validated tables per build.
+    # Compare that build exactly: a union can have different pairs/facts even
+    # for shared keys. Never excuse missing data using another build's tables.
+    if GAME.get('shader_version_tables', '') == 'exact':
+        if version is None or version not in GAME.words('shader_versions', ''):
+            return 'the active build has no exact version tables'
+        for name, text in (('shader_map.tsv', t['map']), ('shader_facts.tsv', t['facts']),
+                           ('shader_pairs.tsv', t['pairs'] if pairsout else None),
+                           ('pso_pairs.tsv', t['pso'] if psopairsout else None)):
+            if text is None: continue
+            path = GAME.dir / 'versions' / version / name
+            if not path.is_file(): return f'{version} has no {name}'
+            if tables_data(path.read_text(encoding='utf-8')) != tables_data(text):
+                return f'made a {name} that differs from {version}'
+        return None
     # PEANUTS: most profiles have no optional keys. Only read their map for comparison below.
     absent = set()
     optional = optional_keys()

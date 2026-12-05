@@ -612,6 +612,22 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Reader:** `uepak.py` `inline_shaders` tells such a pak from one with archives by its directory index (cooked packages and no `.ushaderbytecode`; an encrypted index is taken for one with archives), and `shader_split.py` `ue_legacy_jobs` reads it file by file, Zlib and LZ4 blocks decoded in Python (`Pak.read`), so no host runs. `ue_inline_shaders` finds each LZ4 block by its first literals, the record's `LSLG`, with the token and literal length bytes in front of it, and takes it when it decodes to exactly the raw size after the block.
 - **Found on:** [OCTOPATH TRAVELER II](../../dm/games/0100A3501946E000/README.md): 13,980 unique shaders (1,910 vertex, 11,346 pixel, 694 compute, 30 geometry) from the 3.3 GB pak in 13 s.
 
+### UE3 named sections and control-first shader records
+
+- **Symptom:** a valid UE3 shader package is rejected as an invalid summary or compressed block, or yields no shaders despite valid controls.
+- **Cause:** some UE3 packages declare named sections with 64-bit chunk directory entries and 64-bit compressed block headers. Their shader records serialize `{control size, code size, zero, control size}`, control (including compiler text), then code. Blocks can use small-window RFC 1950 headers, Oodle LZB16 or stored Oodle envelopes.
+- **Fix:** `dm/peanuts/reuse/ue3_cache.py` validates the section directory, contiguous extents, aggregate sizes and every block table before spooling. It never searches BulkData for another compression magic. `shader_split.py` checks control-first lengths/stages and routes supported Oodle envelopes to the existing decoder. Its generic bounded spool and duplicate suppression remain active.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md), base UE3 768/licensee 157; all 393 supplied shader packages decoded with the original decoder.
+- **Check:** `peanuts/tests/test_ue3_sections.py`, the existing Bulletstorm/Outlast UE3 tests, and the private base corpus.
+
+### Absolute Maxwell LDC addresses
+
+- **Symptom:** an absolute constant-buffer access at `0x8448` becomes a huge binding in the next bank.
+- **Cause:** LDC's unsigned absolute immediate was sign-extended. Register-relative LDC uses a signed displacement and must keep that behavior.
+- **Fix:** the incremental Ryujinx vendor update uses the unsigned immediate only when the address register is RZ. The chain includes `InstEmitMemory.cs`, so caches cannot reuse shaders translated with the old addressing. No host-specific Metal handling is needed.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md); the negative-displacement regression additionally protects register-relative users.
+- **Check:** `dm/gfx/tests/test_dmsh_ldc_offset.py` with `DMSH_TEST_XLATE` and `SPIRV_VAL`.
+
 ### Unreal Engine 3 shader caches (Oodle packages)
 
 - **Symptom:** `the shader split found no shaders in main or the RomFS`; the survey lists the RomFS as cooked packages (`.xxx`) and `.usm` movies only.

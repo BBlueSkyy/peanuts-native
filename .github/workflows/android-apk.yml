@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, feat/mk11-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -82,6 +82,10 @@ jobs:
           # Keep Constance in the consolidated APK after its update was tested on Moto G100.
           if [[ ",$games," != *",010030B01DC52000,"* ]]; then
             games="$games,010030B01DC52000"
+          fi
+          # Include the experimental MK11 profiles for this branch's device test.
+          if [[ ",$games," != *",0100F2200C984000,"* ]]; then
+            games="$games,0100F2200C984000"
           fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.1.11.1-consolidated -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key

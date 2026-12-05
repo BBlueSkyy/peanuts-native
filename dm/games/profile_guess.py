@@ -308,11 +308,16 @@ def build_sources(exefs, romfs, modules):
     for d, _, names in os.walk(romfs):
         for n in names:
             with open(os.path.join(d, n), 'rb') as f: h = f.read(0x1000)
-            if h[:4] != UE3_TAG or not 0 < struct.unpack_from('<H', h, 4)[0] < 0x8000: continue
+            if h[:4] != UE3_TAG or len(h) < 6 or not 0 < struct.unpack_from('<H', h, 4)[0] < 0x8000: continue
             i = h.find(UE3_TAG, 4)
             if 0 < i and i + 16 <= len(h):
-                nb = (struct.unpack_from('<I', h, i + 12)[0] + max(struct.unpack_from('<I', h, i + 4)[0], 1) - 1) // max(struct.unpack_from('<I', h, i + 4)[0], 1)
-                oodle_ue3 += h[i + 16 + 8 * nb:i + 17 + 8 * nb] == b'\x8c'
+                word = 8 if h[i:i + 8] == UE3_TAG + bytes(4) else 4
+                if i + 4 * word > len(h): continue
+                bs, _, us = struct.unpack_from('<QQQ' if word == 8 else '<III', h, i + word)
+                if not bs: continue
+                nb = (us + bs - 1) // bs
+                off = i + 4 * word + 2 * word * nb
+                oodle_ue3 += h[off:off + 1] in (b'\x8c', b'\xcc')
     # PEANUTS: New Pokémon Snap's DRPF archives (drp.MAGIC, Crc32("DRPF"), at the start of each .drp file): their entries' Oodle payloads are decoded like the archives above
     oodle_drpf = 0
     for d, _, names in os.walk(romfs):
