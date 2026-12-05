@@ -119,8 +119,25 @@ from 1,684.5 MB of SPIR-V. The root union is not a prebuilt library.
 
 See [VALIDATION.md](VALIDATION.md) for automated checks and remaining device work.
 
+## Android graphics corrections
+
+The base reaches gameplay on Moto G100 / Android 12 / Adreno 650 with Turnip
+25.3.0-R8, but the submitted video has large black regions in the arena. Generic
+partial-store and image-usage defects are corrected; their effect on that picture
+still needs a device test. See [GRAPHICS_VALIDATION.md](GRAPHICS_VALIDATION.md)
+for the original references, shader keys, semantic checks and remaining limits.
+
+The Vulkan chain advances from `ff83bf80b969` to `194f7a3d5172`, with the same
+front-end chain and descriptor ABI. The launcher can update existing libraries
+through the checked in-place upgrade path, preserving the split, executable
+rewrites and saves. A full Prepare is unnecessary for a matching existing
+library; other versions or incompatible inputs retain the normal fallback.
+Both 1.0.0 and 1.0.26 profiles and shader tables are unchanged.
+
 ## Found on this game
 
 - [UE3 named sections and control-first shader records](../../../docs/reference/shaders.md#ue3-named-sections-and-control-first-shader-records).
 - [Absolute Maxwell LDC addresses](../../../docs/reference/shaders.md#absolute-maxwell-ldc-addresses).
 - [Movie allocator and output contracts](../../../docs/reference/movies.md#movie-allocator-and-output-contracts).
+- [Partial SSBO stores without atomic reads or descriptor bounds](../../../docs/reference/shaders.md#partial-ssbo-stores-without-atomic-reads-or-descriptor-bounds).
+- [Display images bound for storage after presentation](../../../docs/reference/rendering.md#display-images-bound-for-storage-after-presentation).

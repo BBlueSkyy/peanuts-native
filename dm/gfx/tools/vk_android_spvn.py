@@ -233,6 +233,15 @@ def split_input_arrays(m):
     if done: m._reload(py.data())
     return done
 
+def small_store_cas(m):
+    """Rare CAS modules use the same Python lowering in both finish paths; other modules keep their native passes."""
+    data = m.data()
+    if struct.pack('<I', 9 << 16 | 230) not in data: return 0
+    py = spv.Module(data); done = spv.small_store_cas(py)
+    if done: m._reload(py.data())
+    return done
+
+
 def dual_source(m):
     """On a fresh copy (ps_variants'), by vk_android_spv.py"""
     py = spv.Module(m.data()); done = spv.dual_source(py)

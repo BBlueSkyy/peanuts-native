@@ -216,6 +216,91 @@ def defined_id(x):
     return None
 
 
+def small_store_cas(m):
+    """Bound the U32 CAS loops used for U8/S8/U16/S16 SSBO stores, and read their initial word atomically.
+
+    Ryujinx already lowers small stores to BitFieldInsert + CAS. An ordinary load racing with CAS writes is not atomic, and without robustness an out-of-range
+    CAS may never converge. Helpers check the actual descriptor's whole-word length before forming a pointer; OOB returns zero so the existing loop exits. Separate
+    load/CAS helpers preserve the caller's structured control flow, including loop-header phis. No narrow arithmetic/storage feature or variable pointer is needed.
+    Only direct scalar runtime-array SSBO accesses of this lowering are changed; physical-address and shared-memory paths have their own bounds contracts.
+    """
+    defs = {x[2]: x for x in m.ins if x[0] & 0xffff in (OP_LOAD, OP_ACCESS_CHAIN, OP_BITCAST, OP_COPY_OBJECT, OP_CONSTANT, 201)}
+
+    def strip(v):
+        seen = set()
+        while v in defs and defs[v][0] & 0xffff in (OP_BITCAST, OP_COPY_OBJECT) and v not in seen:
+            seen.add(v); v = defs[v][3]
+        return v
+
+    def pointer(v):
+        p = defs.get(v)
+        if not p or p[0] & 0xffff != OP_ACCESS_CHAIN or len(p) != 6 or p[3] not in m.vars: return None
+        sc, st = m.pointee(m.vars[p[3]][0])
+        member = const_int(m, p[4])
+        if sc not in (SC_UNIFORM, SC_STORAGE_BUFFER) or (sc == SC_UNIFORM and DEC_BUFFER_BLOCK not in m.decos.get(st, {})): return None
+        if member is None or m.op(st) != OP_TYPE_STRUCT or not 0 <= member < len(m.types[st]) - 2: return None
+        arr = m.types[st][2 + member]
+        if m.op(arr) != OP_TYPE_RUNTIME_ARRAY or m.int_type(m.types[arr][2]) != (32, 0): return None
+        if m.decos.get(arr, {}).get(6) != [4] or m.pointee(p[1]) != (sc, m.types[arr][2]): return None
+        it = defs.get(p[5])
+        if not it or m.int_type(it[1]) not in ((32, 0), (32, 1)): return None
+        return p, member, it[1]
+
+    candidates = []
+    for x in m.ins:
+        if x[0] & 0xffff != 230 or len(x) != 9: continue   # OpAtomicCompareExchange
+        bfi = defs.get(strip(x[7])); old = defs.get(strip(x[8]))
+        if not bfi or bfi[0] & 0xffff != 201 or const_int(m, bfi[6]) not in (8, 16): continue
+        if not old or old[0] & 0xffff != OP_LOAD or strip(bfi[3]) != old[2]: continue
+        a, b = pointer(old[3]), pointer(x[3])
+        if not a or not b or (a[0][3], a[1], strip(a[0][5])) != (b[0][3], b[1], strip(b[0][5])): continue
+        if m.int_type(old[1]) != (32, 0) or m.int_type(x[1]) != (32, 0): continue
+        # The pointer must have no other consumers: remove it from the caller, so OOB never forms even an unused pointer there.
+        if any(y is not old and y is not x and y is not a[0] and y is not b[0] and y[0] & 0xffff != OP_NAME and
+               (old[3] in y[3:] or x[3] in y[3:]) for y in m.ins): continue
+        candidates.append((x, old, a, b))
+    if not candidates: return 0
+
+    u32 = m.add_type(OP_TYPE_INT, 32, 0); boolean = m.add_type(OP_TYPE_BOOL)
+    zero = m.add_const(u32, 0)
+    helpers, functions, replace, remove = {}, [], {}, set()
+
+    def ins(op, *args): return [(len(args) + 1) << 16 | op, *args]
+
+    def helper(pinfo, cas, scope, equal, unequal):
+        p, member, it = pinfo
+        sig = (p[3], member, p[1], it, cas, scope, equal, unequal)
+        if sig in helpers: return helpers[sig]
+        fid = m.new_id(); helpers[sig] = fid
+        params = [it, u32, u32] if cas else [it]
+        ft = m.add_type(33, u32, *params)   # OpTypeFunction
+        args = [m.new_id() for _ in params]
+        entry, valid, invalid, merge = [m.new_id() for _ in range(4)]
+        index, length, ok, ptr, result, merged = [m.new_id() for _ in range(6)]
+        f = [ins(OP_FUNCTION, u32, fid, 0, ft)]
+        f += [ins(55, t, v) for t, v in zip(params, args)]
+        f += [ins(OP_LABEL, entry), ins(OP_BITCAST, u32, index, args[0]), ins(68, u32, length, p[3], member),
+              ins(176, boolean, ok, index, length), ins(247, merge, 0), ins(250, ok, valid, invalid), ins(OP_LABEL, valid),
+              ins(OP_ACCESS_CHAIN, p[1], ptr, p[3], p[4], args[0])]
+        f += [ins(230, u32, result, ptr, scope, equal, unequal, args[1], args[2]) if cas else ins(227, u32, result, ptr, scope, equal)]
+        f += [ins(249, merge), ins(OP_LABEL, invalid), ins(249, merge), ins(OP_LABEL, merge), ins(245, u32, merged, result, valid, zero, invalid),
+              ins(254, merged), ins(OP_FUNCTION_END)]
+        functions.extend(f)
+        return fid
+
+    for x, old, a, b in candidates:
+        scope, equal, unequal = x[4:7]
+        load_fn = helper(a, False, scope, equal, unequal)
+        cas_fn = helper(b, True, scope, equal, unequal)
+        replace[old[2]] = ins(57, old[1], old[2], load_fn, a[0][5])
+        replace[x[2]] = ins(57, x[1], x[2], cas_fn, b[0][5], x[7], x[8])
+        remove.update((old[3], x[3]))
+    m.ins = [replace.get(x[2], x) if x[0] & 0xffff in (OP_LOAD, 230) else x for x in m.ins
+             if not (x[0] & 0xffff == OP_ACCESS_CHAIN and x[2] in remove) and not (x[0] & 0xffff == OP_NAME and x[1] in remove)]
+    m.ins.extend(functions); m.index()
+    return len(candidates)
+
+
 def first_block_insert_point(m, fid):
     """The index in m.ins right after the entry function's first label and its OpVariable declarations"""
     a, _ = m.function_range(fid)

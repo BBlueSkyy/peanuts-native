@@ -1313,6 +1313,15 @@ The replay on Metal (`dm/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layers. E
 
 ## Vulkan layer
 
+### Display images bound for storage after presentation
+
+- **Symptom:** a displayed RGBA8 image later bound for compute reports `has no view of shape 0x1 (storage): it reads as unbound`, with image usage `0x17` despite a format supporting storage.
+- **Cause:** image creation used the NVN IMAGE flag alone as storage intent. A DISPLAY image without that flag could reach the present ring first; its retained holds then correctly prevented unsafe replacement by `img_storage_upgrade`. The promotion's new-image layout barrier also did not make writes to the old image visible to its source copy.
+- **Fix:** DISPLAY images request supported storage use at creation, including learned compatible formats and EXTENDED_USAGE when storage is available through a listed view. Per-format features and image-shape queries remain in force; unsupported views keep storage out of their usage. Ordinary late promotion retains its hold checks, copies all levels/layers, invalidates dependent bindings and retires old resources as before. A separate memory dependency now makes previous source writes visible to transfer reads before that copy; the existing post-copy dependency remains.
+- **Validation:** the production usage selection and promotion transaction are exercised with a retained window image, extended-format selection, source-before-copy ordering and old-handle retention. Vulkan 1.3 execution checks 1920x1080 RGBA8 and sRGB/R32_UINT views, extended usage, copied content and synchronization validation. The new source dependency is a semantic fix even when a particular driver previously made the content visible incidentally.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md#android-graphics-corrections), shader `54c07df66c259ee6`, texture ID 778 / serial 530. This is a final-image write, separate from the partial SSBO stores; the large black arena regions cannot yet be attributed conclusively to either defect.
+
+
 The Vulkan layer (`dm/gfx/vk/hle_vk.m`) was written for Hades; Super Mario Galaxy needed the additions below, each found from a red line or a screenshot on the route to the Star Festival.
 
 ### Vulkan shaders generated at run time

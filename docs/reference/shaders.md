@@ -756,6 +756,15 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 
 ## Translation
 
+### Partial SSBO stores without atomic reads or descriptor bounds
+
+- **Symptom:** shaders containing byte or half-word global stores have U32 CAS loops with ordinary initial loads and no descriptor-range checks. SPIR-V validation alone accepts these loops.
+- **Cause:** Ryujinx's `GlobalToStorage.GenerateAtomicCasLoop` already emulates U8/S8/U16/S16 stores with `OpBitFieldInsert` and `OpAtomicCompareExchange`, but an ordinary load can race with another invocation's atomic write. With robustness disabled, a CAS outside the actual bound range can access unrelated memory or fail to converge. Arithmetic `shaderInt8`/`shaderInt16` and small-buffer storage features are separate requirements; neither is needed for this U32 path.
+- **Fix:** Android's final `small_store_cas` pass recognizes this direct scalar runtime-array SSBO lowering. It substitutes binding-specific helpers with an atomic initial load and an `OpArrayLength` guard before pointer construction, on both the load and CAS. Invalid indices, null descriptors supported by `nullDescriptor`, and ranges without a complete word return zero, allowing the existing loop to finish. Valid writes retry without a cap and preserve adjacent fields. Helpers take scalar indices and values, requiring no variable-pointer or narrow-storage capability. Physical-address and shared-memory accesses keep their existing paths. Native and Python post-processing share this pass.
+- **Validation:** signed/unsigned 8/16-bit fixtures, both Vulkan SSBO storage classes, loop-header phis, native/Python byte equality, idempotency, and actual contended Vulkan execution with robustness disabled. Alignment tests cover legal descriptor offsets and naturally aligned half-word fields; this does not define malformed or misaligned guest instructions.
+- **Found on:** [Mortal Kombat 11](../../dm/games/0100F2200C984000/README.md#android-graphics-corrections), with nine base compute shaders containing 12 byte-store and four half-word-store CAS sites. Three affected keys also occur in the supplied runtime dispatch summaries. Device rendering remains to be checked.
+
+
 ### Tested tools and compiler-specific shader caches
 
 - **Symptom:** a shader build accepts tools that differ from `dmsh_chain.lock`; after an override build, returning to the tested Metal compiler can still restore the override's libraries.

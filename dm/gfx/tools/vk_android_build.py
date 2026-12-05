@@ -743,6 +743,7 @@ def finish_with(S, key, w, job, c1, data):
     if stage == 'ms':   # the translator adds the constant itself (job gl_depth_spec: a mesh program may not read its outputs back)
         gl = S.has_spec_id(m, VK['SPEC_GL_DEPTH'])   # PEANUTS: S (vk_android_spv.py has_spec_id)
     alpha = stage == 'ps' and S.alpha_test(m, VK['SPEC_ALPHA_FUNC'])
+    S.small_store_cas(m)   # U32 partial SSBO stores: bounded atomics, before either module variant is made
     mods = [(VK['MOD_BASE'], m.data())]
     uint_mask = 0
     if stage == 'ps':   # the variants of the same module (dmsh_abi_vk.h DMSH_VK_MOD_*)
