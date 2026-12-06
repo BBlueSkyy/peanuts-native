@@ -262,7 +262,8 @@ public final class PUi {
         t.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(c, 16)); }
         });
-        t.setClipToOutline(true);
+        if ("pn_console_square".equals(t.getTag())) { t.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS); t.setClipToOutline(false); }
+        else t.setClipToOutline(true);
     }
 
     // ---- Containers ----

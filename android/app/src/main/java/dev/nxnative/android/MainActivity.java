@@ -205,6 +205,7 @@ public final class MainActivity extends Activity {
 
     /** (Re)builds the current page above the bananas (Ui.page: the same gutter, width and header spacing as every screen; a game's settings page wider on a wide window, for its rail) */
     private void build() {
+        dev.peanuts.ui.ConsoleHome.leave(this);
         FrameLayout frame = (FrameLayout) bananas.getParent();
         while (frame.getChildCount() > 1) frame.removeViewAt(1);
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
@@ -492,6 +493,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
+        if (focus) dev.peanuts.ui.ConsoleHome.focus(this);
         if (focus) refreshSettings();   // back from a dialog (GPU driver, Folders, …)
     }
 
@@ -567,7 +569,7 @@ public final class MainActivity extends Activity {
 
     private void onResumeViews() {
         if (gameBox != null) dev.peanuts.ui.Library.accessNeeded(this, !Environment.isExternalStorageManager() && listNeedsAccess());   // Home: "Allow file access" over its tabs (Library.accessRow)
-        bananas.setRunning(true);
+        bananas.setRunning(!dev.peanuts.ui.ConsoleHome.active(this));
         refreshSettings();
     }
 
@@ -1022,6 +1024,11 @@ public final class MainActivity extends Activity {
     /** The console Home uses the same pickers and Settings pages. */
     public void consoleAddGame() { addGame(); }
     public void consoleSettings() { page(true); }
+    public void consoleOriginal() {
+        dev.peanuts.PeanutsPrefs.consoleLauncher(this, false);
+        build();
+        onResumeViews();
+    }
 
     void addGame() {
         if (!Environment.isExternalStorageManager()) { addWithoutAccess(); return; }

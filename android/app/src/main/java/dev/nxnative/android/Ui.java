@@ -308,6 +308,13 @@ final class Ui {
         frame.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0));
         scroll.setOnApplyWindowInsetsListener((v, in) -> {
+            if (dev.peanuts.ui.ConsoleHome.isPage(v)) {
+                Insets safe = in.getInsets(WindowInsets.Type.displayCutout());
+                v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                scrim.getLayoutParams().height = 0;
+                scrim.requestLayout();
+                return in;
+            }
             Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             int w = a.getResources().getDisplayMetrics().widthPixels;
             int gutter = dp(a, a.getResources().getConfiguration().screenWidthDp < 360 ? 16 : 20);

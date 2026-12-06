@@ -1367,7 +1367,7 @@ public final class Library {
         if (!rows.isEmpty() && filter != BUILDING) BottomScreen.only(gridPos.keySet());
 
         // nothing visible changed: the views stay, with their focus, their scroll position and whatever is animating
-        String sig = signature(show, pc, b, buildCard, building, all, ready, toBuild, noProfile, hidden, cols) + queueSignature() + "|console=" + console;
+        String sig = signature(show, pc, b, buildCard, building, all, ready, toBuild, noProfile, hidden, cols) + queueSignature() + "|console=" + console + (console ? "|dark=" + PeanutsPrefs.consoleDark(a) : "");
         boolean user = animateNext;
         animateNext = false;
         if (sig != null && sig.equals(shown) && box.getChildCount() > 0) {
@@ -2565,16 +2565,17 @@ public final class Library {
         ConsoleHome surface = new ConsoleHome(a, heightDp(), widthDp(), show.size(), building,
                 scanning, accessNeeded, home::consoleAddGame, home::consoleSettings,
                 () -> BuildsPage.open(a, null),
-                () -> { PeanutsPrefs.consoleLauncher(a, false); shown = null; render(); },
+                home::consoleOriginal,
                 () -> { shown = null; scan(); render(); });
         consoleHome = surface;
-        box.addView(surface, PUi.fill());
+        stageBox(true);
+        box.addView(surface, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Cover selected = null;
         View selectedView = null;
         for (Row r : show) {
             Cover k = cover(r, surface.coverDp(), 0, false);
             coverOf.put(r.id(), k);
-            View tile = surface.addCover(k.frame, k.name, k.description());
+            View tile = surface.addCover(k.frame, k.tile, k.name, k.description());
             String key = "cover:" + r.id();
             Runnable select = () -> {
                 chosenId = r.id();
@@ -2589,7 +2590,7 @@ public final class Library {
             });
             tile.setOnLongClickListener(v -> { k.hold.run(); return true; });
             tile.setOnKeyListener((v, code, ev) -> {
-                if (code == KeyEvent.KEYCODE_BUTTON_Y) {
+                if (code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_BUTTON_START) {
                     if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) k.second().run();
                     return true;
                 }
@@ -2603,6 +2604,7 @@ public final class Library {
             if (firstCover == null) firstCover = tile;
             if (selected == null || r.id().equals(chosenId)) { selected = k; selectedView = tile; }
         }
+        surface.finishCovers();
         if (selected != null) {
             Cover k = selected;
             View v = selectedView;

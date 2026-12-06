@@ -25,3 +25,7 @@ add/rescan, cancel a launch warning, launch a prepared game with Smooth start sc
 and off, verify first-frame transition/return, switch Original and verify ordinary boot,
 check missing pack, DLC/update, external shortcut and Prepare. No native backend,
 profiles, signing key, package ID or storage changes.
+
+## HOME geometry revision
+
+The owner's 2026-12-06 Eden recording is the geometry reference: centered 1280x720 canvas on wide devices, square covers, active title above the selection, profile and status on top, colored circular actions and bottom divider. Basic White is default; Basic Black is selectable in App > Look > Console theme. The console page alone hides Android system bars; leaving it restores them. All Software opens the same checked game actions in a grid. The touch controls and debug overlay in the Eden recording are not part of HOME and are not replicated. No actual QLaunch execution or new Nintendo services. Boot origin and animation implementation are unchanged.
