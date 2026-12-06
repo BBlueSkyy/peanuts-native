@@ -204,6 +204,29 @@ KEY_INDEX = {k: i for i, k in enumerate(('K18', 'KTLS', 'KTLR', 'KGATE'))}
 # The fixups table names each one's TAutoConsoleVariable (UE_CVAR:<name>); the host writes those the profile decides on (hle_fpslock.c, hle_uecvar.c)
 import ue_cvar
 UE_CVARS, ue_cvar_why = ue_cvar.find_all(bytes(IMG), TEXT_END, RO_OFF, DATA_OFF) if NAME == 'main' else ({}, [])
+# PEANUTS(upstream-candidate): reviewed opt-in shared-base CVar, adapted from codetz7 PR #1009.
+# Do not use the experimental backwards scan for any other build or variable.
+if NAME == 'main' and os.environ.get('DM_GAME'):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../games'))
+    import game
+    profile_dir = game.find_dir(os.environ['DM_GAME'])
+    if (profile_dir / 'game.tsv').is_file():
+        profile = game.Game(profile_dir)
+        for bid, expected in profile.values('ue_cvar_shared_base'):
+            if bid != MOD.build_id[:16].hex():
+                continue
+            name = profile.get('ue_fps_cvar', 't.MaxFPS')
+            want = int(expected, 0)
+            end = DATA_OFF + MOD.segments[2][1] + bss
+            found, why = ue_cvar.find(bytes(IMG), TEXT_END, RO_OFF, DATA_OFF, name, shared_base=True)
+            if found == want and DATA_OFF <= want and want % 8 == 0 and want + 0x18 <= end:
+                UE_CVARS[name] = found
+                ue_cvar_why = [r for r in ue_cvar_why if not r.removeprefix('[RED] ').startswith(name + ':')]
+                print(f'{NAME}: reviewed shared-base CVar {name} at {found:#x}')
+            else:
+                UE_CVARS.pop(name, None)
+                print(f'[RED] {NAME}: shared-base CVar {name}: expected {want:#x} inside writable data, got {found!r} ({why}); not exported')
+# PEANUTS end
 if UE_CVARS: print(f'{NAME}: Unreal console variables (ue_cvar.py): ' + ', '.join(f'{n} at {o:#x}' for n, o in UE_CVARS.items()))
 for w in ue_cvar_why:
     if w.startswith('[RED] '): print(f'[RED] {NAME}: Unreal console variable {w[6:]}: the host cannot write it')

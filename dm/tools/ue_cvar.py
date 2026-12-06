@@ -59,10 +59,64 @@ def registered_at(word, text_end, j):
         else: val[d] = v
     return None
 
-def find(img, text_end, ro_off, data_off, name):
+# PEANUTS(upstream-candidate) begin: shared-base Unreal CVars
+def shared_base_at(word, text_end, j):
+    """Recognize an inline console variable using a shared global base."""
+    name = add_imm(word(j))
+    if not name or name[0] != 1:
+        return None
+
+    calls = 0
+    first = None
+
+    for t in range(j + 4, min(text_end, j + 96), 4):
+        u = word(t)
+
+        if u == RET or (u & 0xFC000000) == 0x14000000:
+            break
+
+        if is_adrp(u) and (u & 31) == 1:
+            break
+
+        if (u & 0xFFFFFC1F) == 0xD63F0000:
+            calls += 1
+            continue
+
+        if (u & 0xFFC0001F) != 0xF9000000:
+            continue
+
+        reg = (u >> 5) & 31
+        off = ((u >> 10) & 0xFFF) * 8
+
+        if not 19 <= reg <= 28:
+            continue
+
+        if calls == 1:
+            first = (reg, off)
+            continue
+
+        if calls != 2 or first != (reg, off - 8):
+            continue
+
+        for k in range(j - 4, max(-1, j - 0x2000), -4):
+            a = add_imm(word(k))
+            if not a or a[0] != reg or a[1] != reg:
+                continue
+
+            for h in range(k - 4, max(-1, k - 24), -4):
+                v = word(h)
+                if is_adrp(v) and (v & 31) == reg:
+                    return adrp_page(v, h) + a[2] + off - 16
+
+    return None
+
+
+# PEANUTS(upstream-candidate) end
+
+def find(img, text_end, ro_off, data_off, name, shared_base=False):  # PEANUTS(upstream-candidate)
     """(main's offset of the TAutoConsoleVariable registered under name, reason), or (None, why not); why starts '[RED] ' when the name is registered at more than one object"""
     word = lambda a: struct.unpack_from('<I', img, a)[0]
-    objs = set()
+    objs, fallback_objs = set(), set()  # PEANUTS(upstream-candidate)
     for z in (2, 4):   # TCHAR: UTF-16 (UE 4.2x and 5), UTF-32 (older Switch builds)
         pat = name.encode('utf-16-le' if z == 2 else 'utf-32-le') + b'\0' * z
         s = img.find(pat, ro_off, data_off)
@@ -79,18 +133,27 @@ def find(img, text_end, ro_off, data_off, name):
                     if not a or a[2] != lo: continue
                     if not any(is_adrp(word(i)) and word(i) & 31 == a[1] and adrp_page(word(i), i) == s & ~0xFFF for i in range(max(0, j - 20), j, 4)): continue
                     o = registered_at(word, text_end, j)
-                    if o is not None: objs.add(o)
+                    # PEANUTS(upstream-candidate) begin
+                    if o is not None:
+                        objs.add(o)
+                    elif shared_base:
+                        o = shared_base_at(word, text_end, j)
+                        if o is not None: fallback_objs.add(o)
+                    # PEANUTS(upstream-candidate) end
+
             s = img.find(pat, s + z, data_off)
+    # PEANUTS(upstream-candidate): prefer existing registrations.
+    if not objs: objs = fallback_objs
     if not objs: return None, f'{name}: not registered'
     if len(objs) > 1: return None, f'[RED] {name}: registered at {len(objs)} objects (' + ', '.join(f'{o:#x}' for o in sorted(objs)) + ')'
     o = objs.pop()
     return o, f'{name} at {o:#x}'
 
-def find_all(img, text_end, ro_off, data_off):
+def find_all(img, text_end, ro_off, data_off, shared_base=False):  # PEANUTS(upstream-candidate)
     """{name: offset} of the NAMES registered once, and the reasons of those not found (a [RED] one first)"""
     found, why = {}, []
     for n in NAMES:
-        o, r = find(img, text_end, ro_off, data_off, n)
+        o, r = find(img, text_end, ro_off, data_off, n, shared_base=shared_base)  # PEANUTS(upstream-candidate)
         if o is not None: found[n] = o
         else: why.append(r)
     return found, sorted(why, key=lambda r: not r.startswith('[RED] '))

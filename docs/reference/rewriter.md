@@ -419,3 +419,7 @@ To enroll a cut for any game's own module:
 ## Checking a rewriter change
 
 Rewrite every extracted module of every title with the old and the new `patch_nso.py` and compare all outputs; only `build_src.sha256` (the rewriter's own hash) may differ for titles the change is not meant for.
+
+### Reviewed shared-base Unreal console variables (Peanuts)
+
+Adapted from [PR #1009](https://github.com/igawa6/peanuts-native/pull/1009). An experimental detector looks for two adjacent pointer stores following indirect calls through a callee-saved shared global base. A profile row `ue_cvar_shared_base <main build ID> <offset>` permits this only for its exact main build and its selected `ue_fps_cvar`. The detected address must equal the reviewed offset and lie entirely within writable data/BSS. Normal registrations take precedence; ambiguity or a mismatch exports no selected CVar. The backwards scan still needs independent control-flow and register-clobber review; no general opt-in is enabled. The actual update NSO and Android runtime must be validated.

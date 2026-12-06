@@ -155,6 +155,14 @@ def header(g):
     except ValueError as e: sys.exit(str(e))
     utp = g.get('ue_texture_pool', '0')   # Unreal's r.Streaming.PoolSize in MB, raised to this on the Mac (hle_uecvar.c; DM_UE_TEXTURE_POOL overrides, and turns it on for iOS): 0 = the game's own pool
     if not utp.isdigit(): sys.exit(f"{g.id}: ue_texture_pool must be megabytes (0 = the game's own pool): {utp}")
+    # PEANUTS: experimental shared-base CVar opt-in, exact reviewed build and aligned address.
+    seen_shared = set()
+    for row in g.values('ue_cvar_shared_base'):
+        if (len(row) != 2 or row[0] not in {b.get('main') for b in g.builds().values()}
+                or row[0] in seen_shared or not re.fullmatch(r'0x[0-9a-fA-F]+', row[1])
+                or int(row[1], 16) <= 0 or int(row[1], 16) % 8):
+            sys.exit(f'{g.id}: ue_cvar_shared_base requires a unique registered main build ID and aligned positive hex offset')
+        seen_shared.add(row[0])
     ufc = g.get('ue_fps_cvar', 't.MaxFPS')   # the Unreal console variable the host writes fps_target into (hle_fpslock.c; found by name by the rewriter, ue_cvar.py NAMES): a game's own frame limit its settings apply to t.MaxFPS
     if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_.]{0,30}', ufc): sys.exit(f'{g.id}: ue_fps_cvar must be a console variable name: {ufc}')
     ps = g.get('present_snap', 'off')   # present snapshots by default (nvn_mtl.m mtl_snap_on; DM_PRESENT_SNAP and the iOS launcher's Frame buffering override it): on / off
