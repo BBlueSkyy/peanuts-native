@@ -224,7 +224,7 @@ final class OfflineWeb {
             // Requests are intercepted regardless of their origin. A CSP additionally
             // prevents page scripts from opening network connections or workers.
             Map<String,String> headers = Map.of("Cache-Control", "no-store",
-                    "Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'self'");
+                    "Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-src 'self'; object-src 'self'; form-action 'none'; base-uri 'self'");
             return new WebResourceResponse(mime, html ? "UTF-8" : null, 200, "OK", headers,
                     html ? new ByteArrayInputStream(inject(f)) : new FileInputStream(f));
         } catch (IOException | RuntimeException e) { return denied(); }
@@ -290,6 +290,11 @@ final class OfflineWeb {
             w.getSettings().setAllowUniversalAccessFromFileURLs(false);
             w.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
             w.getSettings().setSupportMultipleWindows(false);
+            // Fit the console's wide HTML layout into the Android dialog.
+            w.getSettings().setUseWideViewPort(true);
+            w.getSettings().setLoadWithOverviewMode(true);
+            w.getSettings().setBuiltInZoomControls(true);
+            w.getSettings().setDisplayZoomControls(false);
             w.getSettings().setDomStorageEnabled(false);
             w.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             w.setOnTouchListener((v,event) -> { if (event.getActionMasked() == MotionEvent.ACTION_DOWN) r.interacted = true; return false; });

@@ -27,3 +27,7 @@ Moto G100 launch after the shader-inventory fix reaches nnMain, Vulkan and audio
 ### HtmlDocument extraction follow-up
 
 The device reached the offline applet but reported invalid or unsupported HtmlDocument b41d76b8170568c244037ac478bb7888. The earlier error collapsed content type, size, encryption and integrity failures. As in nxnative's nx_extract --html, use the matching CNMT HtmlDocument (type 4, index zero) for BKTR updates, not a LegalInformation NCA, and verify the patched section. Report the specific failure without overwriting the reader's diagnostic. Multiple index-zero HTML records are rejected as ambiguous. The actual NCA encryption/section layout has not been inspected; BKTR is a hypothesis until device validation. No shader or save changes.
+
+### Local embedded legal text
+
+Moto G100 log 2026-12-06 20:05 confirms HtmlDocument b41d76b8170568c244037ac478bb7888.nca, update v65536, section 0, encryption 4 (BKTR), hash 3. The verified extraction now opens legalterms.htdocs/termsofservice.html. Chromium reports that the page's embedded legalterms.htdocs/lang/eula_termsofservice/eula_termsofservice_en.html is blocked by object-src 'none'. Allow same-origin object/frame loads only, retaining the local file containment, request interception, and external navigation denial. Enable wide viewport/overview and zoom to fit the original layout. No automatic consent or save changes. Rendering the complete text and closing both pages remain device validation tasks.
