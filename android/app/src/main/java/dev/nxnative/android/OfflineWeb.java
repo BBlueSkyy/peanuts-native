@@ -197,7 +197,7 @@ final class OfflineWeb {
         """;
     private static byte[] inject(File f) throws IOException {
         if (f.length() > 4L * 1024 * 1024) throw new IOException("HTML page too large");
-        String text = Files.readString(f.toPath(), StandardCharsets.UTF_8);
+        String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
         // Preserve a leading doctype (standards mode) and a UTF-8 BOM if present.
         int start = text.startsWith("\ufeff") ? 1 : 0;
         int pos = start;
