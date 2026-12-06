@@ -1,6 +1,11 @@
 package dev.nxnative.android;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.webkit.ConsoleMessage;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -44,7 +49,8 @@ final class OfflineWeb {
         String url, error;
         int reason = -1;
         boolean interacted, loaded, done;
-        AlertDialog dialog;
+        Dialog dialog;
+        File iconFont;
         WebView web;
     }
 
@@ -110,6 +116,7 @@ final class OfflineWeb {
         if (localFile(r.root, page) == null) throw new IOException("Document is missing: " + page);
         r.url = Uri.parse(ORIGIN).buildUpon().encodedPath("/" + rel.getEncodedPath())
                 .encodedQuery(rel.getEncodedQuery()).encodedFragment(rel.getEncodedFragment()).build().toString();
+        r.iconFont = new File(a.getFilesDir(), "fonts/" + GameFonts.EXT);
         Native.note("web: showing offline document " + page);
     }
 
@@ -150,8 +157,9 @@ final class OfflineWeb {
     private static final String BRIDGE = """
         <script>
         (function(){
-          var assigned={}, footer=null;
-          function closeWith(r){location.href='/__dm_end/'+r;}
+          var assigned={}, footer=null, sending=false;
+          if (window !== window.top) return;
+          function closeWith(r){console.info('offline applet close requested: '+r);window.location.assign('/__dm_end/'+r);}
           function nop(){}
           function render(){
             if(!document.body)return;
@@ -169,13 +177,85 @@ final class OfflineWeb {
             });
             footer.style.display=footer.children.length?'block':'none';
           }
+          // Switch pages can be keyboard-driven even when their controls are
+          // drawn as ordinary elements. Dispatch the DOM keyboard contract,
+          // then use native click semantics only when appropriate.
+          var selector='button,input,select,textarea,a[href],[tabindex],[onclick],label,summary,[role=button],[role=checkbox]';
+          function selectable(e){
+            if(!e||e.disabled||e.closest('[inert], [aria-hidden=true]'))return false;
+            var r=e.getBoundingClientRect();
+            return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'&&e!==footer&&!(footer&&footer.contains(e));
+          }
+          function items(){return Array.from(document.querySelectorAll(selector)).filter(selectable);}
+          function active(){
+            var e=document.activeElement;
+            return e&&e!==document.body&&e!==document.documentElement?e:null;
+          }
+          function choose(e){
+            if(!e)return null;
+            if(!e.hasAttribute('tabindex')&&e.tabIndex<0)e.tabIndex=-1;
+            try{e.focus({preventScroll:true});}catch(_){e.focus();}
+            return e;
+          }
+          function initial(){return active()||choose(items()[0])||document.body;}
+          function send(e,type,k){
+            var codes={A:[' ','Space',32],Up:['ArrowUp','ArrowUp',38],Down:['ArrowDown','ArrowDown',40],Left:['ArrowLeft','ArrowLeft',37],Right:['ArrowRight','ArrowRight',39]};
+            var v=codes[k];if(!v)return true;
+            var ev=new KeyboardEvent(type,{key:v[0],code:v[1],bubbles:true,cancelable:true});
+            try{Object.defineProperties(ev,{keyCode:{value:v[2]},which:{value:v[2]},charCode:{value:type==='keypress'&&k==='A'?32:0}});}catch(_){}
+            return e.dispatchEvent(ev);
+          }
+          function activate(e,click){
+            if(!e||sending)return;
+            sending=true;
+            try{
+              var proceed=send(e,'keydown','A');
+              if(proceed)send(e,'keypress','A');
+              send(e,'keyup','A');
+              if(proceed&&click&&e!==document.body&&e.click)e.click();
+            }finally{sending=false;}
+          }
+          function move(k){
+            var e=initial(),before=active(),ok=send(e,'keydown',k);send(e,'keyup',k);
+            if(!ok||active()!==before)return;
+            var r=e.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+            var horizontal=k==='Left'||k==='Right',sign=k==='Left'||k==='Up'?-1:1;
+            var ranked=items().filter(function(n){return n!==e;}).map(function(n){
+              var z=n.getBoundingClientRect(),dx=(z.left+z.right)/2-x,dy=(z.top+z.bottom)/2-y;
+              var forward=(horizontal?dx:dy)*sign;
+              return {node:n,cost:forward>1?forward+3*Math.abs(horizontal?dy:dx):Infinity};
+            }).sort(function(a,b){return a.cost-b.cost;});
+            if(ranked.length&&isFinite(ranked[0].cost)){choose(ranked[0].node);ranked[0].node.scrollIntoView({block:'nearest',inline:'nearest'});return;}
+            var dy=horizontal?0:sign*80,dx=horizontal?sign*80:0;
+            for(var n=e;n&&n!==document.body;n=n.parentElement){
+              if(n.scrollHeight>n.clientHeight+2||n.scrollWidth>n.clientWidth+2){n.scrollBy(dx,dy);return;}
+            }
+            window.scrollBy(dx,dy);
+          }
           function invoke(k){
+            console.info('offline applet input: '+k);
             var x=assigned[k];
             if(x&&typeof x.fn==='function'){x.fn();return;}
-            if(k==='A'){
-              var e=document.activeElement;if(e&&e!==document.body&&e.click)e.click();
-            }else if(k==='B'){history.back();}
+            if(k==='A')activate(initial(),true);
+            else if(k==='B'){if(history.length>1)history.back();}
+            else if(k==='Up'||k==='Down'||k==='Left'||k==='Right')move(k);
           }
+          // Native inputs/labels already implement touch click behavior.
+          // Custom game controls can rely on Space instead of a click.
+          document.addEventListener('click',function(ev){
+            if(sending||!ev.isTrusted||!(ev.target instanceof Element))return;
+            if(footer&&footer.contains(ev.target))return;
+            var target=ev.target.closest(selector)||ev.target;
+            if(target.closest('button,input,select,textarea,a[href],label,summary'))return;
+            choose(target);
+            activate(target,false);
+          },true);
+          window.addEventListener('load',function(){
+            initial();
+            var style=document.createElement('style');
+            style.textContent='@font-face{font-family:PeanutsAppletIcons;src:url(/__dm_icon_font.ttf);unicode-range:U+E000-E1FF} body,button,input,label{font-family:PeanutsAppletIcons,sans-serif}';
+            document.head.appendChild(style);
+          });
           function stub(o){return new Proxy(o,{get:function(t,p){
             if(p in t||typeof p!=='string'||p==='then')return t[p];return stub(nop);
           }});}
@@ -212,6 +292,8 @@ final class OfflineWeb {
     private static WebResourceResponse serve(Request r, Uri u) {
         if (!local(u) || u.getPath() == null || !u.getPath().startsWith("/") || u.getPath().startsWith(END)) return denied();
         try {
+            if ("/__dm_icon_font.ttf".equals(u.getPath()) && r.iconFont != null && r.iconFont.isFile())
+                return new WebResourceResponse("font/ttf", null, new FileInputStream(r.iconFont));
             File f = localFile(r.root, u.getPath().substring(1));
             if (f == null) return denied();
             String name = f.getName().toLowerCase(Locale.ROOT);
@@ -254,6 +336,7 @@ final class OfflineWeb {
     private static void finish(Request r, int reason) {
         if (r.done) return;
         r.done = true; r.reason = reason;
+        Native.note("web: Android applet finished, reason " + reason);
         dispose(r);
         r.ended.countDown();
     }
@@ -263,6 +346,11 @@ final class OfflineWeb {
         dispose(r);
         r.error = why;
         show();
+    }
+    private static void sendKey(Request r, WebView w, String key) {
+        if (r.web != w || !r.loaded || r.done) return;
+        r.interacted = true;
+        w.evaluateJavascript("window.__dmWebKey && window.__dmWebKey('" + key + "')", null);
     }
     private static void show() {
         Request r; synchronized (OfflineWeb.class) { r = pending; }
@@ -299,6 +387,12 @@ final class OfflineWeb {
             w.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             w.setOnTouchListener((v,event) -> { if (event.getActionMasked() == MotionEvent.ACTION_DOWN) r.interacted = true; return false; });
             w.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                    String m = message.message();
+                    if (m.startsWith("offline applet ") || message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                        Native.note("web: " + m.substring(0, Math.min(m.length(), 500)));
+                    return true;
+                }
                 @Override public void onCloseWindow(WebView window) {
                     if (r.web == window && r.loaded && r.interacted) finish(r, 4);
                 }
@@ -339,20 +433,54 @@ final class OfflineWeb {
                     return true;
                 }
             });
-            r.dialog = new AlertDialog.Builder(a).setView(w)
-                    .setNegativeButton("Stop game", (d,which) -> stop(r,a)).setCancelable(true).create();
-            r.dialog.setCanceledOnTouchOutside(false);
-            r.dialog.setOnCancelListener(d -> finish(r, 1));
+            // A dedicated full-screen applet window owns the controls. The game's
+            // touch overlay stays held, and no native button directly accepts terms.
+            LinearLayout body = new LinearLayout(a);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setBackgroundColor(0xff171717);
+            body.addView(w, new LinearLayout.LayoutParams(-1, 0, 1f));
+            LinearLayout bar = new LinearLayout(a);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            String[] labels = {"←", "↑", "↓", "→", "A", "B"};
+            String[] keys = {"Left", "Up", "Down", "Right", "A", "B"};
+            for (int i=0; i<keys.length; i++) {
+                final String key = keys[i];
+                Button button = new Button(a);
+                button.setText(labels[i]);
+                button.setMinWidth(0); button.setMinimumWidth(0);
+                button.setOnClickListener(v -> sendKey(r, w, key));
+                bar.addView(button, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            Button stopButton = new Button(a);
+            stopButton.setText("Stop");
+            stopButton.setOnClickListener(v -> stop(r,a));
+            bar.addView(stopButton, new LinearLayout.LayoutParams(0, -2, 1.3f));
+            body.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+            r.dialog = new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            r.dialog.setContentView(body);
+            r.dialog.setCancelable(false);
             r.dialog.setOnKeyListener((d,code,event) -> {
-                if (code != KeyEvent.KEYCODE_BUTTON_A && code != KeyEvent.KEYCODE_BUTTON_B) return false;
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && r.web == w) {
-                    r.interacted = true;
-                    w.evaluateJavascript("window.__dmWebKey && window.__dmWebKey('" + (code == KeyEvent.KEYCODE_BUTTON_A ? "A" : "B") + "')", null);
+                String key;
+                switch(code) {
+                    case KeyEvent.KEYCODE_BUTTON_A: key = "A"; break;
+                    case KeyEvent.KEYCODE_BUTTON_B: key = "B"; break;
+                    case KeyEvent.KEYCODE_DPAD_LEFT: key = "Left"; break;
+                    case KeyEvent.KEYCODE_DPAD_RIGHT: key = "Right"; break;
+                    case KeyEvent.KEYCODE_DPAD_UP: key = "Up"; break;
+                    case KeyEvent.KEYCODE_DPAD_DOWN: key = "Down"; break;
+                    case KeyEvent.KEYCODE_BACK: key = "B"; break;
+                    default: return false;
                 }
+                if (event.getAction() == KeyEvent.ACTION_DOWN) sendKey(r,w,key);
                 return true;
             });
             r.dialog.show();
-            if (r.dialog.getWindow() != null) r.dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            if (r.dialog.getWindow() != null) {
+                r.dialog.getWindow().setLayout(-1,-1);
+                r.dialog.getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            }
+            w.requestFocus();
             w.loadUrl(r.url);
         } catch (RuntimeException | LinkageError e) {
             failure(r, a, "Android WebView unavailable: " + e.getMessage());
