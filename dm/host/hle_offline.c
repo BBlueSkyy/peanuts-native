@@ -243,6 +243,14 @@ static int web_document_path(const uint8_t *arg, char *path, size_t cap) {
     }
     return 0;
 }
+// The SDK getters own this ABI; no last URL is reported for reasons 0, 1, 4.
+static int web_write_result(void *rv, int reason) {
+    if (!rv || (reason != 0 && reason != 1 && reason != 4)) return 0;
+    uint64_t r = (uint64_t)reason;
+    memset(rv, 0, 0x1010);
+    memcpy(rv, &r, sizeof r);
+    return 1;
+}
 #endif
 HLE_FORCE_BIG("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValueERKNS0_22ShowOfflineHtmlPageArgE", "synchronous offline HTML page (Android local document)", Result, h_web_Offline, void *rv, const void *arg) {
 #ifdef __ANDROID__
@@ -250,10 +258,7 @@ HLE_FORCE_BIG("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValue
     if (rv && web_document_path(arg, path, sizeof path)) {
         DM_APPLET("offline HTML");
         int reason = android_web_page(path);
-        if (reason == 0 || reason == 1 || reason == 4) {
-            uint64_t r = (uint64_t)reason;
-            memset(rv, 0, 0x1010);
-            memcpy(rv, &r, sizeof r);
+        if (web_write_result(rv, reason)) {
             LOG("web: offline page closed, exit reason %d", reason);
             return RES_OK;
         }
