@@ -4,6 +4,7 @@ the next variable's registration not taken for this one's; and every profile's u
 import struct
 import sys
 import unittest
+from unittest.mock import patch  # PEANUTS(upstream-candidate)
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -56,7 +57,7 @@ def image(*seqs, z=2):
     return img
 
 
-def find(img, name='t.MaxFPS'): return ue_cvar.find(bytes(img), TEXT, RO, DATA, name)
+def find(img, name='t.MaxFPS', shared_base=False): return ue_cvar.find(bytes(img), TEXT, RO, DATA, name, shared_base=shared_base)  # PEANUTS(upstream-candidate)
 
 
 class FindTest(unittest.TestCase):
@@ -84,6 +85,53 @@ class FindTest(unittest.TestCase):
         o, why = find(image(lambda a: register_form(a, NAME, OBJ), lambda a: register_form(a, NAME, OBJ2)))
         self.assertIsNone(o)
         self.assertTrue(why.startswith('[RED] ') and '2 objects' in why, why)
+
+    # PEANUTS(upstream-candidate) begin
+    def test_shared_global_base(self):
+        def sequence(a):
+            base = 0xa000
+            w = [ADRP(23, a, base),
+                 ADDI(23, 23, 0x520)]
+            w += [0xd503201f] * 1100
+            pc = a + 4 * len(w)
+            w += [
+                ADRP(1, pc, NAME),
+                ADDI(1, 1, NAME & 0xfff),
+                BLR(8),
+                STRX(0, 23, 0x6d8 // 8),
+                ADDI(19, 23, 0x6d0),
+                LDRX(8, 0),
+                BLR(8),
+                STRX(0, 23, 0x6e0 // 8),
+                RET,
+            ]
+            return w
+
+        img = image(sequence, z=4)
+        o, why = find(img)
+        self.assertIsNone(o, why)
+        o, why = find(img, shared_base=True)
+        self.assertEqual(o, 0xabf0, why)
+
+    # PEANUTS(upstream-candidate) end
+
+    # PEANUTS(upstream-candidate) begin
+    def test_fallback_disabled_by_default(self):
+        img = image(lambda a: register_form(a, NAME, 0, store=False))
+        with patch.object(ue_cvar, 'shared_base_at', return_value=OBJ2) as fallback:
+            o, why = find(img)
+            self.assertIsNone(o, why)
+            fallback.assert_not_called()
+
+    def test_existing_registration_wins_over_fallback(self):
+        img = image(
+            lambda a: register_form(a, NAME, OBJ),
+            lambda a: register_form(a, NAME, 0, store=False),
+        )
+        with patch.object(ue_cvar, 'shared_base_at', return_value=OBJ2):
+            o, why = find(img, shared_base=True)
+        self.assertEqual(o, OBJ, why)
+    # PEANUTS(upstream-candidate) end
 
     def test_find_all(self):
         found, why = ue_cvar.find_all(bytes(image(lambda a: register_form(a, NAME, OBJ))), TEXT, RO, DATA)

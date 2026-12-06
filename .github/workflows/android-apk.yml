@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, feat/my-hero-ones-justice-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -57,6 +57,9 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/app/local.properties
           echo "NX_PACK_STAGE=$RUNNER_TEMP/peanuts-packer/stage" >> "$GITHUB_ENV"
+      - name: Test Unreal CVar detection
+        if: github.ref_name == 'feat/my-hero-ones-justice-support'
+        run: python3 dm/tools/tests/test_ue_cvar.py
       - name: Test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/readiness"
@@ -82,6 +85,9 @@ jobs:
           # Keep Constance in the consolidated APK after its update was tested on Moto G100.
           if [[ ",$games," != *",010030B01DC52000,"* ]]; then
             games="$games,010030B01DC52000"
+          fi
+          if [[ "$GITHUB_REF_NAME" == "feat/my-hero-ones-justice-support" && ",$games," != *",010039000B68E000,"* ]]; then
+            games="$games,010039000B68E000"
           fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.1.11.1-consolidated -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key
