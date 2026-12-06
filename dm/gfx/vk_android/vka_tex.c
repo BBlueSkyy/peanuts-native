@@ -2041,6 +2041,18 @@ void vka_tex_bc_sync_flush_reads(VkCommandBuffer cb, const int *ids, int n, vka_
     pthread_mutex_unlock(&g_tmu);
     nvn_pool_use(0);
 }
+// PEANUTS: opt-in: complete pending copies while the submission still owns its images.
+// Finalizing a pool after this submission must not cancel a copy that could have been recorded here.
+void vka_tex_bc_sync_commit(VkCommandBuffer cb) {
+    if (!cb || !vka_tex_bc_sync_any_pending() || !VKA_ENV("DM_VK_BC_SYNC_COMMIT", 0)) return;
+    nvn_pool_use(1);
+    pthread_mutex_lock(&g_tmu);
+    static _Atomic int noted;
+    if (g_nbc_sync && !atomic_exchange(&noted, 1)) VLOG("bc alias sync: experimental end-of-submission drain enabled");
+    bc_sync_flush_locked(cb, NULL, 0, NULL, 0, "submit (end)");
+    pthread_mutex_unlock(&g_tmu);
+    nvn_pool_use(0);
+}
 void vka_tex_bc_sync_queue_rect(vka_img *im, uint32_t lv, uint32_t l0, uint32_t nl, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     if (!im || !w || !h || !nl) return;
     if (im->par) { vka_tex_bc_sync_queue_full(im); return; }   // PEANUTS: a level child (its callers give the parent's level already): the whole image, as before
