@@ -1,0 +1,24 @@
+# GRID Autosport: provisional Android profile; device validation pending.
+# Update configuration from seedds/nxnative; base identity from supplied NSOs.
+# Base memory layout and runtime capture still need validation.
+title_id	0100DC800A602000
+program_id	0100DC800A602000
+name	GRID Autosport
+ipa	GridAutosport.ipa
+app_category	public.app-category.games
+build	v0	1.4RC9	main=88accfc1cb2f53ea93b812481b8f054f	subsdk0=8df876f80ce4ceee62360b31405c452f	subsdk1=c8a3cc0b1d1858330a881c0c2fc87940	sdk=3ae34e689d7a35f13cbf42bfd672af8b
+build	v655360	1.10.1_70328	main=347a44223c9537a57b3938224174e509	subsdk0=368f01d5cb42f06cd125dc739d036719	subsdk1=1e3f59ac437a9dd4725b5107916ada7e	sdk=8618895246b420329b77746b960a66ab
+package	v655360
+shader_versions	v0 v655360
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	resources/nvn_shader_cache/nvn_shader_cache
+zip_store	.bdl:.bfttf:.dat:.db:.jpk:.nfs:.png:.vis:.webm:.metallib
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+depth_mode	zero
+shader_scan	full
+shader_groups	/data/=data /resources/=resources
+shader_note	GRID Autosport shaders (provisional; both builds)
