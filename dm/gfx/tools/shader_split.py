@@ -5261,6 +5261,31 @@ def save(out, paths):
             if p and os.path.isfile(p): shutil.copyfile(p, os.path.join(d, 'final.' + os.path.basename(p)))
 # PEANUTS end
 
+# PEANUTS: the registered BioShock Remastered 1.0.2 has exactly two NVN
+# shader sources (nxnative's profile and the Moto G100 full scan agree).
+# Its older UE packages are not shader containers. Do not relax the full-scan
+# unreadable-file guard or apply this source inventory to other builds.
+def bioshock_source_inventory(title, main_ids, has_dlc):
+    return (title == '0100AD10102B2000'
+            and main_ids == ['d89ffaa2062e373d914d04bb73ca6c6f']
+            and not has_dlc)
+
+
+def bioshock_shader_sources(files):
+    selected = [(p, rel) for p, rel in files if rel == 'shadercache.nx']
+    if len(selected) != 1:
+        red(f'BioShock 1.0.2: expected one root shadercache.nx, found {len(selected)}')
+    return selected
+
+
+def bioshock_check_coverage(rows):
+    cache = sum(row[4].startswith('/shadercache.nx#NXBLK@') for row in rows)
+    main = sum(row[4] == 'main' or row[4].startswith('main#') for row in rows)
+    if (cache, main, len(rows)) != (20419, 8, 20427):
+        red(f'BioShock 1.0.2: shader inventory mismatch: cache {cache}/20419, main {main}/8, total {len(rows)}/20427')
+    print('BioShock 1.0.2: verified shader inventory: 20419 cache + 8 main = 20427', flush=True)
+
+
 def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
@@ -5332,6 +5357,11 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         name = os.path.basename(os.path.normpath(romfs))
         tag = 'aoc/' + (name.removesuffix('.img') if is_image(romfs) else name)
         files += sorted(((os.path.join(dp, f), tag + '/' + posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])   # by the '/' path: the same order on every system
+    bioshock_known = bioshock_source_inventory(GAME.id, [build_id(m) for m in main_v], bool(dlc_v)) if GAME.id == '0100AD10102B2000' else False
+    if bioshock_known:
+        selected = bioshock_shader_sources(files)
+        print(f'BioShock 1.0.2: scanning the verified shader source (1 of {len(files)} RomFS files) and main', flush=True)
+        files = selected
     zdicts = {k: v for r in romfs_v + dlc_v for k, v in zs_dicts(r).items()}   # Tears of the Kingdom's zstd dictionaries (zs_dicts)
     J = int(os.environ.get('J', '8'))
     rd = os.environ.get('DM_SPLIT_RESUME')   # the phone's split (PackService): kept results from a stopped run
@@ -5382,6 +5412,11 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         stage(f'reading all {len(files):,} of the game\'s files')
         cd = (os.path.join(rd, 'full') if targeted else rd) if rd else None
         out = split_tables(list(results), big, todo, dumps, J, common, zdicts, scan_cache(cd, scan_digest(inputs, big + todo + mains)) if cd else None)
+    if bioshock_known and not out['bad']:
+        try: bioshock_check_coverage(out['rows'])
+        except SystemExit:
+            if out.get('payloads'): out['payloads'].close()
+            raise
     if GAME.get('shader_coverage', '') == 'partial' and out['bad']:
         if out.get('payloads'): out['payloads'].close()
         red(f'full shader scan left {len(out["bad"])} unreadable file(s): {out["bad"][0]}')

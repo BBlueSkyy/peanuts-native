@@ -50,6 +50,33 @@ class BioShockShaderCache(unittest.TestCase):
             self.assertEqual(len(keys), 1)
             self.assertEqual(extra, {})
 
+    def test_inventory_is_build_specific(self):
+        title = '0100AD10102B2000'
+        build = 'd89ffaa2062e373d914d04bb73ca6c6f'
+        self.assertTrue(s.bioshock_source_inventory(title, [build], False))
+        self.assertFalse(s.bioshock_source_inventory(title, ['different'], False))
+        self.assertFalse(s.bioshock_source_inventory('other', [build], False))
+        self.assertFalse(s.bioshock_source_inventory(title, [build], True))
+        self.assertFalse(s.bioshock_source_inventory(title, [build, build], False))
+
+    def test_source_selection_requires_root_cache(self):
+        files = [('a', 'core.u'), ('b', 'maps/level.bsm'),
+                 ('c', 'shadercache.nx'), ('d', 'other/shadercache.nx')]
+        self.assertEqual(s.bioshock_shader_sources(files), [files[2]])
+        with self.assertRaises(SystemExit):
+            s.bioshock_shader_sources(files[:2])
+        with self.assertRaises(SystemExit):
+            s.bioshock_shader_sources([files[2], files[2]])
+
+    def test_coverage_requires_both_sources(self):
+        cache_row = (None, None, None, None, '/shadercache.nx#NXBLK@0x80')
+        main_row = (None, None, None, None, 'main#PHYRE@0x80')
+        rows = [cache_row] * 20419 + [main_row] * 8
+        s.bioshock_check_coverage(rows)
+        for wrong in (rows[:-1], rows + [main_row], [cache_row] * 20427):
+            with self.assertRaises(SystemExit):
+                s.bioshock_check_coverage(wrong)
+
     def test_malformed_cache(self):
         good = cache(record())
         oversized = zlib.compress(bytes(0x8001))
