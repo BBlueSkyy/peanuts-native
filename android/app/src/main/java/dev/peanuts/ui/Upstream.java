@@ -168,11 +168,13 @@ final class Upstream {
     }
 
     /** Banana's Play for a listed game (MainActivity.launch(Game): the pack search, the save and shader checks, its dialogs); false when it could not be called */
-    static boolean launch(android.app.Activity a, Object g) {
+    static boolean launch(android.app.Activity a, Object g) { return launch(a, g, false); }
+
+    static boolean launch(android.app.Activity a, Object g, boolean console) {
         try {
-            Method m = Class.forName(P + "MainActivity").getDeclaredMethod("launch", Class.forName(P + "Game"));
+            Method m = Class.forName(P + "MainActivity").getDeclaredMethod("launch", Class.forName(P + "Game"), boolean.class);
             m.setAccessible(true);
-            m.invoke(a, g);
+            m.invoke(a, g, console);
             return true;
         } catch (Throwable t) { Log.w("peanuts", "launch: " + cause(t)); return false; }
     }

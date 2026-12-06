@@ -150,6 +150,7 @@ public final class Library {
 
     private final Activity a;
     private LinearLayout box;
+    private ConsoleHome consoleHome; // non-null only while the alternate library is drawn
     private List<?> games = Collections.emptyList();
     private View ondeviceCard;
     private Predicate<Object> shows = g -> false;
@@ -499,7 +500,7 @@ public final class Library {
         // The build queue (issue #348): read once a process, so what a killed process left shows at once and goes on; the game it builds has the card
         if (!queueWatched) { queueWatched = true; BuildPipeline.watch(queueChanged); }
         Pads.watch(a.getApplicationContext(), PADS);   // a controller came, went or is another kind: the key bar and its glyphs follow
-        HomePinch.watch(a, () -> { Library x = current; return x != null && x.a == a && x.box != null && x.box.isShown() && HomeViews.zooms(x.view) && x.filter != BUILDING && !SetupPage.needed(a); },
+        HomePinch.watch(a, () -> { Library x = current; return x != null && x.a == a && x.box != null && x.box.isShown() && !PeanutsPrefs.consoleLauncher(a) && HomeViews.zooms(x.view) && x.filter != BUILDING && !SetupPage.needed(a); },
                 d -> { Library x = current; return x != null && x.a == a && x.zoom(d); });   // two fingers: larger or smaller covers
         BuildPipeline.queue(a);
         BuildPipeline.resume(a);
@@ -1296,7 +1297,9 @@ public final class Library {
     private void render() {
         if (box == null) return;
         dev.peanuts.ctl.Ctl.screen();   // the control interface's status file follows the filter, Find and what builds
-        if (SetupPage.needed(a)) {   // the first-run setup: its own page in place of the library (SetupPage keeps it, and builds a step again only when what it shows changed)
+        if (SetupPage.needed(a)) {
+            consoleHome = null;
+            ConsoleHome.chrome(box, false);   // the first-run setup: its own page in place of the library (SetupPage keeps it, and builds a step again only when what it shows changed)
             Motion.clear();
             if (lazy != null) { lazy.stop(); lazy = null; }
             tiles.clear(); keyed.clear(); coverOf.clear(); gridPos.clear(); showNow = Collections.emptyList(); shown = null; lastCells = 0; hadNote = false;
@@ -1309,6 +1312,8 @@ public final class Library {
             return;
         }
         SetupPage.leave(box);
+        boolean console = PeanutsPrefs.consoleLauncher(a) && a instanceof dev.nxnative.android.MainActivity;
+        if (console) { filter = ALL; find = ""; }
         View pc = ondeviceCard;
         List<Row> rows = rows();
         if (rows.isEmpty()) BottomScreen.idle(false);   // bottom screen: logo
@@ -1353,8 +1358,8 @@ public final class Library {
         int hidden = hiddenGameCount();
         view = HomeViews.of(PeanutsPrefs.homeView(a));
         dual = BottomScreen.twoScreens(a);
-        split = HomeViews.split(view, dual, docked(), widthDp(), heightDp()) && filter != BUILDING;
-        int cols = HomeViews.shelf(view) ? Math.max(1, show.size()) : HomeViews.columns(view, split ? gridDp() : widthDp(), PeanutsPrefs.homeZoom(a, HomeViews.KEYS[view]));   // a pinch's change kept per view   // the bottom screen slides the way the D-pad went: a strip is one row
+        split = !console && HomeViews.split(view, dual, docked(), widthDp(), heightDp()) && filter != BUILDING;
+        int cols = console ? Math.max(1, show.size()) : HomeViews.shelf(view) ? Math.max(1, show.size()) : HomeViews.columns(view, split ? gridDp() : widthDp(), PeanutsPrefs.homeZoom(a, HomeViews.KEYS[view]));   // a pinch's change kept per view   // the bottom screen slides the way the D-pad went: a strip is one row
         gridPos.clear();
         for (int i = 0; i < show.size(); i++) gridPos.put(show.get(i).id(), i);
         showNow = filter == BUILDING ? Collections.emptyList() : new ArrayList<>(show);
@@ -1362,7 +1367,7 @@ public final class Library {
         if (!rows.isEmpty() && filter != BUILDING) BottomScreen.only(gridPos.keySet());
 
         // nothing visible changed: the views stay, with their focus, their scroll position and whatever is animating
-        String sig = signature(show, pc, b, buildCard, building, all, ready, toBuild, noProfile, hidden, cols) + queueSignature();
+        String sig = signature(show, pc, b, buildCard, building, all, ready, toBuild, noProfile, hidden, cols) + queueSignature() + "|console=" + console;
         boolean user = animateNext;
         animateNext = false;
         if (sig != null && sig.equals(shown) && box.getChildCount() > 0) {
@@ -1391,6 +1396,14 @@ public final class Library {
         HomeDock.nameBar(frame(), null, null, null);
         if (ondeviceCard != null && ondeviceCard.getParent() instanceof ViewGroup) ((ViewGroup) ondeviceCard.getParent()).removeView(ondeviceCard);
         shown = sig;
+        consoleHome = null;
+        ConsoleHome.chrome(box, console);
+        if (console) {
+            tools(Collections.emptyList(), false);
+            LetterRail.show(frame(), null, 0, 0, null);
+            consoleShelf(show, building);
+            return;
+        }
 
         // the library's buttons (the header's, or the dock's on a phone upright) and the tabs
         boolean any = !rows.isEmpty();
@@ -2546,6 +2559,63 @@ public final class Library {
         return row;
     }
 
+    /** Alternate Home: same rows, cover metadata, actions and checks; its own presentation. */
+    private void consoleShelf(List<Row> show, int building) {
+        dev.nxnative.android.MainActivity home = (dev.nxnative.android.MainActivity) a;
+        ConsoleHome surface = new ConsoleHome(a, heightDp(), widthDp(), show.size(), building,
+                scanning, accessNeeded, home::consoleAddGame, home::consoleSettings,
+                () -> BuildsPage.open(a, null),
+                () -> { PeanutsPrefs.consoleLauncher(a, false); shown = null; render(); },
+                () -> { shown = null; scan(); render(); });
+        consoleHome = surface;
+        box.addView(surface, PUi.fill());
+        Cover selected = null;
+        View selectedView = null;
+        for (Row r : show) {
+            Cover k = cover(r, surface.coverDp(), 0, false);
+            coverOf.put(r.id(), k);
+            View tile = surface.addCover(k.frame, k.name, k.description());
+            String key = "cover:" + r.id();
+            Runnable select = () -> {
+                chosenId = r.id();
+                surface.select(tile, k.name, k.state);
+                bottom(r, k.tap, k.hold);
+            };
+            tile.setOnFocusChangeListener((v, f) -> { noteFocus(key, f); if (f) select.run(); });
+            tile.setOnClickListener(v -> {
+                select.run();
+                Haptics.play(v, k.plays ? Haptics.Word.HEAVY : Haptics.Word.CLICK);
+                k.tap.run();
+            });
+            tile.setOnLongClickListener(v -> { k.hold.run(); return true; });
+            tile.setOnKeyListener((v, code, ev) -> {
+                if (code == KeyEvent.KEYCODE_BUTTON_Y) {
+                    if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) k.second().run();
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_BUTTON_A) {
+                    if (ev.getAction() == KeyEvent.ACTION_UP && !ev.isCanceled()) v.performClick();
+                    return true;
+                }
+                return false; // Android's directional focus / Enter
+            });
+            track(tile, key, k.tile);
+            if (firstCover == null) firstCover = tile;
+            if (selected == null || r.id().equals(chosenId)) { selected = k; selectedView = tile; }
+        }
+        if (selected != null) {
+            Cover k = selected;
+            View v = selectedView;
+            chosenId = k.r.id();
+            surface.select(v, k.name, k.state);
+            bottom(k.r, k.tap, k.hold);
+            v.setFocusedByDefault(true);
+            v.post(() -> { if (surface.isShown() && !v.isInTouchMode()) v.requestFocus(); });
+        }
+        lastCells = show.size();
+        focusGrid = false;
+    }
+
     // ---- Row and Carousel: the strip, and the chosen game's facts at its large cover ----
 
     private LinearLayout factsKeys;   // where the facts' buttons go: under the facts, or under the large cover when the facts stand beside it
@@ -3167,11 +3237,12 @@ public final class Library {
         // PN_BUILD_ID as the scan sets it: a game added without a folder scan (picked, or by adb) has none, and a companion module that lists whole build ids refuses it
         File dump = r.title != null && r.title.launch != null ? r.title.launch : r.entry != null && r.entry.gameDir != null && !r.entry.gameDir.isEmpty() ? new File(r.entry.gameDir) : null;
         if (dump != null) dev.peanuts.build.GameEnv.ensureBuildId(a, r.id(), dump);
+        final boolean console = consoleHome != null && consoleHome.isAttachedToWindow() && consoleHome.isShown() && PeanutsPrefs.consoleLauncher(a);
         FontGate.check(a, r.id(), r.name(), () -> {
             played = r.id(); playedAt = android.os.SystemClock.uptimeMillis();   // Home's next resume puts the focus on this cover (watch)
-            LaunchLift.arm(a, tiles.get(r.id()), r.id(), r.name());   // the cover lifts into the start screen once the game really starts (Screens.startGame)
+            if (!console) LaunchLift.arm(a, tiles.get(r.id()), r.id(), r.name());   // the cover lifts into the start screen once the game really starts (Screens.startGame)
             BottomScreen.launching(r.id(), r.name(), icons.get(r.id()), startsPage(r));
-            if (Upstream.launch(a, r.game)) Motion.launched(a);
+            if (Upstream.launch(a, r.game, console)) { if (!console) Motion.launched(a); }
             else { BottomScreen.launchCancelled(); Haptics.play(anchor(), Haptics.Word.REJECT); manage.accept(r.game); }
         });
     }

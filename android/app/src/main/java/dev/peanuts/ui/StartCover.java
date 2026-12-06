@@ -66,6 +66,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
     private LinearLayout card;
     private View first;   // the card's Share log
     private boolean posted;
+    private ConsoleBoot consoleBoot;
 
     /** Where the start's cover came from and when (LaunchLift), and where it rests here, measured once laid out */
     static final class Lift {
@@ -85,10 +86,12 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
      */
     public static void add(Activity act, FrameLayout into, int at, View log, Runnable end) {
         if (shown != null && shown.a == act) return;
-        if (!Smooth.hides(act, SmoothItems.START_LOG) || dev.peanuts.build.ShaderCapture.active(act)) return;
+        boolean console = act.getIntent().getBooleanExtra(ConsoleBoot.EXTRA, false);
+        if ((!console && !Smooth.hides(act, SmoothItems.START_LOG)) || dev.peanuts.build.ShaderCapture.active(act)) return;
         root = into; rootAt = at; close = end; leaving = false;
         Motion.refresh(act);
-        shown = new StartCover(act, act.getIntent().getStringExtra("title_id"), act.getIntent().getStringExtra("name"), Motion.on() ? LaunchLift.from(act.getIntent()) : null, false, true);
+        shown = new StartCover(act, act.getIntent().getStringExtra("title_id"), act.getIntent().getStringExtra("name"), !console && Motion.on() ? LaunchLift.from(act.getIntent()) : null, false, true);
+        if (console) shown.consoleIntro();
         into.addView(shown, Math.min(at, into.getChildCount()), new FrameLayout.LayoutParams(-1, -1));
         log.setVisibility(View.GONE);
         GameScreen.refresh();   // the bottom screen opened before this (Companion.start): its start page from now on, until the first frame
@@ -104,8 +107,9 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
      * frame takes the cover away; a failure shows the card (again over the game when it came after the first frame)
      */
     public static void tail(Activity act, View log, boolean drawing, boolean failed, boolean showLog) {
-        if (root == null || !Smooth.hides(act, SmoothItems.START_LOG)) return;
-        if (!showLog) log.setVisibility(View.GONE);
+        boolean console = act.getIntent().getBooleanExtra(ConsoleBoot.EXTRA, false);
+        if (root == null || (!console && !Smooth.hides(act, SmoothItems.START_LOG))) return;
+        if (!showLog || console && shown != null && shown.consoleBoot != null && !failed) log.setVisibility(View.GONE);
         if (failed) {
             if (shown == null || shown.a != act) {   // after the first frame: the card over the game's last picture
                 shown = new StartCover(act, act.getIntent().getStringExtra("title_id"), act.getIntent().getStringExtra("name"), null, false, true);
@@ -314,7 +318,7 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
     // ---- The breath ----
 
     private void setAnimating(boolean on) {
-        boolean run = on && Motion.on() && isAttachedToWindow();
+        boolean run = on && consoleBoot == null && Motion.on() && isAttachedToWindow();
         if (run && !posted) { posted = true; Choreographer.getInstance().postFrameCallback(this); }
         else if (!run && posted) { posted = false; Choreographer.getInstance().removeFrameCallback(this); }
         if (!run) { peanut.setScaleX(1f); peanut.setScaleY(1f); }
@@ -332,8 +336,25 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
         Choreographer.getInstance().postFrameCallback(this);
     }
 
+    /** Replace all ordinary start art, not the game or its startup/error handling. */
+    private void consoleIntro() {
+        setAnimating(false);
+        back.setRunning(false);
+        ground.setVisibility(GONE);
+        col.setVisibility(GONE);
+        setBackgroundColor(android.graphics.Color.BLACK);
+        consoleBoot = new ConsoleBoot(a);
+        addView(consoleBoot, new LayoutParams(-1, -1));
+    }
+
     /** The start stopped: the peanut still, a card with what happened, Share log and Close; the controller's focus on Share log */
     private void failed(boolean afterFirstFrame) {
+        if (consoleBoot != null) {
+            removeView(consoleBoot);
+            consoleBoot = null;
+            ground.setVisibility(VISIBLE);
+            col.setVisibility(VISIBLE);
+        }
         setAnimating(false);
         back.setRunning(false);
         if (card != null) return;
