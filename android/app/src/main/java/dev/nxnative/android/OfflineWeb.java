@@ -161,6 +161,44 @@ final class OfflineWeb {
           if (window !== window.top) return;
           function closeWith(r){console.info('offline applet close requested: '+r);window.location.assign('/__dm_end/'+r);}
           function nop(){}
+          // Browser Gamepad API standard layout: the right-hand face button
+          // (Switch A) is index 1. Keep a stable pad and hold virtual presses
+          // long enough for a page which polls once per animation frame.
+          var padIndex={A:1,B:0,X:3,Y:2,Up:12,Down:13,Left:14,Right:15,Plus:9,Minus:8};
+          var pad={id:'Peanuts Virtual Controller',index:0,connected:true,mapping:'standard',
+            timestamp:performance.now(),axes:[0,0,0,0],buttons:Array.from({length:17},function(){return {pressed:false,touched:false,value:0};})};
+          var release={}, pollSeen=false;
+          function readPads(){
+            if(!pollSeen){pollSeen=true;console.info('offline applet Gamepad API polled');}
+            return [pad,null,null,null];
+          }
+          var padAvailable=false;
+          try{
+            Object.defineProperty(navigator,'getGamepads',{value:readPads,configurable:true});
+            padAvailable=navigator.getGamepads===readPads;
+          }catch(e){console.error('offline applet Gamepad setup: '+e);}
+          function pulse(k){
+            var i=padIndex[k];
+            if(!padAvailable||i===undefined)return false;
+            var b=pad.buttons[i];
+            b.pressed=true;b.touched=true;b.value=1;pad.timestamp=performance.now();
+            clearTimeout(release[i]);
+            release[i]=setTimeout(function(){b.pressed=false;b.touched=false;b.value=0;pad.timestamp=performance.now();},240);
+            console.info('offline applet Gamepad button '+i+' pressed');
+            return true;
+          }
+          window.addEventListener('load',function(){
+            if(!padAvailable)return;
+            try{
+              var e=new Event('gamepadconnected');
+              Object.defineProperty(e,'gamepad',{value:pad});
+              window.dispatchEvent(e);
+            }catch(e){console.error('offline applet Gamepad connect: '+e);}
+          });
+          document.addEventListener('visibilitychange',function(){
+            if(!document.hidden)return;
+            pad.buttons.forEach(function(b,i){clearTimeout(release[i]);b.pressed=false;b.touched=false;b.value=0;});
+          });
           function render(){
             if(!document.body)return;
             if(!footer){
@@ -234,6 +272,9 @@ final class OfflineWeb {
           }
           function invoke(k){
             console.info('offline applet input: '+k);
+            // Polling pages own their input and must not receive a duplicate
+            // synthetic click. Non-polling documents retain keyboard navigation.
+            if(pollSeen&&pulse(k))return;
             var x=assigned[k];
             if(x&&typeof x.fn==='function'){x.fn();return;}
             if(k==='A')activate(initial(),true);
@@ -348,7 +389,9 @@ final class OfflineWeb {
         show();
     }
     private static void sendKey(Request r, WebView w, String key) {
-        if (r.web != w || !r.loaded || r.done) return;
+        if (r.web != w || r.done) return;
+        if (!r.loaded) { Native.note("web: input ignored before page loaded: " + key); return; }
+        w.requestFocus();
         r.interacted = true;
         w.evaluateJavascript("window.__dmWebKey && window.__dmWebKey('" + key + "')", null);
     }
@@ -394,6 +437,7 @@ final class OfflineWeb {
                     return true;
                 }
                 @Override public void onCloseWindow(WebView window) {
+                    Native.note("web: onCloseWindow loaded=" + r.loaded + " interacted=" + r.interacted);
                     if (r.web == window && r.loaded && r.interacted) finish(r, 4);
                 }
             });
@@ -401,6 +445,7 @@ final class OfflineWeb {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                     int end = ending(req.getUrl());
                     if (end >= 0) {
+                        Native.note("web: close navigation reason=" + end + " main=" + req.isForMainFrame() + " loaded=" + r.loaded + " interacted=" + r.interacted);
                         if (req.isForMainFrame() && r.web == view && r.loaded && r.interacted) finish(r, end);
                         return true;
                     }
@@ -448,6 +493,7 @@ final class OfflineWeb {
                 Button button = new Button(a);
                 button.setText(labels[i]);
                 button.setMinWidth(0); button.setMinimumWidth(0);
+                button.setFocusable(false); button.setFocusableInTouchMode(false);
                 button.setOnClickListener(v -> sendKey(r, w, key));
                 bar.addView(button, new LinearLayout.LayoutParams(0, -2, 1f));
             }
