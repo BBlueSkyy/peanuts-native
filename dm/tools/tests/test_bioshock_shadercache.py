@@ -57,7 +57,7 @@ class BioShockShaderCache(unittest.TestCase):
             good[:-1], good + b'x', struct.pack('<II', 28, 1) + good[8:],
             struct.pack('<II', 13, 16385), cache(b'not a shader'),
             struct.pack('<III', 13, 1, len(oversized)) + oversized,
-            good[:12] + bytes(good[12:]),
+            good[:12] + bytes(len(good) - 12),
         ]
         for data in cases:
             with self.subTest(length=len(data)), self.assertRaises(SystemExit):
