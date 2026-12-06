@@ -322,6 +322,23 @@ int android_user_select(const char *const *names, const int *offered, int n, int
     return r;
 }
 
+// ---- Synchronous offline HTML applet ----
+static nxhost_web_fn _Atomic g_web_fn;
+static void *_Atomic g_web_ctx;
+void nxhost_web_callback(nxhost_web_fn fn, void *ctx) {
+    atomic_store(&g_web_ctx, ctx); atomic_store(&g_web_fn, fn);
+}
+int android_web_page(const char *path) {
+    nxhost_web_fn fn = atomic_load(&g_web_fn);
+    if (!fn) return -1;
+    input_hold(1);
+    if (dm_thread_native_wait) dm_thread_native_wait(1);
+    int reason = fn(atomic_load(&g_web_ctx), path);
+    if (dm_thread_native_wait) dm_thread_native_wait(0);
+    input_hold(0);
+    return reason;
+}
+
 // ---- Controller applet: the join screen (pad_join.h), drawn by the launcher (CtrlScreen.java), fed here by the pad keys (nxhost_input_key) and the screen's buttons ----
 static nxhost_ctrl_fn _Atomic g_ctrl_fn; static void *_Atomic g_ctrl_ctx;
 void nxhost_ctrl_callback(nxhost_ctrl_fn fn, void *ctx) {

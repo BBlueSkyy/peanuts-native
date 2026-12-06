@@ -3,6 +3,10 @@
 // Return convention as in hle_friends.c: Result returns RES_FAIL ("saved / submitted" kinds return RES_OK so the game does not retry); bool returns false; events get a bound SystemEvent that never fires.
 #include "hle.h"
 #include "hle_coop.h"
+#ifdef __ANDROID__
+#include "android/input_android.h"
+#include <time.h>
+#endif
 
 static _Alignas(16) uint8_t g_ev_ldn[0x100];
 
@@ -214,8 +218,54 @@ HLE_FORCE("_ZN2nn3web13ShowLobbyPageEPNS0_20LobbyPageReturnValueERKNS0_16ShowLob
 // Tears of the Kingdom imports the general web page applet too (the game constructs the return value itself, so it stays as constructed)
 HLE_FORCE("_ZN2nn3web11ShowWebPageEPNS0_18WebPageReturnValueERKNS0_14ShowWebPageArgE", "web page applet (cut)", Result, h_web_Page, void *rv, const void *arg) { (void)rv; (void)arg; LOG("web::ShowWebPage (cut)"); return RES_FAIL; }
 // Octopath Traveler 0 imports the offline HTML page applet too (pages shipped in the game's HTML document NCA, which the host does not extract)
-HLE_FORCE("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValueERKNS0_22ShowOfflineHtmlPageArgE", "offline HTML page applet (cut)", Result, h_web_Offline, void *rv, const void *arg) {
-    (void)rv; (void)arg; LOG("web::ShowOfflineHtmlPage (cut)"); return RES_FAIL;
+// nxnative hle_web.c: argument is 0x2000 bytes, TLVs start at +8;
+// document path type 6. Return value: u64 reason, 0x1000-byte URL, u64 URL length.
+// Android implements only the synchronous local page, not OfflineWebSession.
+#ifdef __ANDROID__
+static int web_document_path(const uint8_t *arg, char *path, size_t cap) {
+    if (!arg || !cap) return 0;
+    uint16_t count; memcpy(&count, arg, 2);
+    size_t at = 8;
+    for (unsigned i = 0; i < count; ++i) {
+        if (at > 0x2000 - 8) return 0;
+        uint16_t type, size;
+        memcpy(&type, arg + at, 2); memcpy(&size, arg + at + 2, 2);
+        at += 8;
+        if (size > 0x2000 - at) return 0;
+        if (type == 6) {
+            size_t n = strnlen((const char *)arg + at, size);
+            if (!n || n >= cap || arg[at] == '/') return 0;
+            memcpy(path, arg + at, n); path[n] = 0;
+            if (strstr(path, "..") || strchr(path, '\\')) return 0;
+            return 1;
+        }
+        at += size;
+    }
+    return 0;
+}
+#endif
+HLE_FORCE_BIG("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValueERKNS0_22ShowOfflineHtmlPageArgE", "synchronous offline HTML page (Android local document)", Result, h_web_Offline, void *rv, const void *arg) {
+#ifdef __ANDROID__
+    char path[0xc00];
+    if (rv && web_document_path(arg, path, sizeof path)) {
+        DM_APPLET("offline HTML");
+        int reason = android_web_page(path);
+        if (reason == 0 || reason == 1 || reason == 4) {
+            uint64_t r = (uint64_t)reason;
+            memset(rv, 0, 0x1010);
+            memcpy(rv, &r, sizeof r);
+            LOG("web: offline page closed, exit reason %d", reason);
+            return RES_OK;
+        }
+    }
+    // Failed applet is not consent. Avoid an unbounded hot retry/log flood.
+    static int logged;
+    if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED)) LOG("[RED] web: offline HTML applet could not show the document");
+    struct timespec delay = {0, 250000000}; nanosleep(&delay, NULL);
+#else
+    (void)rv; (void)arg; LOG("web::ShowOfflineHtmlPage (cut)");
+#endif
+    return RES_FAIL;
 }
 
 // ---------- C interface (nnsocket* / nnssl*): offline as well. The arguments are all in registers and the host does not look at them ----------

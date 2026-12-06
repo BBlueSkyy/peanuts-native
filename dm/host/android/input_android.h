@@ -65,6 +65,10 @@ typedef int (*nxhost_text_input_fn)(void *ctx, const char *title, const char *su
 NXHOST_API void nxhost_text_input_callback(nxhost_text_input_fn fn, void *ctx);
 // Host-internal (front_android.c): asks the callback (-1 without one), with the input held around it
 int android_text_input(const char *title, const char *sub, const char *guide, const char *initial, int max_chars, int min_chars, char *out, int out_cap);
+// Synchronous offline HTML applet. Return reason 0, 1 or 4, or -1 when no document was shown.
+typedef int (*nxhost_web_fn)(void *ctx, const char *path);
+NXHOST_API void nxhost_web_callback(nxhost_web_fn fn, void *ctx);
+int android_web_page(const char *path);
 // The user selector (nn::account::ShowUserSelector): fn shows the launcher's picker over the game with the n users' names (UTF-8), offered[i] = whether user i may be
 // picked, def = the preselected user, and returns the picked index or -1 for a cancel. Without a callback the host takes the preselected user. The input is held as for text
 typedef int (*nxhost_user_select_fn)(void *ctx, const char *const *names, const int *offered, int n, int def);

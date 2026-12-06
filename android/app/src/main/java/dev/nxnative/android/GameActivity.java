@@ -204,6 +204,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             dev.peanuts.launch.RecentGames.touch(this, getIntent().getStringExtra("peanuts_list_id") != null ? getIntent().getStringExtra("peanuts_list_id") : id, getIntent().getStringExtra("name"));   // PEANUTS: last-3-played dynamic shortcuts (LAUNCHERS.md), by the title ID the list holds (an edition's start: MainActivity.start)
         }   // PEANUTS
         TextInput.screen(this);
+        OfflineWeb.screen(this);
         CtrlScreen.screen(this);   // the controller applet's join screen shows on this screen (again, when the game was waiting on it as the screen was recreated)
         UserPicker.screen(this);   // the user selector shows on this screen, as the input box   // the keyboard applet's input box shows on this screen (again, when the game was waiting on it as the screen was recreated)
         // The host starts once per process. A screen created again while it runs (Android recreated the activity: "Don't keep activities", a font or language
@@ -1319,6 +1320,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 .setPositiveButton("OK", (d, w) -> end()).setCancelable(false).show();
     }
 
+    void stopForOfflineWeb() { end(); }
+
     private void end() {
         ExitWatch.stopped();
         backToFrontend();
@@ -1344,6 +1347,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         dev.peanuts.Companion.stop();   // PEANUTS
         dev.peanuts.launch.PlayTime.flush(this);   // PEANUTS: total play time, what is still in memory
         TextInput.gone(this);
+        OfflineWeb.gone(this);
         UserPicker.gone(this);
         CtrlScreen.gone(this);
         ui.removeCallbacksAndMessages(null);
