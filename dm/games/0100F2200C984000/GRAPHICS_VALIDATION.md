@@ -148,32 +148,3 @@ Compare the same offline fight, fighter selection and arena changes with the
 same Turnip driver, then with the system driver. Check the new enabled-features
 line and the absence of the unbound storage-view warning. Remaining black
 regions, effects, shadows, stability and performance require that comparison.
-
-## Experimental BC alias submission-end drain
-
-The MK11 1.0.26 device log of 2026-12-05 22:13 records compute shader
-`db4c650ed89c46ac` binding a 1280x1080 source texture and a 320x270 UINT
-storage image. It records seven selective BC3 copies and one deferred to the
-next submission, with repeated pool finalization. The player confirms the
-intermittent multicolor selection-screen corruption persisted with asynchronous
-pipelines disabled, other Turnip drivers, and the storage alias, barrier,
-replay, encoder and dispatch-order diagnostics. The logs do not establish that
-a pending copy was actually canceled at the visible fault.
-
-This reversible experiment adds `DM_VK_BC_SYNC_COMMIT=1` (default off for all
-games). Record any remaining BC copies after render-pass end, uniform updates
-and dispatch settlement, before command-buffer submission. The original
-selective copies, dirty rectangles, pool validity checks and retirement path
-remain unchanged. A source already finalized before recording reaches this
-hook, a destination not yet created, and a missed read earlier in the same
-submission are outside this experiment. It may add GPU copy traffic. No
-shader, content, HLE, version-table or Prepare changes are made.
-
-The APK's existing image regression suite now also extracts the production
-BC queue/drain code, exercises it with mocked Vulkan calls and UBSan, and
-checks the submission ordering. This is not a device GPU test. The isolated
-C fixture passed locally; Android compilation and gameplay remain unverified.
-For the test APK use only `DM_VK_PSO_ASYNC=0` and
-`DM_VK_BC_SYNC_COMMIT=1`; the log should show
-`bc alias sync: experimental end-of-submission drain enabled` when the hook
-first sees pending work. Revert this one commit if the experiment fails.
