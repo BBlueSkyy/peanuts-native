@@ -17,7 +17,7 @@ public class FrameRateCapsTest {
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     static void same(int[] a, int... b) { if (!Arrays.equals(a, b)) throw new AssertionError(Arrays.toString(a) + " != " + Arrays.toString(b)); }
     static Profile profile(String fps) {   // the frame rate columns of a NX_PROFILES line: "13=1,15=60,..."
-        String[] c = new String[43]; Arrays.fill(c, ""); c[0] = "0100000000001000"; c[2] = "0";
+        String[] c = new String[50]; Arrays.fill(c, ""); c[0] = "0100000000001000"; c[2] = "0";
         for (String kv : fps.split(";")) if (!kv.isEmpty()) c[Integer.parseInt(kv.substring(0, kv.indexOf('=')))] = kv.substring(kv.indexOf('=') + 1);
         return Profile.parse(String.join("\\t", c)).get(0);
     }
@@ -53,6 +53,16 @@ public class FrameRateCapsTest {
         same(FrameRateCaps.paceCaps(trails1), -2, 0, 45, 40, 30, 20);
         same(FrameRateCaps.paceCaps(ycw), -2, 0, 45, 30, 20);
         check(FrameRateCaps.paceMax(trails1) == 60 && FrameRateCaps.paceMax(dave) == 120);
+
+        // GRID: the actual launcher profile columns enable 30/60 and reproduce the tested override.
+        Profile grid = profile("17=1;34=30;35=30,60;49=1");
+        check(FrameRateCaps.limited(grid) && grid.fpsPresentLock && !grid.usesFpsModeTarget());
+        for (int hz : new int[] {60, 90, 120}) same(FrameRateCaps.paceOffered(grid, hz), -2, 0, 30);
+        check(grid.fpsPresentLockEnv(0).equals(Arrays.asList("DM_FPSLOCKER_INTERVAL=1", "DM_PRESENT_INTERVAL=display", "DM_PRESENT_HZ=60", "DM_VSYNC_HZ=60", "DM_FPS_TARGET=0", "DM_FPS_LIMIT=60")));
+        check(grid.fpsPresentLockEnv(30).contains("DM_FPS_LIMIT=30"));
+        check(grid.fpsPresentLockEnv(-2).containsAll(Arrays.asList("DM_FPSLOCKER_INTERVAL=0", "DM_PRESENT_INTERVAL=game", "DM_FPS_LIMIT=0")));
+        check(grid.fpsRestart(0, -2) && grid.fpsRestart(-2, 30) && !grid.fpsRestart(0, 30));
+        check(ycw.fpsPresentLockEnv(0).isEmpty() && !ycw.fpsPresentLock && ycw.usesFpsModeTarget());
 
         // B5: nothing above the display's highest refresh rate is offered; a stored 120 is kept and runs at the display's rate
         same(FrameRateCaps.paceOffered(limit, 60), -2, 0, 45, 40, 30, 20);

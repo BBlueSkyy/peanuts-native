@@ -22,3 +22,10 @@ depth_mode	zero
 shader_scan	full
 shader_groups	/data/=data /resources/=resources
 shader_note	GRID Autosport shaders (provisional; both builds)
+
+# Optional display pacing; owner confirmed the interval override unlocks Graphics on v655360.
+# No code, shader or RomFS edits. Base and gameplay timing still need device validation.
+fps_limit_present	1
+fps_present_lock	1
+fps_modes	30,60
+fps_limit_min	30
