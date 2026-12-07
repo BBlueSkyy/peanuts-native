@@ -36,8 +36,14 @@ app_pool	0xCD500000
 sys_resource	0x0
 
 # ---- Graphics ----
-# Keep the original game-owned present interval (30 FPS) until Android timing is measured.
+# Keep stock pacing as the default. Android numeric caps use the existing
+# FPSLocker interval override and host limiter, and update the dynamic-resolution target.
+# MasaGratoR FPSLocker-Warehouse v4: 0100AD10102B2000/D89FFAA2062E373D.yaml.
 present_interval	game
+fps_limit	30
+fps_limit_min	30
+fps_modes	30,60
+fpslocker	d89ffaa2062e373d914d04bb73ca6c6f	target_f32	0x29b4ba0/0x0	1	0
 
 # ---- Shader split ----
 # The generated map is not in nxnative. Derive tables from the installed update.
