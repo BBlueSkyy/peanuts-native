@@ -37,7 +37,7 @@ public final class LibrarySettings {
     public static final int REQ_MOD_FOLDER = 69, REQ_MOD_ZIP = 70;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static String fontsState;   // "Reading the firmware…" and what came of it, while the rows show
-    private static PUi.Setting keysRow, fontsRow, directNspRow, companionsRow, themeRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, besideRow, bottomRow, gamesRow, smoothRow, mixAudioRow, devRow, homeViewRow, consoleLauncherRow, consoleThemeRow, rescanRow;
+    private static PUi.Setting keysRow, fontsRow, directNspRow, companionsRow, themeRow, hapticsRow, motionRow, soundsRow, swapRow, tvRow, tvCompanionRow, besideRow, bottomRow, gamesRow, smoothRow, mixAudioRow, devRow, homeViewRow, rescanRow;
     private static Activity rowsOf;
     private static boolean rescanAsked;   // Rescan was tapped: its row says what the scan found
 
@@ -78,25 +78,6 @@ public final class LibrarySettings {
         // Home view (Settings › App › Look): how Home shows the games; the five at once, as the View button held on Home (Library.chooseView)
         homeViewRow = new PUi.Setting(a, "", "Home view", Haptics.on(Haptics.Word.TICK, v -> Library.chooseView(a, LibrarySettings::refreshRows))).chevron(a);   // no emoji: its tile is the "library" icon (SettingsSections)
         card.addView(homeViewRow.view);
-        consoleLauncherRow = new PUi.Setting(a, "", "Launcher interface", v -> {
-            String[] choices = {"Original", "Console"};
-            new AlertDialog.Builder(a).setTitle("Launcher interface")
-                    .setSingleChoiceItems(choices, PeanutsPrefs.consoleLauncher(a) ? 1 : 0, (dialog, which) -> {
-                        PeanutsPrefs.consoleLauncher(a, which == 1);
-                        refreshRows();
-                        dialog.dismiss();
-                    }).setNegativeButton("Cancel", null).show();
-        }).chevron(a);
-        card.addView(consoleLauncherRow.view);
-        consoleThemeRow = new PUi.Setting(a, "", "Console theme", v -> {
-            new AlertDialog.Builder(a).setTitle("Console theme")
-                    .setSingleChoiceItems(new String[] {"Basic White", "Basic Black"}, PeanutsPrefs.consoleDark(a) ? 1 : 0, (dialog, which) -> {
-                        PeanutsPrefs.consoleDark(a, which == 1);
-                        refreshRows();
-                        dialog.dismiss();
-                    }).setNegativeButton("Cancel", null).show();
-        }).chevron(a);
-        card.addView(consoleThemeRow.view);
         // Theme: the Theme page (dev.peanuts.ui.ThemePage), the chosen theme's name as the value
         themeRow = new PUi.Setting(a, "🎨", "Theme", Haptics.on(Haptics.Word.TICK, v -> ThemePage.open(a))).chevron(a);
         card.addView(themeRow.view);
@@ -298,8 +279,6 @@ public final class LibrarySettings {
                 : "Off: imports into a .nup copy");
         if (companionsRow != null) companionsRow.value(companionsValue(a));
         if (homeViewRow != null) homeViewRow.value(HomeViews.NAMES[HomeViews.of(PeanutsPrefs.homeView(a))]);
-        if (consoleLauncherRow != null) consoleLauncherRow.value(PeanutsPrefs.consoleLauncher(a) ? "Console" : "Original");
-        if (consoleThemeRow != null) consoleThemeRow.value(PeanutsPrefs.consoleDark(a) ? "Basic Black" : "Basic White");
         if (themeRow != null) themeRow.value(Themes.name(Themes.current(a)));
         if (hapticsRow != null) hapticsRow.value(PeanutsPrefs.hapticsOff(a) ? "Off. Tap to follow the system's touch feedback setting again."
                 : "System: follows Android's touch feedback setting. Tap to turn the app's own haptics off.");

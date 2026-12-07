@@ -54,7 +54,7 @@ public final class Screens {
             return;
         }
         GameReturn.startedOn(launcher, Display.INVALID_DISPLAY);
-        boolean lift = !intent.getBooleanExtra(dev.peanuts.ui.ConsoleBoot.EXTRA, false) && dev.peanuts.ui.LaunchLift.go(launcher, intent);   // Home's cover lifts into the start screen while the game starts
+        boolean lift = dev.peanuts.ui.LaunchLift.go(launcher, intent);   // Home's cover lifts into the start screen while the game starts
         try { launcher.startActivity(intent); }
         catch (RuntimeException e) { if (lift) dev.peanuts.ui.LaunchLift.cancel(); throw e; }
         if (lift) dev.peanuts.ui.LaunchLift.transition(launcher);

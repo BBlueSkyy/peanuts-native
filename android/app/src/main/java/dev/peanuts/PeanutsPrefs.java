@@ -297,12 +297,6 @@ public final class PeanutsPrefs {
     public static boolean librarySortGrouped(Context c) { return of(c).getBoolean("library_sort_grouped", true); }
     public static void librarySortGrouped(Context c, boolean on) { of(c).edit().putBoolean("library_sort_grouped", on).apply(); }
     /** Home's view (the View button, Settings › App › Look › Home view): "grid" (default), "row", "compact", "carousel" or "covers" (dev.peanuts.ui.HomeViews) */
-    public static boolean consoleDark(Context c) { return of(c).getBoolean("console_dark", false); }
-    public static void consoleDark(Context c, boolean on) { of(c).edit().putBoolean("console_dark", on).apply(); }
-
-    public static boolean consoleLauncher(Context c) { return of(c).getBoolean("console_launcher", false); }
-    public static void consoleLauncher(Context c, boolean on) { of(c).edit().putBoolean("console_launcher", on).apply(); }
-
     public static String homeView(Context c) { return of(c).getString("home_view", "grid"); }
     public static void homeView(Context c, String key) { of(c).edit().putString("home_view", key).apply(); }
 

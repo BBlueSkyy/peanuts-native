@@ -205,7 +205,6 @@ public final class MainActivity extends Activity {
 
     /** (Re)builds the current page above the bananas (Ui.page: the same gutter, width and header spacing as every screen; a game's settings page wider on a wide window, for its rail) */
     private void build() {
-        dev.peanuts.ui.ConsoleHome.leave(this);
         FrameLayout frame = (FrameLayout) bananas.getParent();
         while (frame.getChildCount() > 1) frame.removeViewAt(1);
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
@@ -493,7 +492,6 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus) dev.peanuts.ui.ConsoleHome.focus(this);
         if (focus) refreshSettings();   // back from a dialog (GPU driver, Folders, …)
     }
 
@@ -569,14 +567,14 @@ public final class MainActivity extends Activity {
 
     private void onResumeViews() {
         if (gameBox != null) dev.peanuts.ui.Library.accessNeeded(this, !Environment.isExternalStorageManager() && listNeedsAccess());   // Home: "Allow file access" over its tabs (Library.accessRow)
-        bananas.setRunning(!dev.peanuts.ui.ConsoleHome.active(this));
+        bananas.setRunning(true);
         refreshSettings();
     }
 
     /** The bananas stop while the screen is covered (a game, the self-test, settings) or off */
     @Override protected void onPause() {
         resumed = false;
-        ShaderLibs.FullScanLibrary.unlisten(shaderChecked); pendingShaderPlay = null; pendingShaderConsole = false;   // PEANUTS: no deferred launch after leaving Home
+        ShaderLibs.FullScanLibrary.unlisten(shaderChecked); pendingShaderPlay = null;   // PEANUTS: no deferred launch after leaving Home
         bananas.setRunning(false);
         Ondevice.pause(this);
         ExitWatch.pause();
@@ -593,11 +591,10 @@ public final class MainActivity extends Activity {
 
     // PEANUTS begin: one pending Play, resumed only after full integrity validation.
     private Game pendingShaderPlay;
-    private boolean pendingShaderConsole;
     private final Runnable shaderChecked = () -> updateUi.post(() -> {
         if (!resumed || isFinishing() || isDestroyed()) return;
         if (gameBox != null) refresh();
-        if (pendingShaderPlay != null) { Game g = pendingShaderPlay; boolean console = pendingShaderConsole; pendingShaderPlay = null; pendingShaderConsole = false; launch(g, console); }
+        if (pendingShaderPlay != null) { Game g = pendingShaderPlay; pendingShaderPlay = null; launch(g); }
     });
     // PEANUTS end
 
@@ -1021,15 +1018,6 @@ public final class MainActivity extends Activity {
     }
 
     /** Add game: the dump is a folder (base/, updates/) or one .nup file (NUP.md); the user says which, then the system picker opens for it */
-    /** The console Home uses the same pickers and Settings pages. */
-    public void consoleAddGame() { addGame(); }
-    public void consoleSettings() { page(true); }
-    public void consoleOriginal() {
-        dev.peanuts.PeanutsPrefs.consoleLauncher(this, false);
-        build();
-        onResumeViews();
-    }
-
     void addGame() {
         if (!Environment.isExternalStorageManager()) { addWithoutAccess(); return; }
         new PadFocus.Builder(this).setTitle("Add game: your dump is…")
@@ -1433,10 +1421,7 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null).show();
     }
 
-    void launch(Game card) { launch(card, false); }
-
-    // Only Library's alternate Home invokes this overload with true. Carry origin with the request, never infer it from a saved preference.
-    void launch(Game card, boolean console) {
+    void launch(Game card) {
         final Game asked = card;   // PEANUTS: the card as asked for, before its edition switch: what Play without mods starts again (modsNotReady)
         if (needAccess(new File(card.gameDir))) return;
         if (Edition.on(this, card.titleId) && Edition.offered(card)) {   // the card's edition switch: program 1 of its set, as a game of its own (Edition.forPlay)
@@ -1470,7 +1455,7 @@ public final class MainActivity extends Activity {
                 stale = !plain;
             }
         }
-        if (notBuilt[0] || stale) { modsNotReady(asked, gm, stale, console); return; }
+        if (notBuilt[0] || stale) { modsNotReady(asked, gm, stale); return; }
         final Game g = gm;
         // PEANUTS end
         File saveGone = Folders.goneSave(this, g);
@@ -1512,7 +1497,7 @@ public final class MainActivity extends Activity {
             }
             if (!playAnyway.contains(g.gameDir)) {
                 Ui.explain(this, "Untested game version", b.message + "\n\n" + PrepareText.ANYWAY_WARNING, b.detail + "\nPack: " + g.packDir)
-                        .setPositiveButton("Play anyway", (d, w) -> { playAnyway.add(g.gameDir); launch(g, console); })
+                        .setPositiveButton("Play anyway", (d, w) -> { playAnyway.add(g.gameDir); launch(g); })
                         .setNegativeButton("Cancel", null).show();
                 return;
             }
@@ -1520,37 +1505,37 @@ public final class MainActivity extends Activity {
         }
         // PEANUTS begin: an older app version's shaders that this version's tools upgrade in place (seconds, no game files: dev.peanuts.build.ShaderUpgradeUi)
         // are upgraded first, behind a short wait; then, or when there is nothing to upgrade or the upgrade cannot be made, the launch goes on as before
-        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchModShaders(g, gd, dump, pickPack, console))) return;
-        launchModShaders(g, gd, dump, pickPack, console);
+        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchModShaders(g, gd, dump, pickPack))) return;
+        launchModShaders(g, gd, dump, pickPack);
     }
 
     /** PEANUTS: the shaders the game's files mods bring, translated first where a mod has none for this app version yet (dev.peanuts.build.ModShadersUi); then launch's end */
-    private void launchModShaders(Game g, File gd, boolean dump, Runnable pickPack, boolean console) {
+    private void launchModShaders(Game g, File gd, boolean dump, Runnable pickPack) {
         if (isFinishing() || isDestroyed()) return;
-        if (dev.peanuts.build.ModShadersUi.before(this, g.titleId, new File(g.packDir), dev.peanuts.build.NspDirect.gameHome(gd), true, () -> launchShaders(g, gd, dump, pickPack, console))) return;   // PEANUTS: the mods' home (beside direct/ for a direct NSP/XCI game)
-        launchShaders(g, gd, dump, pickPack, console);
+        if (dev.peanuts.build.ModShadersUi.before(this, g.titleId, new File(g.packDir), dev.peanuts.build.NspDirect.gameHome(gd), true, () -> launchShaders(g, gd, dump, pickPack))) return;   // PEANUTS: the mods' home (beside direct/ for a direct NSP/XCI game)
+        launchShaders(g, gd, dump, pickPack);
     }
 
     /** PEANUTS: the profile's shader inputs for the in-place shader upgrade (ShaderUpgradeUi: a library of other shader tables gets none), null without a profile */
     private static String shaderInputs(String titleId) { Profile p = Profile.of(titleId); return p == null || p.dynamicShaders() ? null : p.shaderInputs; }   // PEANUTS: a survey is not the input set of a complete-scan upgrade
 
     /** PEANUTS: launch's end, from its shader check on (split off so that it can run after an in-place shader upgrade, ShaderUpgradeUi) */
-    private void launchShaders(Game g, File gd, boolean dump, Runnable pickPack, boolean console) {
+    private void launchShaders(Game g, File gd, boolean dump, Runnable pickPack) {
         if (isFinishing() || isDestroyed()) return;   // PEANUTS: the launcher went while the shaders were upgraded
         // PEANUTS end
         // The host loads <pack>/shaders/v-<its DMSH_VK_CHAIN>/dmsh_vk.lib: without it the game runs but draws nothing. Say so, and offer to prepare the shaders
         // (a dump) or another pack folder
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
-        if (ShaderLibs.FullScanLibrary.PENDING.equals(lp)) { pendingShaderPlay = g; pendingShaderConsole = console; Toast.makeText(this, lp, Toast.LENGTH_SHORT).show(); return; }   // PEANUTS: resume through all launch checks on completion
+        if (ShaderLibs.FullScanLibrary.PENDING.equals(lp)) { pendingShaderPlay = g; Toast.makeText(this, lp, Toast.LENGTH_SHORT).show(); return; }   // PEANUTS: resume through all launch checks on completion
         if (lp != null && Pack.playableLibrary(new File(g.packDir), g.titleId) != null) {   // the older library plays while the update makes this version's (vka_shader.c lib_load)
             if (dump) Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId);
-            start(g, console);
+            start(g);
             return;
         }
         if (lp != null && Pack.legacyLibrary(new File(g.packDir), g.titleId) != null) {   // made before versioned updates: never blocks Play, says so (the host warns in its log too)
             if (dump) Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId);
             Toast.makeText(this, ShaderLibs.LEGACY_WARNING, Toast.LENGTH_LONG).show();
-            start(g, console);
+            start(g);
             return;
         }
         if (lp != null) {
@@ -1559,11 +1544,11 @@ public final class MainActivity extends Activity {
                             + "\n\n" + lp)
                     .setNeutralButton("Pick pack folder", (d, w) -> pickPack.run()).setNegativeButton("Cancel", null);
             if (dump) b.setPositiveButton("Prepare", (d, w) -> Ondevice.prepare(this, gd, false));
-            else if (Profile.of(g.titleId) == null || !Profile.of(g.titleId).dynamicShaders()) b.setPositiveButton("Start anyway", (d, w) -> start(g, console));   // PEANUTS: full-scan integrity failures never authorize Play
+            else if (Profile.of(g.titleId) == null || !Profile.of(g.titleId).dynamicShaders()) b.setPositiveButton("Start anyway", (d, w) -> start(g));   // PEANUTS: full-scan integrity failures never authorize Play
             b.show();
             return;
         }
-        start(g, console);
+        start(g);
     }
 
     /** The games Play anyway was chosen for in this process (an untested game version): asked once per launcher start, not at every Play */
@@ -1574,10 +1559,10 @@ public final class MainActivity extends Activity {
     // normal pack once (withoutMods, by game folder: taken by that one start)
     private static final java.util.Set<String> withoutMods = new java.util.HashSet<>();
 
-    private void modsNotReady(Game card, Game g, boolean stale, boolean console) {
+    private void modsNotReady(Game card, Game g, boolean stale) {
         dev.peanuts.settings.ModsSection.due(this, g.titleId, g.name, g.gameDir, g.packDir);
         Runnable plain = () -> Ui.confirmDanger(this, "Play without mods?", dev.peanuts.build.ModdedBuild.withoutModsWarning(g.name),
-                "Play without mods", () -> { withoutMods.add(g.gameDir); launch(card, console); withoutMods.remove(g.gameDir); });   // removed again: a launch that stopped earlier (an access question) leaves no plain start for later
+                "Play without mods", () -> { withoutMods.add(g.gameDir); launch(card); withoutMods.remove(g.gameDir); });   // removed again: a launch that stopped earlier (an access question) leaves no plain start for later
         if (dev.peanuts.settings.ModsSection.convertAsk(this, g.titleId, g.name, g.gameDir, g.packDir, plain)) return;   // a mod made for another version, which its mod kit converts
         new PadFocus.Builder(this).setTitle("The build with mods is not ready")
                 .setMessage(dev.peanuts.settings.ModsSection.waitText(g.titleId, g.name, stale))
@@ -1598,7 +1583,7 @@ public final class MainActivity extends Activity {
         b.show();
     }
 
-    private void start(Game g, boolean console) {
+    private void start(Game g) {
         // PEANUTS begin: recommend Turnip before a system-driver launch, or warn before a known bad driver build's, each with a one-launch bypass.
         if (GpuDriver.launchesSystem(this, g.titleId) && Readiness.customDriversFit(Prefs.facts(this, Recommend.SYSTEM))) {   // only where a custom driver can load: a Mali, Xclipse or PowerVR GPU has its system driver alone
             new PadFocus.Builder(this).setTitle("Turnip recommended")
@@ -1608,7 +1593,7 @@ public final class MainActivity extends Activity {
                         gameSettings(g);
                         dev.peanuts.ui.DriverActivity.openForGame(this, g.titleId, g.name);
                     })
-                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g, console))
+                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g))
                     .setNegativeButton("Cancel", null).show();
             return;
         }
@@ -1621,18 +1606,17 @@ public final class MainActivity extends Activity {
                         gameSettings(g);
                         dev.peanuts.ui.DriverActivity.openForGame(this, g.titleId, g.name);
                     })
-                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g, console))
+                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g))
                     .setNegativeButton("Cancel", null).show();
             return;
         }
-        startWithDriver(g, console);
+        startWithDriver(g);
         // PEANUTS end
     }
 
-    private void startWithDriver(Game g, boolean console) {   // PEANUTS: the existing launch continues after the driver choice
+    private void startWithDriver(Game g) {   // PEANUTS: the existing launch continues after the driver choice
         Game.touch(this, g);   // the entry played last is the one kept if the list ever holds this game twice
         Intent intent = new Intent(this, GameActivity.class).putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", g.packDir);
-        if (console) intent.putExtra(dev.peanuts.ui.ConsoleBoot.EXTRA, true);
         if (getIntent().getBooleanExtra("no_pause", false)) intent.putExtra("no_pause", true);
         if (getIntent().getBooleanExtra("show_when_locked", false)) intent.putExtra("show_when_locked", true);   // PEANUTS: a test run over the lock screen (GameActivity, issue #198)
         // PEANUTS begin: the title ID the list holds for this game. A card whose edition switch is on starts program 1 as a game of its own (Edition.forPlay: another
