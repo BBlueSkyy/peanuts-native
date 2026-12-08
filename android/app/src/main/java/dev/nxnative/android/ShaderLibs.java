@@ -42,7 +42,8 @@ final class ShaderLibs {
     static volatile FullScanCheck fullScanCheck;
     static String fullScanProblem(File pack, File lib, String titleId, String expectedInputs) {
         FullScanCheck check = fullScanCheck;
-        return check == null ? "Full-scan shader validation: APK profile source is unavailable" : check.problem(pack, lib, titleId, expectedInputs);
+        if (check == null) return "Full-scan shader validation: APK profile source is unavailable";
+        return FullScanLibrary.partialProblem(pack, lib, titleId, expectedInputs, check);
     }
     // PEANUTS end
 
@@ -530,6 +531,71 @@ final class ShaderLibs {
             for (String name : TABLES) out.add(identity(new File(snapshot, name)));
             out.add(identity(new File(snapshot, "profile.rows")));
             return out;
+        }
+
+        // The partial-profile verifier used to hash/parse every table and every
+        // library record synchronously, even during Home card readiness checks.
+        // Use the same executor and completion listeners as full-scan checks.
+        // A generation is scoped to the installed hook, pack, inputs, library and
+        // all files the retained-profile validator consumes. Never cache on
+        // size/mtime alone, nor cache an unverified acceptance.
+        private static List<Object> partialGeneration(File lib, FullScanCheck verifier) throws IOException {
+            File directory = lib.getParentFile(), snapshot = new File(directory, "profile");
+            List<Object> out = new ArrayList<>();
+            out.add(verifier);
+            out.add(directory.getCanonicalPath());
+            out.add(identity(directory));
+            out.add(identity(lib));
+            out.add(identity(new File(directory, "inputs.tsv")));
+            out.add(identity(snapshot));
+            out.add(identity(new File(snapshot, "game.tsv")));
+            for (String name : TABLES) out.add(identity(new File(snapshot, name)));
+            return out;
+        }
+
+        static String partialProblem(File pack, File lib, String titleId, String expectedInputs, FullScanCheck verifier) {
+            // JVM tools and legacy metadata recovery are synchronous when no UI
+            // thread was registered. Android does not adopt legacy job metadata.
+            if (uiThread == null) return verifier.problem(pack, lib, titleId, expectedInputs);
+            try {
+                List<Object> before = partialGeneration(lib, verifier);
+                List<String> key = Arrays.asList("partial", pack.getAbsolutePath(), lib.getAbsolutePath(), titleId, expectedInputs);
+                Check check;
+                synchronized (CHECKED) {
+                    check = CHECKED.get(key);
+                    if (check == null || !check.identity.equals(before)) {
+                        check = new Check(before, () -> {
+                            try {
+                                String result = verifier.problem(pack, lib, titleId, expectedInputs);
+                                if (!before.equals(partialGeneration(lib, verifier)))
+                                    return "Full-scan shader validation: shader files changed during validation";
+                                return result;
+                            } catch (IOException | RuntimeException e) {
+                                return "Full-scan shader validation: " + e.getMessage();
+                            }
+                        });
+                        CHECKED.put(key, check);
+                        Check queued = check;
+                        CHECKS.execute(() -> {
+                            queued.task.run();
+                            // Stale jobs must not rebuild the library UI.
+                            synchronized (CHECKED) { if (CHECKED.get(key) != queued) return; }
+                            for (Runnable listener : LISTENERS) listener.run();
+                        });
+                    }
+                }
+                if (Thread.currentThread() == uiThread && !check.task.isDone()) return PENDING;
+                String result = check.task.get();
+                // Also check after awaiting the worker, in case Prepare replaced
+                // the generation while this caller waited.
+                if (!before.equals(partialGeneration(lib, verifier))) return PENDING;
+                return result;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return "Shader validation interrupted.";
+            } catch (IOException | RuntimeException | java.util.concurrent.ExecutionException e) {
+                return "Full-scan shader validation: " + e.getMessage();
+            }
         }
 
         /** Null only for checked bytes. On the UI thread an unchecked generation stays pending. */
