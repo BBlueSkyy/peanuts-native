@@ -38,6 +38,51 @@ public final class PartialShaderLibraryJvmTest {
             System.out.println("CLOSED");
             return;
         }
+        if (args[0].equals("async")) {
+            // A retained profile is the normal Android path; run one strict check
+            // first to establish the fixture and avoid legacy recovery mid-check.
+            if (Pack.libraryProblem(pack, id) != null) throw new AssertionError("fixture invalid");
+            ShaderLibs.FullScanCheck actual = ShaderLibs.fullScanCheck;
+            java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+            Thread ui = Thread.currentThread();
+            ShaderLibs.fullScanCheck = (p, file, title, inputs) -> {
+                if (Thread.currentThread() == ui) throw new AssertionError("validation on UI thread");
+                calls.incrementAndGet(); started.countDown();
+                try { if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("test timeout"); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
+                return actual.problem(p, file, title, inputs);
+            };
+            ShaderLibs.FullScanLibrary.uiThread(ui);
+            try {
+                if (!ShaderLibs.FullScanLibrary.PENDING.equals(Pack.libraryProblem(pack, id))) throw new AssertionError("not pending");
+                if (!started.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("worker not started");
+                for (int i=0; i<20; i++)
+                    if (!ShaderLibs.FullScanLibrary.PENDING.equals(Pack.libraryProblem(pack, id))) throw new AssertionError("unchecked ready");
+                if (calls.get() != 1) throw new AssertionError("duplicate work");
+                release.countDown();
+                java.util.concurrent.FutureTask<String> wait = new java.util.concurrent.FutureTask<>(() -> Pack.libraryProblem(pack, id));
+                new Thread(wait).start();
+                if (wait.get(10, java.util.concurrent.TimeUnit.SECONDS) != null) throw new AssertionError("valid library rejected");
+                for (int i=0; i<20; i++)
+                    if (Pack.libraryProblem(pack, id) != null) throw new AssertionError("cache missed");
+                if (calls.get() != 1) throw new AssertionError("validation repeated");
+                java.nio.file.Path table = new File(lib.getParentFile(), "profile/shader_pairs.tsv").toPath();
+                java.nio.file.attribute.FileTime time = java.nio.file.Files.getLastModifiedTime(table);
+                byte[] bytes = java.nio.file.Files.readAllBytes(table);
+                bytes[0] = 'x';
+                java.nio.file.Files.write(table, bytes);
+                java.nio.file.Files.setLastModifiedTime(table, time);
+                if (Pack.libraryProblem(pack, id) == null) throw new AssertionError("stale acceptance on UI thread");
+                java.util.concurrent.FutureTask<String> bad = new java.util.concurrent.FutureTask<>(() -> Pack.libraryProblem(pack, id));
+                new Thread(bad).start();
+                if (bad.get(10, java.util.concurrent.TimeUnit.SECONDS) == null || calls.get() != 2)
+                    throw new AssertionError("tamper not revalidated");
+                System.out.println("OK");
+            } finally { release.countDown(); ShaderLibs.FullScanLibrary.uiThread(null); }
+            return;
+        }
         String why = Pack.libraryProblem(pack, id);
         // PackCheck.shaders delegates to this same method.
         System.out.println(why == null ? "OK" : why);

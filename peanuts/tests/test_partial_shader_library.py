@@ -148,6 +148,9 @@ class PartialLibrary(unittest.TestCase):
         (self.lib.parent / 'profile/shader_map.tsv').write_text(table([B, C]))
         self.assertIn('required sample', self.java('pack'))
 
+    def test_partial_readiness_is_async_cached_and_invalidated(self):
+        self.assertEqual(self.java('async'), 'OK')
+
     def test_profile_changes_with_preserved_size_and_mtime_are_revalidated(self):
         self.assertEqual(self.java('tamper-cache'), 'OK')
 
