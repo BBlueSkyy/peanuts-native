@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/gas-guzzlers-extreme-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -82,6 +82,10 @@ jobs:
           # Keep Constance in the consolidated APK after its update was tested on Moto G100.
           if [[ ",$games," != *",010030B01DC52000,"* ]]; then
             games="$games,010030B01DC52000"
+          fi
+          # Experimental branch only: include Gas Guzzlers Extreme without changing release catalog.
+          if [[ "${GITHUB_REF_NAME}" == "feat/gas-guzzlers-extreme-support" && ",$games," != *",0100366013DA8000,"* ]]; then
+            games="$games,0100366013DA8000"
           fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.1.11.1-consolidated -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key

@@ -1,0 +1,27 @@
+# Gas Guzzlers Extreme: experimental Android bring-up, not yet device-tested.
+title_id	0100366013DA8000
+program_id	0100366013DA8000
+name	Gas Guzzlers Extreme
+ipa	GasGuzzlersExtreme.ipa
+app_category	public.app-category.games
+build	v0	1.8.0.210801	main=9eda53b7f1b448cffddc83d4575fbe19	subsdk0=84e50460493a12f26100e5150fbff271	sdk=d9add76fc264863d85fbbd1d70076c76
+build	v65536	1.8.0.210919	main=17600453f946d5b6a093127dfca8f880	subsdk0=84e50460493a12f26100e5150fbff271	sdk=d9add76fc264863d85fbbd1d70076c76
+package	v65536
+shader_versions	v0 v65536
+modules	main subsdk0 sdk
+romfs_marker	gasguzzlers.xml
+# Both NPDMs have zero system resource; main imports SetMemoryHeapSize.
+# Start with the standard non-VA heap layout from profile_guess.py.
+sys_resource	0x0
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xcd500000
+# Rewritten module size and actual heap request still need device validation.
+# Generate and validate the complete tables from the installed dump.
+shader_scan	full
+shader_groups	/basedata/shaders/Cache/switch/=pxb
+shader_note	Gas Guzzlers Extreme NVN GLSLC programs
+present_interval	game
+fps_target	0
+fps_limit	0
