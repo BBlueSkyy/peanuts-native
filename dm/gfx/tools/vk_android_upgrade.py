@@ -225,6 +225,28 @@ def has_stage(stage):
 def pure_restamp(ent, rewritten): return set()   # a hop whose libraries differ in the header only (once its refusal passed)
 
 
+def hop_small_store(ent, rewritten):
+    """Apply the same final module pass as finish_with; other modules keep their compressed bytes and all reflection stays unchanged."""
+    changed = False
+    for i, mod in enumerate(ent[4]):
+        if changed and mod[0] == VK['MOD_SHUFFLE_LDS']:
+            # finish_with derives this variant from the corrected base. Recreate it in the same order, including ID allocation.
+            m = spv.Module(spirv_of(ent[4][0]))
+            if not spv.shuffle_lds(m, VK['SHARED_MAX']): raise NoPath('partial-store shuffle variant cannot be regenerated')
+            data = m.data()
+            ent[4][i] = [mod[0], *packed(data)]
+            rewritten.append((f'{ent[0]}_{mod[0]}', data)); continue
+        data = spirv_of(mod)
+        if struct.pack('<I', 9 << 16 | 230) not in data: continue
+        m = spv.Module(data)
+        if not spv.small_store_cas(m): continue
+        if mod[0] != VK['MOD_BASE']: raise NoPath(f'partial-store variant {mod[0]} requires full translation')
+        data = m.data()
+        ent[4][i] = [mod[0], *packed(data)]
+        rewritten.append((f'{ent[0]}_{mod[0]}', data)); changed = True
+    return {'small_store_cas'} if changed else set()
+
+
 # The hops, in any order; a path follows them from the library's version to this tree's DMSH_VK_CHAIN. (from, to, the library's abi before, after, the entry function,
 # a refusal: None, or a function of the old library → why this library cannot take the hop (exit 3), or None). A tools change that cannot be derived from a library for some
 # entries but leaves the others byte for byte is a refusal for libraries holding those entries and a restamp for the rest: e.g. a change of domain shaders that reads
@@ -234,7 +256,9 @@ HOPS = [('c679ddfbc5db', 'c9337a3f4e01', '3d4e8bb1e1e8', '3d4e8bb1e1e8', hop_dua
         # bb3158fb: a domain shader's tessellation mode (primitive, spacing, vertex order) from its control section (+0x738/+0x73c/+0x744), which no library keeps (not in
         # the entry, the c1 bytes or the module: the old module holds the translator's default modes). Only domain modules change (finish, tess_modes_set), so a library
         # without a domain shader is this version's but for the header; one with any is refused
-        ('68162be2976c', '327c6383b614', '288a138fa7d1', '288a138fa7d1', pure_restamp, has_stage(VK['STAGE_TES']))]
+        ('68162be2976c', '327c6383b614', '288a138fa7d1', '288a138fa7d1', pure_restamp, has_stage(VK['STAGE_TES'])),
+        # Android libraries prepared by the existing MK11 branch (either game version): only partial-store CAS modules change.
+        ('ff83bf80b969', '194f7a3d5172', '288a138fa7d1', '288a138fa7d1', hop_small_store, None)]
 
 
 def path_of(version, abi, target=None, hops_table=None):
@@ -303,7 +327,7 @@ def upgrade(old, new, nj=None, target=None):
         counts, n_rewritten, bad = {'dual': 0, 'sampler': 0}, 0, []
         with cf.ThreadPoolExecutor(nj) as ex:
             for what, b in ex.map(one, ents, chunksize=64):
-                for w in what: counts[w] += 1
+                for w in what: counts[w] = counts.get(w, 0) + 1
                 n_rewritten += bool(what); bad += b
         say(f'progress: {total}/{total}')
         if bad: raise NoPath(f'{len(bad)} rewritten modules fail spirv-val (a full build would not hold those shaders), e.g. {bad[0][:200]}')

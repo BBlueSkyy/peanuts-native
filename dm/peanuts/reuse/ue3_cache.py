@@ -53,16 +53,19 @@ def chunk_header(data, at, limit, label, api):
         api.red(f'{label}: no compressed chunk at {at:#x}')
     if at + 16 > limit:
         api.red(f'{label}: truncated UE3 chunk header at {at:#x}')
-    bs, cs, us = api.field(data, '<III', at + 4, label)
+    word = 8 if data[at:at + 8] == api.UE3_TAG + bytes(4) else 4
+    fmt = '<QQ' if word == 8 else '<II'
+    bs, cs, us = api.field(data, '<QQQ' if word == 8 else '<III', at + word, label)
     if not 0 < bs <= 0x1000000 or not cs or not us:
         api.red(f'{label}: invalid chunk sizes at {at:#x}')
     count = (us + bs - 1) // bs
-    start = at + 16 + 8 * count
+    table = at + 4 * word
+    start = table + 2 * word * count
     if start > limit or cs > limit - start:
         api.red(f'{label}: chunk at {at:#x} exceeds its declared range')
     end, cursor, total = start + cs, start, 0
     for k in range(count):
-        stored, raw = api.field(data, '<II', at + 16 + 8 * k, label)
+        stored, raw = api.field(data, fmt, table + 2 * word * k, label)
         if not stored or raw != min(bs, us - total) or stored > end - cursor:
             api.red(f'{label}: invalid block {k} at {at:#x}')
         cursor += stored
@@ -74,8 +77,9 @@ def chunk_header(data, at, limit, label, api):
 
 def decoded_chunk(data, at, head, label, api):
     cursor = head[0]
+    word = 8 if data[at:at + 8] == api.UE3_TAG + bytes(4) else 4
     for k in range(head[3]):
-        stored, raw = struct.unpack_from('<II', data, at + 16 + 8 * k)
+        stored, raw = struct.unpack_from('<QQ' if word == 8 else '<II', data, at + 4 * word + 2 * word * k)
         yield api.ue3_block(data[cursor:cursor + stored], raw, label)
         cursor += stored
 
@@ -137,7 +141,60 @@ def raw_exports(data, summary, label, api):
     return ranges
 
 
+def section_chunks(data, label, api):
+    """A named section directory, followed by 64-bit chunks (UE3 768/157).
+
+    Read declared locations, including every section's aggregate and block
+    extents. Never search an export's BulkData for compression magic.
+    """
+    at = 0x68
+    count = api.field(data, '<I', at, label)[0]
+    at += 4
+    if not 0 < count <= 64:
+        api.red(f'{label}: invalid UE3 section count')
+    plan = []
+    for _ in range(count):
+        length = api.field(data, '<i', at, label)[0]
+        at += 4
+        if not 0 < length <= 256 or at + length > len(data) or data[at + length - 1] != 0:
+            api.red(f'{label}: invalid UE3 section name')
+        at += length
+        uoff, usize, coff, csize, blocks = api.field(data, '<QQQQI', at, label)
+        at += 36
+        if not blocks or blocks > (len(data) - at) // 32:
+            api.red(f'{label}: invalid UE3 section chunk count')
+        begin = len(plan)
+        for _ in range(blocks):
+            entry = api.field(data, '<QQQQ', at, label)
+            at += 32
+            u, us, c, cs = entry
+            if not us or not cs or c > len(data) or cs > len(data) - c:
+                api.red(f'{label}: UE3 section chunk exceeds file')
+            if plan and (u != plan[-1][0] + plan[-1][1] or c != plan[-1][2] + plan[-1][3]):
+                api.red(f'{label}: noncontiguous UE3 section chunks')
+            head = chunk_header(data, c, c + cs, label, api)
+            if head[1] != c + cs or head[2] != us:
+                api.red(f'{label}: UE3 section chunk differs from directory')
+            plan.append(entry)
+        if (plan[begin][0], sum(e[1] for e in plan[begin:]), plan[begin][2], sum(e[3] for e in plan[begin:])) != (uoff, usize, coff, csize):
+            api.red(f'{label}: UE3 section totals differ from directory')
+    if at > plan[0][2]:
+        api.red(f'{label}: UE3 section directory overlaps compressed data')
+    return plan
+
+
 def package_blocks(data, label, api):
+    # The serialized directory identifies the layout, independently of a
+    # game's licensee revision. Every entry and extent is validated below.
+    if data[:4] == api.UE3_TAG and data[0x6c:0x7b] == struct.pack('<I', 11) + b'HeaderData\0':
+        plan = section_chunks(data, label, api)
+        yield from raw_slices(data, 0, plan[0][2])
+        for _, _, at, size in plan:
+            yield from decoded_chunk(data, at, chunk_header(data, at, at + size, label, api), label, api)
+        end = plan[-1][2] + plan[-1][3]
+        if any(memoryview(data)[end:]):
+            api.red(f'{label}: nonzero data after UE3 section chunks')
+        return
     if full_package(data, api.UE3_TAG):
         at = 0
         while at < len(data) and any(memoryview(data)[at:]):

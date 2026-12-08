@@ -458,6 +458,10 @@ static int init_once(void) {
          "uniform alignment %llu (range %llu), storage alignment %llu, subgroups %u (%u-%u)",
          V.push_desc ? "yes" : "no", V.max_push, V.vin_dyn ? "yes" : "no", V.null_desc ? "yes" : "no", V.idx8 ? "yes" : "no", V.divisor ? "yes" : "no", V.logic_op ? "yes" : "no",
          V.dual_src ? "yes" : "no", V.geom ? "yes" : "no", V.tess ? "yes" : "no", (unsigned long long)V.ub_align, (unsigned long long)V.ub_range, (unsigned long long)V.sb_align, V.subgroup_size, V.subgroup_min, V.subgroup_max);
+    VLOG("shader storage enabled: arithmetic int8 %u int16 %u; SSBO 8 %u 16 %u; UBO 8 %u 16 %u; storage image extended formats %u, read/write without format %u/%u (partial SSBO stores use U32 CAS)",
+         f12.shaderInt8, f2.features.shaderInt16, f12.storageBuffer8BitAccess, f11.storageBuffer16BitAccess,
+         f12.uniformAndStorageBuffer8BitAccess, f11.uniformAndStorageBuffer16BitAccess, f2.features.shaderStorageImageExtendedFormats,
+         f2.features.shaderStorageImageReadWithoutFormat, f2.features.shaderStorageImageWriteWithoutFormat);
     void vka_driver_notes(void); vka_driver_notes();   // what driver_open did before the log was open (the Turnip UBWC hint)
     if (!V.placed && !V.fd_alias) VRED("no placed maps or exported guest memory alias: guest memory stays anonymous and the GPU sees no memory pool");
     if (!swap) VRED("no VK_KHR_swapchain: nothing is presented");

@@ -79,7 +79,11 @@ namespace Ryujinx.Graphics.Shader.Instructions
                 srcA = context.BitwiseAnd(srcA, Const(0xffff));
             }
 
-            Operand addr = context.IAdd(srcA, Const(Imm16ToSInt(op.CbufOffset)));
+            // nxnative incremental vendor update: an absolute LDC (Ra=RZ)
+            // uses the full unsigned immediate. Register-relative LDC keeps
+            // its signed displacement (including Xenoblade's negative reads).
+            int immediate = op.SrcA == RegisterConsts.RegisterZeroIndex ? op.CbufOffset : Imm16ToSInt(op.CbufOffset);
+            Operand addr = context.IAdd(srcA, Const(immediate));
             Operand wordOffset = context.ShiftRightU32(addr, Const(2));
 
             for (int index = 0; index < count; index++)

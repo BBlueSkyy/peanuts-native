@@ -27,4 +27,4 @@ apt_options=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::http
 # duration of the entire job. The outer deadlines also bound slow transfers.
 sudo timeout --kill-after=15s 240s apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update
 sudo timeout --kill-after=15s 600s apt-get "${apt_options[@]}" -o DPkg::Lock::Timeout=60 install -y \
-  zsh ninja-build cmake clang lld libz-dev libvpx-dev spirv-tools libvulkan1 mesa-vulkan-drivers
+  zsh ninja-build cmake clang lld libz-dev libvpx-dev spirv-tools libvulkan1 libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers

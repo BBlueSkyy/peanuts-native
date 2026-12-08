@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/mk11-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -57,6 +57,17 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/app/local.properties
           echo "NX_PACK_STAGE=$RUNNER_TEMP/peanuts-packer/stage" >> "$GITHUB_ENV"
+      - name: Test partial shader stores and storage image promotion
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers dm/gfx/tests/t_vk_small_store.cpp -lvulkan -o "$RUNNER_TEMP/t_vk_small_store"
+          export DM_VK_SMALL_STORE_RUNNER="$RUNNER_TEMP/t_vk_small_store"
+          export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -n "$VK_ICD_FILENAMES"
+          python3 -m unittest dm.gfx.tests.test_vk_small_store dm.tools.tests.test_vka_display_storage dm.tools.tests.test_mk11_multiversion peanuts.tests.test_built_with peanuts.tests.test_shader_upgrade
+      - name: Test cached network clock and existing user clocks
+        run: make -C dm/host/tests GAME=0100F2200C984000 SAN=-fsanitize=undefined network-clock peanuts-time
       - name: Test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/readiness"
@@ -82,6 +93,10 @@ jobs:
           # Keep Constance in the consolidated APK after its update was tested on Moto G100.
           if [[ ",$games," != *",010030B01DC52000,"* ]]; then
             games="$games,010030B01DC52000"
+          fi
+          # Include the experimental MK11 profiles for this branch's device test.
+          if [[ ",$games," != *",0100F2200C984000,"* ]]; then
+            games="$games,0100F2200C984000"
           fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.1.11.1-consolidated -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key

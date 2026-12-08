@@ -871,6 +871,12 @@ peanuts-host: peanuts-nro
 peanuts-time: $(B)/t_peanuts_time
 	$(B)/t_peanuts_time 2> $(B)/t_peanuts_time.log
 peanuts-host: peanuts-time
+.PHONY: network-clock
+network-clock: $(B)/t_network_clock
+	$(B)/t_network_clock
+peanuts-host: network-clock
+$(B)/t_network_clock: t_network_clock.c ../hle_time.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(PN_ASIF) -I.. $(GINC) -o $@ t_network_clock.c -lpthread
 $(B)/t_peanuts_time: t_peanuts_time.c ../hle_time.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-unused-function $(PN_ASIF) -I.. $(GINC) -o $@ t_peanuts_time.c -lpthread
 $(B)/t_peanuts_nroarena: t_peanuts_nroarena.c ../loader.c ../hle.h ../dm.h $(GAME_H) | $(B)
