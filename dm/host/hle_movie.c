@@ -10,6 +10,7 @@
 #include "vpx/vp8dx.h"
 #include "hle_movie_avc.h"   // H.264 on VideoToolbox
 #include "hle_movie_yuv.h"   // md_nv12 / md_rgba, shared with hle_codec_video.c
+#include "hle_movie_probe.h" // trace-only visible NV12 ranges
 #if PLAT_APPLE
 #include <AudioToolbox/AudioToolbox.h>   // AAC
 #else
@@ -1041,6 +1042,14 @@ HLE_FORCE("_ZN5movie7Decoder15GetOutputBufferEiPNS_6BufferE", "movie decoder: ge
     if (d->out[i].pic && d->out[i].frm) memcpy(p, d->out[i].frm, need);
     else { memset(p, 16, (size_t)stride * slice); memset(p + (size_t)stride * slice, 128, need - (size_t)stride * slice); }
     G.set_range(buf, 0, (int)need);
+    // Trace only the first four output calls and powers of two; never dump game pixels.
+    unsigned long probe_n = d->ncall[12] + 1;
+    if (d->fmt == MD_FMT_NV12 && md_trace_all() && (probe_n <= 4 || !(probe_n & (probe_n - 1)))) {
+        md_nv12_ranges ranges;
+        if (md_probe_nv12(p, need, w, h, stride, slice, &ranges))
+            LOG("[movie] NV12 probe decoder %p output %d call %lu: Y %u..%u U %u..%u V %u..%u, stride %d slice %d", (void *)d, i, probe_n,
+                ranges.lo[0], ranges.hi[0], ranges.lo[1], ranges.hi[1], ranges.lo[2], ranges.hi[2], stride, slice);
+    }
     MD_TRACE(d, 12, "GetOutputBuffer index %d → %zu bytes%s", i, need, d->out[i].pic ? "" : " (black frame)");
     return 0;
 }

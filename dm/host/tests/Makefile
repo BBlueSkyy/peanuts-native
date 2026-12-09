@@ -373,6 +373,9 @@ run: $(B)/t_movie_vpx
 run: $(B)/t_codec_video
 run: $(B)/t_movie_avc
 run: $(B)/t_movie_vui   # PEANUTS(upstream-candidate): nv12-colorspace from the SPS (movie_vui.h)
+run: $(B)/t_movie_probe
+$(B)/t_movie_probe: t_movie_probe.c ../hle_movie_probe.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ t_movie_probe.c
 $(B)/t_movie_vui: t_movie_vui.c ../movie_vui.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -o $@ t_movie_vui.c
 $(B)/t_movie_avc: t_movie_avc.c ../hle_movie.c ../hle_movie_avc.c ../hle_movie_avc.h $(GAME_H) ../gen/vpx/libvpx.a | $(B)
