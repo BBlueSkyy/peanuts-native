@@ -2,7 +2,7 @@
 
 ## Status
 
-Experimental bring-up for 1.0.0 (v0) and 1.0.3 (v196608), not on the release list. Neither Prepare nor gameplay has been verified. Preserve original frame pacing; no per-build executable cuts or shared translator changes.
+Experimental bring-up for 1.0.0 (v0) and 1.0.3 (v196608), not on the release list. The owner reports successful Prepare and gameplay of v196608 on Moto G100 / Android 12, with black cutscenes. Base remains untested. Preserve original frame pacing; no per-build executable cuts or shared translator changes.
 
 ## Builds
 
@@ -29,6 +29,14 @@ Four ARC v7 files under nativeNXx64/sa/NX_64/ were supplied in both versions. Ea
 ## Prepare
 
 Use the existing shader_scan full mode, as for Constance, to derive all four tables from the installed game and require complete local shader-library coverage. No partial survey map is shipped as an authoritative table. The current MT Framework ARC/SPK reader is the candidate; no shared shader-chain edits are necessary at this stage.
+
+## Device findings (v196608)
+
+Two logs from Moto G100 show H.264 output via OMX.qcom.video.decoder.avc (1920x1088 storage cropped to 1920x1080, NV12, BT.709 limited). The host returns tight 3,110,400-byte frames; replay reports buffer-to-texture copies into 1920x1080 format 0x1 and 960x540 format 0xd. This does not establish the pixels or shader bindings are correct. Original main reads width, height, crop, nv12-y-stride, nv12-y-offset, nv12-uv-offset and nv12-colorspace (v196608 main+0xce48d0). The existing host provides these keys. No guessed color-space override or transfer workaround is applied.
+
+The existing DM_MOVIE_TRACE now also logs bounded sampled Y/U/V ranges of CPU-mode NV12 output, before it is consumed by the guest. This diagnostic does not change the pixels. Compare with a pass dump (DM_NVN_PASSDUMP, DM_NVN_PASSDUMP_ALL) and shader-specific texture stats if samples vary. The probe was tested locally on padded black/varied NV12 buffers and rejected truncated or invalid geometry under ASan/UBSan.
+
+The second device run with DM_VK_PSO_ASYNC=0 still reports background shader-part compilation (the separate prewarm path). Gameplay reaches 60 FPS in some scenes; GPU timing alone does not isolate the cause of slower scenes. Compare warm-cache runs in the same scene with prewarm disabled separately, then investigate wait/descriptor costs. No performance or movie fix is claimed.
 
 ## Open
 
