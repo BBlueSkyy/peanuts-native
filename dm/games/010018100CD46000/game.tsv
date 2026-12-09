@@ -1,0 +1,31 @@
+# PEANUTS: experimental Resident Evil 5 profile; both versions untested on Android.
+title_id	010018100CD46000
+program_id	010018100CD46000
+name	Resident Evil 5
+ipa	ResidentEvil5.ipa
+app_category	public.app-category.action-games
+
+# ---- Versions ----
+build	v0	1.0.0	main=ebffdb223149a725a93cd9b60979f6aa	subsdk0=b9c00c0216af9b5b7f958ddbd25271c8	sdk=b2872a7bcc589969fb7afb8e372414e4
+build	v196608	1.0.3	main=4e46401bf2fe53a44b69cc07fd951fe6	subsdk0=b9c00c0216af9b5b7f958ddbd25271c8	sdk=b2872a7bcc589969fb7afb8e372414e4
+package	v196608
+shader_versions	v0 v196608
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	nativeNXx64/sa/NX_64/root.arc
+
+# ---- Memory ----
+# Both NPDMs declare zero system resource. Initial non-VA heap layout; not a measured heap requirement.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+# Leave mem_used at the existing default until rewritten module extents are measured.
+
+# ---- Shader split ----
+# The ARC-only survey is not a complete official split. Generate all four tables from the installed dump.
+shader_scan	full
+shader_groups	/nativeNXx64/=nativenxx64
+shader_note	MT Framework ARC v7 SPK shaders; complete local scan of each installed version
