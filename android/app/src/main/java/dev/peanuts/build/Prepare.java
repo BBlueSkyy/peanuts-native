@@ -181,6 +181,24 @@ final class Prepare {
         if (!rid.isEmpty()) id = rid;
         File dumpR = (File) Upstream.get(r, "dump");
         long version = ((Number) Upstream.get(r, "version")).longValue();
+        Object moduleIds = Upstream.get(r, "buildIds");
+        // The module map is ordered by module name, not by discovery order.
+        java.util.TreeMap<String, String> checkedIds = new java.util.TreeMap<>();
+        if (moduleIds instanceof java.util.Map<?, ?>) for (java.util.Map.Entry<?, ?> e : ((java.util.Map<?, ?>) moduleIds).entrySet())
+            checkedIds.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));
+        CapturedShaderInputs.Snapshot captures = CapturedShaderInputs.sync(Upstream.workOf(dump, id),
+                id + ":" + version + ":" + checkedIds, Upstream.captureEnvironment(c, id));
+        if (captures.otherBuildSources > 0) log("prepare: captured shader folder belongs to another executable build; its files are not imported for this version (use a separate capture folder)");
+        if (captures.changed) {
+            log("prepare: new captured shader inputs (" + captures.files + " files); redoing split, shaders and pack");
+            if (existing != null && Upstream.jobVersion(existing) == version && Upstream.jobDump(existing).getPath().equals(dumpR.getPath())) {
+                if (!Upstream.jobState(existing).equals("done") || current(Upstream.jobPack(existing), dumpR, id)) {
+                    RuntimeShaders.reset(jf);
+                    existing = Upstream.jobRead(jf);
+                    firstRead = updatedOf(existing);
+                } else existing = null;   // keep the existing code/profile freshness checks before adoption
+            }
+        }
         Object job = null;
         if (reimported) existing = null;   // the job of the old game file: step 3 takes its pack over with the shaders to make again
         if (existing != null) {
@@ -194,7 +212,7 @@ final class Prepare {
             }
             if (same && (s.equals("running") || s.equals("paused") || s.equals("failed") || s.equals("pending"))) job = existing;   // resumed where it stopped
             else if (same && s.equals("done") && Upstream.jobPack(existing).isDirectory() && Upstream.packRead(Upstream.jobPack(existing)) != null
-                    && current(Upstream.jobPack(existing), dumpR, id) && !noOrig(Upstream.jobPack(existing))) {   // (a pack an app update left behind is redone below: step 3; so is one without main.orig.bin)
+                    && !captures.changed && captures.inPack(Upstream.jobPack(existing)) && current(Upstream.jobPack(existing), dumpR, id) && !noOrig(Upstream.jobPack(existing))) {   // (a pack an app update left behind is redone below: step 3; so is one without main.orig.bin)
                 // already prepared by an earlier run: the game only needs listing
                 p.on(percent.prepared(SystemClock.elapsedRealtime()), "Already built");
                 Upstream.addGame(c, existing);
@@ -224,7 +242,7 @@ final class Prepare {
                 // ...and both when a newer build kit changed what a build reads (a fix of the game's tables or patches, Kits.fix): the job places the new kit,
                 // and the rewrite and the shaders keep what did not change (rewrite_reuse, shader_reuse)
                 boolean kitFix = Kits.FIX_BUILD.equals(Kits.fix(c, id, packDir));
-                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitFix, sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitFix;
+                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitFix, sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitFix || captures.changed || !captures.inPack(packDir);
                 job = Upstream.jobAdopt(r, packDir, code, sh);
                 Upstream.jobSave(job);
                 Upstream.jobRemember(c, Upstream.jobFile(job));
@@ -308,6 +326,7 @@ final class Prepare {
                 Object j = Upstream.jobRead(file);
                 note(Upstream.jobPack(j), o);
                 Upstream.addGame(c, j);
+                if (RuntimeShaders.failed(file)[0] == 0) captures.prepared(Upstream.jobPack(j));
                 return Upstream.jobPack(j);
             }
             if (state.equals("failed")) {

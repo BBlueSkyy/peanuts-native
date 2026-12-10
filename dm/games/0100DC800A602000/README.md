@@ -12,8 +12,45 @@ The official `shader_split.py` generated all four tables from the provided cache
 
 ## Remaining validation
 
-- Both main modules contain complete GLSL sources and import glslcCompile. The static split reports no captured runtime GLSLC outputs. NXNative records 828 stages with additional captures on the update. The existing Android automatic capture detector needs known `/glslc_capture/` keys, which are not available here. Do not fabricate keys or assume runtime coverage. A device capture/rebuild path must be validated if new shaders are requested. Initial onboarding and inline keyboard behavior also require testing.
+- Both main modules contain complete GLSL sources and import glslcCompile. The static split reports no captured runtime GLSLC outputs. NXNative records 828 stages with additional captures on the update. Android's automatic boot-capture detector still depends on known `/glslc_capture/` rows, which the shipped survey does not have. Manual capture ingestion and local translation are now covered in [the base shader follow-up](#captured-base-shaders-and-the-black-3d-scene); runtime completeness, update onboarding and reload persistence still need device coverage. Do not fabricate shader keys.
 - No DLC support claim is made. Recovered update logs report a missing High Res Car Textures DLC file; those runs do not validate that DLC.
+
+## Captured base shaders and the black 3D scene
+
+Status: missing live variants confirmed and capture ingestion corrected; the rebuilt library still needs a Moto G100 gameplay check. The owner confirms the keyboard correction works and supplied a base race screenshot with the entered name, working HUD/minimap/timers and 30 FPS over a black 3D scene. Reload persistence and a separate fresh-profile update check are not established by that screenshot.
+
+The `bc7b6dcb752d` log `0100DC800A602000-20261210-181431.log` records vertex `7046c45e4c3bf628` missing at line 1768, before the first mode change at 1820. This is distinct evidence from the older mode-switch trace that stopped recording draws. Before switching, the new run still reports substantial replay draw workloads, zero failed graphics pipelines and zero draws skipped waiting for asynchronous pipelines, with no Vulkan/device-loss error. Those workload counters do not prove every draw was submitted: `VKA_BAD_MISSING` rejects a draw before pipeline binding. The screenshot demonstrates that presentation and HUD drawing continue, not that the scene targets contain valid pixels.
+
+The owner's `GRID-v0-shaders.zip` supplies two complete pairs. Their controls declare GPU code 1.15 and their own 0x850-byte length. Hashing each complete control/code pair reproduces its file key exactly; the records are not stale or truncated.
+
+| Key | Payload sizes | Established shader role and limit |
+| --- | --- | --- |
+| `1828526ca784a4da` | control 2,128 bytes; code 4,096 bytes | Fragment image-filtering program: uses fragment coordinates, one 2D combined texture/sampler and uniform slot 0, with green-channel gathers, neighborhood/contrast operations and directional sampling characteristic of FXAA. It writes color target 0. The exact bound render target, quality preset and draw order require a frame trace; the shader alone does not supply them. |
+| `7046c45e4c3bf628` | control 2,128 bytes; code 3,072 bytes | Geometry vertex program, with seven vertex attribute locations and uniform slots 0/1/2; it writes clip position and multiple varyings. It is not a covering-triangle compositor vertex shader. The static cache's nearest variant is `f5d3c49804e87bd8`; the live program changes three uniform reads in slot 0 from vec4 index 11 to index 3 (byte offsets 176 to 48). |
+
+The two vertex variants differ in three instruction bytes and 24 control bytes at `+0x7d0..+0x7e7`; their constant segment is identical. Translation independently exposes exactly the three different uniform accesses. Aliasing the live key to the cached shader would read the wrong data. No alias, masked shader key, fixed uniform remap, skipped pass or driver workaround is introduced. The pixel dump has no code-identical static-cache shader either. Missing entries are a proven reason for these programs' draws to be omitted, but only a fresh phone run can establish whether importing them fully resolves the black scene.
+
+### Translation and byte comparison
+
+The pinned translator DLL fingerprints and embedded source match the repository's lock and source. The unchanged Android chain is `04a530d214c6`, with common chain `f36b2a1bcf19`; Android answers use subgroup 64 and storage-buffer alignment 64, as in the device log. SPIRV-Tools validates the complete generated libraries for Vulkan 1.3.
+
+| Private base input set | Shaders | Modules | Result |
+| --- | ---: | ---: | --- |
+| Static cache/main | 819 | 912 | all translated and validated |
+| Same inputs plus the two device pairs, staged by the production Java helper | 821 | 915 | all translated and validated; all 912 old modules byte-identical; exactly three new modules (the vertex and two fragment variants) |
+| Same inputs plus both device pairs and the earlier independently reproduced stock-program GLSLC output | 823 | 917 | all translated and validated |
+
+The focused regression run passed 125 tests, including 23 capture-input checks, the native keyboard fixture (90 inline and 29 non-inline checks with UBSan), the captured startup-stack layout, split/pack version handling and documentation. All 541 launcher Java sources, including PackService, compiled against the Android API. No full native/graphics suite or new phone run is claimed.
+
+The last set covers all four keys seen in the log. The two stock-program keys `0f1427177faa6f9c` / `78348115f3b22378` were reproduced in the earlier isolated base-GLSLC probe, including a byte-identical repeat. They were not in this device ZIP. The production correction uses the player's own files; no reconstructed output, shader binary or Vulkan library is shipped in the APK or repository. An absent `GRID-v0-glslc` folder does not invalidate the two valid NVN pairs.
+
+### Apply the capture inputs on Android
+
+The generic [captured-input correction](../../../docs/reference/shaders.md#captured-nvn-variants-supplied-to-android-prepare) reads the game's Extra environment when Prepare is explicitly started. Select **base v0 first**, retain the `DM_NVN_SHDUMP` line pointing to the exported folder (or `DM_NVN_SHDUMP_DIR` pointing to it), install the corrected APK and start Prepare. The folder must contain the `.ctl` and `.code` files, not only their ZIP. New inputs invalidate split/shaders/pack even if the old pack was ready; code, shader chain, memory profile, pacing and save data are preserved. Imported copies remain available after removing the diagnostic settings. A different executable build ignores that already associated export folder; use a separate folder when capturing the update.
+
+The profile's survey tables remain unchanged: the normal full scan builds a private profile for the actual dump and adds valid captures to it. Targeted/full/resumed parsing and hash validation remain the same. Captured inputs are opt-in; no investigative frame logging is enabled by default. The new helper logs only the presence of new inputs or a source belonging to another executable. No CPU/GPU/FPS gain is claimed.
+
+No system-driver or Turnip run of this correction was performed locally. After Prepare, test the base race **before** changing operation mode, then both toggle directions and the update. Until the scene is visible on Moto G100, this remains a corrected input path and validated shader build, not a device-confirmed resolution of the black scene. Texture contents, target lifetimes, synchronization and any remaining base-only composition failure remain unproven if black persists.
 
 ## Android gameplay and optional frame cap
 
@@ -91,7 +128,7 @@ The old host delivered only the typed string, then returned state 1 from the ver
 
 Line 1163 already reports atomic save commit #1 with 34 writes, **before** name entry. No later commit or filesystem error is logged after `OK 'kappa'`. This demonstrates that the mounted save can persist earlier writes, not that a new player profile was completed. No filesystem corruption or persistence defect is established; no save-service code is changed.
 
-The missing stages `0f1427177faa6f9c` (vertex) and `78348115f3b22378` (fragment) at lines 1208-1209 are a real, separate rendering coverage gap. Neither key is in the current shader tables. `vka_prog_shaders` marks missing stages while resolving the Vulkan library; that path cannot supply the missing keyboard acknowledgement or visible state. Conversely, the keyboard correction does not supply their GPU code and cannot guarantee that the next UI is fully visible. The log contains keys, not control/code payloads; their precise visual role is unproven. GRID also compiles GLSL at runtime; a relationship to those exact stages needs a capture, not an invented table row or substitution. Existing `DM_GLSLC_CAPTURE` / `DM_NVN_SHDUMP` diagnostics can collect outputs/control-code if a subsequent run still requests them; they are not enabled by default here. No shader, chain, Prepare or profile input is changed.
+The missing stages `0f1427177faa6f9c` (vertex) and `78348115f3b22378` (fragment) in that earlier log are a separate rendering gap; Vulkan lookup cannot supply a missing keyboard callback or state. The later [captured base shader follow-up](#captured-base-shaders-and-the-black-3d-scene) establishes their runtime origin with exact compiler output, validates all four observed keys and adds manual capture ingestion to Prepare. None of that changes the keyboard protocol or invents replacement shaders. Diagnostic capture remains opt-in.
 
 ### Validation boundary
 
@@ -105,3 +142,4 @@ On Moto G100, use a separate test user's empty save without deleting or overwrit
 
 - [Thread stacks placed at random in the stack region](../../../docs/reference/memory.md#thread-stacks-placed-at-random-in-the-stack-region).
 - [Inline keyboard opening response and visible state](../../../docs/reference/services.md#inline-keyboard-opening-response-and-visible-state).
+- [Captured NVN variants supplied to Android Prepare](../../../docs/reference/shaders.md#captured-nvn-variants-supplied-to-android-prepare).

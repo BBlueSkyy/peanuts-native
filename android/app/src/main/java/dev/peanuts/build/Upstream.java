@@ -77,6 +77,10 @@ final class Upstream {
         return call(k("DumpCheck"), null, "check", new Class<?>[] {File.class, boolean.class, boolean.class}, dump, needFree, anyBuild);
     }
 
+    static String captureEnvironment(Context c, String titleId) throws ReflectiveOperationException {
+        return (String) call(k("Prefs"), null, "gameEnv", new Class<?>[] {Context.class, String.class}, c, titleId);
+    }
+
     static File workOf(File dump, String titleId) throws ReflectiveOperationException {
         return (File) call(k("DumpCheck"), null, "workOf", new Class<?>[] {File.class, String.class}, dump, titleId);
     }

@@ -2,6 +2,8 @@
 
 ## Follow-up after the base v0 retest
 
+The owner later supplied hash-valid NVN pairs for the two remaining base keys. Their roles, the geometry variant's three changed uniform accesses, complete SPIR-V validation, the unchanged 912 common modules and generic Android Prepare capture ingestion are recorded in the [captured base shader note](../../dm/games/0100DC800A602000/README.md#captured-base-shaders-and-the-black-3d-scene). A device run of the corrected Prepare/library remains pending; this does not close the black-scene or live-switch investigation.
+
 The later `f7c10d59` trace reaches new-profile naming. Its missing inline-keyboard opening response and visible/hidden transition, independent base/update callback analysis, save/shader boundaries and pending fresh-save device validation are recorded in the [new-profile note](../../dm/games/0100DC800A602000/README.md#new-profile-name-entry). The original audit below predates that evidence and the shared HLE correction.
 
 The later `a07b8c19` base-device trace and matching ExeFS establish a preexisting stack-region capacity defect. The profile correction, native regression, comparison with earlier revisions and remaining device validation are recorded in the [current game note](../../dm/games/0100DC800A602000/README.md#base-v0-startup-stack-exhaustion). The audit below is the earlier snapshot; its statements about unchanged memory and unavailable base evidence apply to that audit, before this follow-up.
