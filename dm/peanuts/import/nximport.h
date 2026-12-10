@@ -84,6 +84,11 @@ NXIMPORT_API int nximport_nup_extract(const char *nup, const char *path, const c
 NXIMPORT_API int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_inputs, const char *base_title_id,
                                         void (*progress)(void *user, const char *step, long long done, long long total), void *user);
 
+// Extract one matching offline HtmlDocument from an uncompressed base/update pair
+// into an empty, caller-owned private directory. Version is the selected CNMT version.
+NXIMPORT_API int nximport_extract_html(const char *out_dir, const char *base_file, const char *update_file,
+                                       const char *title_id, unsigned version, const char *page);
+
 // Direct read-only handle over an encrypted NSP/XCI RomFS ("nsp:<file>[|<file>...]" or "nsp:<file>|aoc/<index>"),
 // used by Python tools (dm/peanuts/nsp_romfs.py via ctypes) and Java RomfsCheck without creating a .nup.
 typedef struct NxRomfs NxRomfs;
