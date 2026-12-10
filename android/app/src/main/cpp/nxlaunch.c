@@ -80,6 +80,7 @@ void nxhost_fps_decouple_set(int on);
 void nxhost_fps_hold60_set(int on);   // hle_fpslock.c: a steps framework held at one step a frame at the cap of 60, live from the in-game panel   // hle_fpslock.c: sead's controller at the measured rate, live from the in-game panel
 #pragma weak nxhost_text_input_callback
 #pragma weak nxhost_user_select_callback
+#pragma weak nxhost_web_callback
 #pragma weak nxhost_ctrl_callback
 #pragma weak nxhost_ctrl_state
 #pragma weak nxhost_ctrl_button
@@ -277,6 +278,38 @@ static void user_select_setup(JNIEnv *env) {
     nxhost_user_select_callback(user_select, NULL);
 }
 
+// The synchronous offline web applet uses the same attached shim thread as the keyboard.
+static jclass g_web_class;
+static jmethodID g_web_ask;
+typedef struct { const char *path; int reason; } web_req;
+static void *web_thread(void *p) {
+    web_req *q = p;
+    JNIEnv *env = NULL;
+    JavaVMAttachArgs args = {JNI_VERSION_1_6, "nxweb", NULL};
+    if ((*g_vm)->AttachCurrentThread(g_vm, &env, &args) != JNI_OK) return NULL;
+    jbyteArray path = jbytes(env, q->path);
+    if (path) q->reason = (*env)->CallStaticIntMethod(env, g_web_class, g_web_ask, path);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); q->reason = -1; }
+    (*g_vm)->DetachCurrentThread(g_vm);
+    return NULL;
+}
+static int web_page(void *ctx, const char *path) {
+    (void)ctx;
+    web_req q = {path, -1};
+    pthread_t t;
+    if (pthread_create(&t, NULL, web_thread, &q)) return -1;
+    pthread_join(t, NULL);
+    return q.reason;
+}
+static void web_setup(JNIEnv *env) {
+    if (!nxhost_web_callback) return;
+    jclass k = (*env)->FindClass(env, "dev/nxnative/android/OfflineWeb");
+    jmethodID m = k ? (*env)->GetStaticMethodID(env, k, "ask", "([B)I") : NULL;
+    if (!m || (!g_vm && (*env)->GetJavaVM(env, &g_vm) != JNI_OK)) { (*env)->ExceptionClear(env); return; }
+    g_web_class = (*env)->NewGlobalRef(env, k); g_web_ask = m;
+    if (g_web_class) nxhost_web_callback(web_page, NULL);
+}
+
 // ---- The controller applet's join screen (nxhost_ctrl_callback): the host says when it opens and ends, from the guest thread that waits on it; CtrlScreen.changed shows or
 // hides the screen on the UI thread and returns at once, on a thread of this shim attached for the call. The screen reads the state (Native.ctrlState) while it shows ----
 static jclass g_cs_class; static jmethodID g_cs_changed;
@@ -398,6 +431,7 @@ JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_start(JNIEnv *env, jclas
     program_setup(env); // PEANUTS: non-returning program handoff
     text_input_setup(env);
     user_select_setup(env);
+    web_setup(env);
     ctrl_setup(env);
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, HOST_STACK);
     pthread_t t; int r = pthread_create(&t, &a, host_thread, NULL); pthread_attr_destroy(&a);

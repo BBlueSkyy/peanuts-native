@@ -122,7 +122,7 @@ final class Profile {
     // The launcher's explicit pacing override: only for reviewed opt-in profiles, with no engine patch.
     List<String> fpsPresentLockEnv(int selected) {
         if (!fpsPresentLock || !optInPresentRate()) return Collections.emptyList();
-        boolean own = selected == FrameRateCaps.GAME_OWNED;
+        boolean own = selected == -2;   // Game owned, the stored cap value (also used by fpsRestart).
         return java.util.Arrays.asList("DM_FPSLOCKER_INTERVAL=" + (own ? 0 : 1),
                 "DM_PRESENT_INTERVAL=" + (own ? "game" : "display"), "DM_PRESENT_HZ=60", "DM_VSYNC_HZ=60",
                 "DM_FPS_TARGET=0", "DM_FPS_LIMIT=" + (own ? 0 : fpsMode(selected) == 30 ? 30 : 60));

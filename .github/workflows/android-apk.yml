@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/grid-autosport-support]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -86,6 +86,12 @@ jobs:
           # Include GRID only in its experimental branch, not the public release catalogue.
           if [[ "$GITHUB_REF" == "refs/heads/feat/grid-autosport-support" && ",$games," != *",0100DC800A602000,"* ]]; then
             games="$games,0100DC800A602000"
+          fi
+          # BioShock derives its tables during Prepare, without a release kit.
+          # Keep it in APKs whenever its source profile is present, including
+          # a later main integration; branches without the profile are unchanged.
+          if [[ -f ../../dm/games/0100AD10102B2000/game.tsv && ",$games," != *",0100AD10102B2000,"* ]]; then
+            games="$games,0100AD10102B2000"
           fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.1.11.1-consolidated -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key

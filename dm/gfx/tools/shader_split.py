@@ -4667,8 +4667,58 @@ def scan_file_in(args):
     finally:
         if large and LARGE_LOCK is not None: LARGE_LOCK.release()   # PEANUTS(upstream-candidate): large already implies the lock exists
 
+# PEANUTS(upstream-candidate): BioShock Remastered's v13 shader cache.
+# Record layout and NVN offsets from seedds/nxnative, shadercache_nx.
+def shadercache_nx(d, label):
+    """Read version 13: length-prefixed 32 KiB zlib blocks, then NVN graphics records.
+    The records cross block boundaries; join the blocks before probing their control
+    sections. Do not accept a partial stream or silently skip a damaged zlib block."""
+    version, count = field(d, '<II', 0, label)
+    # A mobile safety ceiling of 512 MiB decoded (known v13: 182,079,141 bytes).
+    if version != 13 or not 1 <= count <= 16384:
+        red(f'{label}: unsupported cache version {version} or block count {count}')
+    raw, at = bytearray(), 8
+    for i in range(count):
+        where = f'{label}: block {i} at {at:#x}'
+        stored, = field(d, '<I', at, where)
+        if not 8 <= stored <= 0x10000: red(f'{where}: invalid stored length {stored}')
+        body = span(d, at + 4, stored, where)
+        dec = zlib.decompressobj()
+        try: part = dec.decompress(body, 0x8001)
+        except zlib.error as e: red(f'{where}: invalid zlib stream ({e})')
+        if (not dec.eof or dec.unused_data or dec.unconsumed_tail
+                or not 1 <= len(part) <= 0x8000
+                or (i + 1 < count and len(part) != 0x8000)):
+            red(f'{where}: incomplete or oversized zlib block, or invalid raw length {len(part)}')
+        raw.extend(part)
+        at += 4 + stored
+    if at != len(d): red(f'{label}: trailing data after {count} blocks')
+    off, records = 0, 0
+    while (c := raw.find(CTL_MAGIC, off)) >= 0:
+        off = c + 4
+        if c + 0x880 > len(raw): break
+        n, = struct.unpack_from('<I', raw, c + 0x704)
+        start = c - n
+        if n < 0x40 or start < 16: continue
+        nctl, ncode = struct.unpack_from('<II', raw, start - 16)
+        if ncode != n or not 0x880 <= nctl <= 0x1000 or c + nctl > len(raw): continue
+        if raw[start:start + 4] != GFX_MAGIC: continue
+        ctl, code = bytes(raw[c:c + 0x880]), bytes(raw[start:c])
+        st = sph_stage(code)
+        if st is None or st == 'cs': red(f'{label}#NXBLK@0x{c:x}: invalid graphics stage {st}')
+        why = check(label, st, ctl, code)
+        if why: red(f'{label}#NXBLK@0x{c:x}: {why}')
+        records += 1
+        yield f'{label}#NXBLK@0x{c:x}', st, ctl, code
+    if not records: red(f'{label}: no NVN graphics records in version 13 cache')
+
+
 def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no archive reader took: read whole, decoded by its first bytes, then scanned
     d, kind = plain_blob(path, rel, head)   # PEANUTS: on-device split support — plain_blob factored out below for direct_file's reuse (see file header)
+    if os.path.basename(rel).lower() == 'shadercache.nx' and (
+            head[:4] == b'\x0d\0\0\0' or GAME.get('title_id', '') == '0100AD10102B2000'):
+        found.extend(shadercache_nx(d, '/' + rel))
+        return rel, uniq_keys(found), var_pairs(found), trees
     if kind == 'shn':   # PEANUTS: upstream's SHN! branch, through plain_blob
         found += shn_shaders(d, '/' + rel)
         return rel, uniq_keys(found), var_pairs(found), trees
@@ -5211,6 +5261,31 @@ def save(out, paths):
             if p and os.path.isfile(p): shutil.copyfile(p, os.path.join(d, 'final.' + os.path.basename(p)))
 # PEANUTS end
 
+# PEANUTS: the registered BioShock Remastered 1.0.2 has exactly two NVN
+# shader sources (nxnative's profile and the Moto G100 full scan agree).
+# Its older UE packages are not shader containers. Do not relax the full-scan
+# unreadable-file guard or apply this source inventory to other builds.
+def bioshock_source_inventory(title, main_ids, has_dlc):
+    return (title == '0100AD10102B2000'
+            and main_ids == ['d89ffaa2062e373d914d04bb73ca6c6f']
+            and not has_dlc)
+
+
+def bioshock_shader_sources(files):
+    selected = [(p, rel) for p, rel in files if rel == 'shadercache.nx']
+    if len(selected) != 1:
+        red(f'BioShock 1.0.2: expected one root shadercache.nx, found {len(selected)}')
+    return selected
+
+
+def bioshock_check_coverage(rows):
+    cache = sum(row[4].startswith('/shadercache.nx#NXBLK@') for row in rows)
+    main = sum(row[4] == 'main' or row[4].startswith('main#') for row in rows)
+    if (cache, main, len(rows)) != (20419, 8, 20427):
+        red(f'BioShock 1.0.2: shader inventory mismatch: cache {cache}/20419, main {main}/8, total {len(rows)}/20427')
+    print('BioShock 1.0.2: verified shader inventory: 20419 cache + 8 main = 20427', flush=True)
+
+
 def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
@@ -5282,6 +5357,11 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         name = os.path.basename(os.path.normpath(romfs))
         tag = 'aoc/' + (name.removesuffix('.img') if is_image(romfs) else name)
         files += sorted(((os.path.join(dp, f), tag + '/' + posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])   # by the '/' path: the same order on every system
+    bioshock_known = bioshock_source_inventory(GAME.id, [build_id(m) for m in main_v], bool(dlc_v)) if GAME.id == '0100AD10102B2000' else False
+    if bioshock_known:
+        selected = bioshock_shader_sources(files)
+        print(f'BioShock 1.0.2: scanning the verified shader source (1 of {len(files)} RomFS files) and main', flush=True)
+        files = selected
     zdicts = {k: v for r in romfs_v + dlc_v for k, v in zs_dicts(r).items()}   # Tears of the Kingdom's zstd dictionaries (zs_dicts)
     J = int(os.environ.get('J', '8'))
     rd = os.environ.get('DM_SPLIT_RESUME')   # the phone's split (PackService): kept results from a stopped run
@@ -5332,6 +5412,11 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         stage(f'reading all {len(files):,} of the game\'s files')
         cd = (os.path.join(rd, 'full') if targeted else rd) if rd else None
         out = split_tables(list(results), big, todo, dumps, J, common, zdicts, scan_cache(cd, scan_digest(inputs, big + todo + mains)) if cd else None)
+    if bioshock_known and not out['bad']:
+        try: bioshock_check_coverage(out['rows'])
+        except SystemExit:
+            if out.get('payloads'): out['payloads'].close()
+            raise
     if GAME.get('shader_coverage', '') == 'partial' and out['bad']:
         if out.get('payloads'): out['payloads'].close()
         red(f'full shader scan left {len(out["bad"])} unreadable file(s): {out["bad"][0]}')

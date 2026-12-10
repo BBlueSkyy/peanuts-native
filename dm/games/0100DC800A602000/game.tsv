@@ -1,4 +1,4 @@
-# GRID Autosport: provisional Android profile; device validation pending.
+# GRID Autosport: experimental multiversion Android profile; see README.md for validation limits.
 # Update configuration from seedds/nxnative; base identity from supplied NSOs.
 # Base memory layout and runtime capture still need validation.
 title_id	0100DC800A602000

@@ -10,6 +10,7 @@ public final class Native {
     public static native int    icon(String file, String titleId, String outPng);     // titleId null = the first title with an icon
     public static native int    writeNup(String out, String[] inputs, String baseTitleId, long update, String[] without, Progress cb);   // update: -1 every one, 0 none, else only this version; without: add-ons left out (dev.peanuts.build.FileChoice)
     public static native int    extractExefs(String outDir, String[] inputs, String baseTitleId, Progress cb); // direct NSP/XCI: extracts ExeFS + writes nsp-direct.tsv (zero RomFS copy)
+    public static native int extractHtml(String out, String base, String update, String titleId, long version, String page);
     public static native byte[] readRomfsFile(String spec, String relPath, int maxBytes); // direct NSP/XCI: one-shot read for RomfsCheck
     public static native int    firmwareFonts(String firmwareDir, String outDir);     // writes <outDir>/standard.ttf and nintendo_ext.ttf
     public static native String lastError();
