@@ -1,5 +1,9 @@
 # GRID Autosport technical review - 2026-12-10
 
+## Follow-up after the base v0 retest
+
+The later `a07b8c19` base-device trace and matching ExeFS establish a preexisting stack-region capacity defect. The profile correction, native regression, comparison with earlier revisions and remaining device validation are recorded in the [current game note](../../dm/games/0100DC800A602000/README.md#base-v0-startup-stack-exhaustion). The audit below is the earlier snapshot; its statements about unchanged memory and unavailable base evidence apply to that audit, before this follow-up.
+
 ## Decision
 
 Keep the existing multiversion support and optional 30/60 FPS presentation controls. Integrate current main, fix the two proven integration-test failures and reconcile the notes with recovered evidence. No rendering, memory, HLE, shader translation or performance algorithm is changed by this review. The FPS helper loses an unnecessary Java compilation dependency without changing its values. No CPU, GPU or RAM improvement is claimed.

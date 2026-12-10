@@ -1,6 +1,6 @@
 # GRID Autosport: experimental multiversion Android profile; see README.md for validation limits.
 # Update configuration from seedds/nxnative; base identity from supplied NSOs.
-# Base memory layout and runtime capture still need validation.
+# Base startup stack exhaustion: see README.md; runtime capture remains unverified.
 title_id	0100DC800A602000
 program_id	0100DC800A602000
 name	GRID Autosport
@@ -13,9 +13,11 @@ shader_versions	v0 v655360
 modules	main subsdk0 subsdk1 sdk
 romfs_marker	resources/nvn_shader_cache/nvn_shader_cache
 zip_store	.bdl:.bfttf:.dat:.db:.jpk:.nfs:.png:.vis:.webm:.metallib
-mem_reserve	0x100000000
+# Reserve Horizon's 2 GiB stack region; grow VA equally to preserve the 3.25 GiB heap.
+# v0's randomized 8 MiB stacks fragment the former 256 MiB region before boot completes.
+mem_reserve	0x170000000
 mem_alias	0x10000000
-mem_stack	0x10000000
+mem_stack	0x80000000
 app_pool	0xCD500000
 sys_resource	0x0
 depth_mode	zero
