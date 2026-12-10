@@ -51,14 +51,15 @@ static void vka_rp_end(void) {}
 #define VK_QUERY_RESULT_WITH_AVAILABILITY_BIT 2
 typedef int VkResult;
 enum { OQ_N=8, OQ_RB=4 };
-static uint64_t samples[OQ_N];
+static uint64_t samples[OQ_N], available[OQ_N];
+static VkResult query_status;
 static struct { int dev; } V;
 static VkResult get(int dev,int pool,uint32_t first,uint32_t count,size_t size,void *out,size_t stride,int flags) {
     (void)dev;(void)pool;(void)flags;
     assert(size==count*16 && stride==16 && first+count<=OQ_N);
     uint64_t *v=out;
-    for(uint32_t i=0;i<count;i++){v[2*i]=samples[first+i];v[2*i+1]=1;}
-    return 0;
+    for(uint32_t i=0;i<count;i++){v[2*i]=samples[first+i];v[2*i+1]=available[first+i];}
+    return query_status;
 }
 static void reset(int dev,int pool,uint32_t first,uint32_t count) {
     (void)dev;(void)pool;
@@ -76,6 +77,7 @@ static struct {
             "static void counter_publish(uint64_t", "static void oq_done(const pop"))
         c += r'''
 int main(void) {
+    for(unsigned i=0;i<OQ_N;i++) available[i]=1;
     uint64_t record[2]={99,0};
     uint64_t address=(uint64_t)(uintptr_t)record;
     // The first report defines a baseline even without ResetCounter.
@@ -107,6 +109,22 @@ int main(void) {
     assert(oq_report(address,1) && queued[4].mode==1);
     oq_done(&queued[4],104);
     assert(record[0]==4 && record[1]==104);
+    // A segment can wrap around the pool and must return every slot once.
+    // Six query slots after slot 3 span [4,8) and [0,2), across submissions.
+    for(unsigned i=0;i<OQ_N;i++) samples[i]=2;
+    g_oq_head=10; g_oq_lost=3;
+    assert(oq_report(address,1) && queued[5].q0==4 && queued[5].q1==10);
+    oq_done(&queued[5],105);
+    assert(record[0]==19 && record[1]==105);
+    assert(atomic_load(&g_oq_ready)==OQ_N+10);
+    // Unavailable results and driver errors stay conservatively visible.
+    samples[2]=999; available[2]=0; g_oq_head=11;
+    assert(oq_report(address,1)); oq_done(&queued[6],106);
+    assert(record[0]==20 && atomic_load(&g_oqs_unav)==1);
+    query_status=-1; g_oq_head=12;
+    assert(oq_report(address,1)); oq_done(&queued[7],107);
+    assert(record[0]==21 && atomic_load(&g_oqs_unav)==2);
+    assert(atomic_load(&g_oq_ready)==OQ_N+12);
     // Check field layout, aligned release publication and unaligned fallback.
     uint64_t raw[3]={0};
     unsigned char *bytes=(unsigned char*)raw;

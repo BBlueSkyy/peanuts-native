@@ -49,7 +49,7 @@ One row per profile; the notes are each profile's `README.md`.
 
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
-| [BioShock Remastered](0100AD10102B2000/README.md) | `0100AD10102B2000` | 1.0.2 | 9 | Unreal Engine 3 | NVN <!-- PEANUTS: experimental Prepare; offline HTML applet pending; device unverified --> |
+| [BioShock Remastered](0100AD10102B2000/README.md) | `0100AD10102B2000` | 1.0.2 | 9 | Unreal Engine 3 | NVN <!-- PEANUTS: Moto G100 gameplay and saving reported; 60 FPS experimental --> |
 | [Constance](010030B01DC52000/README.md) | `010030B01DC52000` | 1.0.3 / 1.1.2.18259 | 20.5.27 | Unity 6000.0.61f1 IL2CPP | NVN |
 | [Assassin's Creed: The Rebel Collection](010044700DEB0000/README.md) | `010044700DEB0000` | 1.0.0 (base) | 8.2.0 | Anvil/Scimitar | NVN <!-- PEANUTS: experimental profile; Android unverified --> |
 | [Outlast 2](0100DE70085E8000/README.md) | `0100DE70085E8000` | 1.0.0 (base) | 4.4.1 | Unreal Engine 3 | NVN <!-- PEANUTS: experimental, device untested --> |

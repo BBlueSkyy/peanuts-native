@@ -1,4 +1,4 @@
-# Experimental Android Prepare profile for BioShock Remastered (update 1.0.2 = v65536). Not device validated.
+# Android profile for BioShock Remastered (update 1.0.2 = v65536). Stock gameplay and saving reported on Moto G100; 60 FPS remains experimental.
 # Format: see dm/games/README.md; bring-up and measurements in README.md beside this file
 # Blind Squirrel's Unreal Engine 3 port of Irrational's BioShock, SDK 9, NVN. Modules main (16 MB) and sdk (5.3 MB); rtld is replaced by the host.
 # The shaders are the RomFS's own cache, shadercache.nx (shader_split.py shadercache_nx): 5,557 zlib blocks joined, 20,419 keys; 8 more come from main (Phyre).
