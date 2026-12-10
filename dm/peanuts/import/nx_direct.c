@@ -318,8 +318,6 @@ static int html_from_title(const NxTitle *t, const NxTitle *base_title, const ch
     int sec = nx_nca_find_section(&doc, NX_FS_ROMFS);
     if (sec < 0) { nx_err("HtmlDocument %s: no readable RomFS section", doc.id); goto done; }
     patch = doc.sec[sec].crypt_type == 4;
-    fprintf(stderr, "nximport: HtmlDocument %s v%u section %d encryption %d hash %d%s\n",
-            doc.id, t->version, sec, doc.sec[sec].crypt_type, doc.sec[sec].hash_type, patch ? " (BKTR)" : "");
     if (!crypt_supported(&doc, sec, 1, "HTML document")) goto done;
     if (patch) {
         int found = html_open_title(base_title, &base_doc);

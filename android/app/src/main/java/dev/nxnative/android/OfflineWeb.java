@@ -117,7 +117,6 @@ final class OfflineWeb {
         r.url = Uri.parse(ORIGIN).buildUpon().encodedPath("/" + rel.getEncodedPath())
                 .encodedQuery(rel.getEncodedQuery()).encodedFragment(rel.getEncodedFragment()).build().toString();
         r.iconFont = new File(a.getFilesDir(), "fonts/" + GameFonts.EXT);
-        Native.note("web: showing offline document " + page);
     }
 
     private static boolean safeRelative(String p) {
@@ -159,7 +158,7 @@ final class OfflineWeb {
         (function(){
           var assigned={}, footer=null, sending=false;
           if (window !== window.top) return;
-          function closeWith(r){console.info('offline applet close requested: '+r);window.location.assign('/__dm_end/'+r);}
+          function closeWith(r){window.location.assign('/__dm_end/'+r);}
           function nop(){}
           // Browser Gamepad API standard layout: the right-hand face button
           // (Switch A) is index 1. Keep a stable pad and hold virtual presses
@@ -169,7 +168,7 @@ final class OfflineWeb {
             timestamp:performance.now(),axes:[0,0,0,0],buttons:Array.from({length:17},function(){return {pressed:false,touched:false,value:0};})};
           var release={}, pollSeen=false;
           function readPads(){
-            if(!pollSeen){pollSeen=true;console.info('offline applet Gamepad API polled');}
+            if(!pollSeen){pollSeen=true;}
             return [pad,null,null,null];
           }
           var padAvailable=false;
@@ -184,7 +183,6 @@ final class OfflineWeb {
             b.pressed=true;b.touched=true;b.value=1;pad.timestamp=performance.now();
             clearTimeout(release[i]);
             release[i]=setTimeout(function(){b.pressed=false;b.touched=false;b.value=0;pad.timestamp=performance.now();},240);
-            console.info('offline applet Gamepad button '+i+' pressed');
             return true;
           }
           window.addEventListener('load',function(){
@@ -271,7 +269,6 @@ final class OfflineWeb {
             window.scrollBy(dx,dy);
           }
           function invoke(k){
-            console.info('offline applet input: '+k);
             // Polling pages own their input and must not receive a duplicate
             // synthetic click. Non-polling documents retain keyboard navigation.
             if(pollSeen&&pulse(k))return;
@@ -377,7 +374,6 @@ final class OfflineWeb {
     private static void finish(Request r, int reason) {
         if (r.done) return;
         r.done = true; r.reason = reason;
-        Native.note("web: Android applet finished, reason " + reason);
         dispose(r);
         r.ended.countDown();
     }
@@ -390,7 +386,7 @@ final class OfflineWeb {
     }
     private static void sendKey(Request r, WebView w, String key) {
         if (r.web != w || r.done) return;
-        if (!r.loaded) { Native.note("web: input ignored before page loaded: " + key); return; }
+        if (!r.loaded) return;
         w.requestFocus();
         r.interacted = true;
         w.evaluateJavascript("window.__dmWebKey && window.__dmWebKey('" + key + "')", null);
@@ -432,12 +428,11 @@ final class OfflineWeb {
             w.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onConsoleMessage(ConsoleMessage message) {
                     String m = message.message();
-                    if (m.startsWith("offline applet ") || message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
                         Native.note("web: " + m.substring(0, Math.min(m.length(), 500)));
                     return true;
                 }
                 @Override public void onCloseWindow(WebView window) {
-                    Native.note("web: onCloseWindow loaded=" + r.loaded + " interacted=" + r.interacted);
                     if (r.web == window && r.loaded && r.interacted) finish(r, 4);
                 }
             });
@@ -445,7 +440,6 @@ final class OfflineWeb {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                     int end = ending(req.getUrl());
                     if (end >= 0) {
-                        Native.note("web: close navigation reason=" + end + " main=" + req.isForMainFrame() + " loaded=" + r.loaded + " interacted=" + r.interacted);
                         if (req.isForMainFrame() && r.web == view && r.loaded && r.interacted) finish(r, end);
                         return true;
                     }
