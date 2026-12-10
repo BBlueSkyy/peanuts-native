@@ -38,7 +38,7 @@ The verbose `DM_NVN_COUNT`, `DM_NVN_LOG`, `DM_NVN_FRAMES` and scripted mode chan
 
 ## Base v0 startup stack exhaustion
 
-Status: cause established and profile corrected; validation on Moto G100 pending.
+Status: cause established and profile corrected; the later `f7c10d59` Moto G100 trace reaches the profile-name screen. Race/gameplay regression coverage is still pending.
 
 `0100DC800A602000-20261210-121618.log` is a v0 run on commit `a07b8c19`, Moto G100, Android 12, Adreno 650, Turnip 26.3.0-R1-OneUI. The profile matches all four original module build IDs and the NPDM program ID; the log loads 819 shaders / 912 modules and a 3.4 MB library. The failure is after Prepare, while creating another worker thread.
 
@@ -64,8 +64,44 @@ The regression test `peanuts/tests/test_grid_stack_memory.py` replays the captur
 
 The runtime profile installed in the failed run comes from the bundled APK asset, with no mod profile override. Its memory fields are refreshed on APK update. Shader tables, chain versions and rewritten game code are unchanged; this pack does not require Prepare again solely for this memory correction. Custom mod/remote-kit profiles can override the bundled profile and are not validated by this run.
 
-Retest base v0 startup on Moto G100 and then the update. The separate live Docked/Handheld black-screen issue remains open; this startup correction makes no claim to resolve it.
+The later `0100DC800A602000-20261210-130049.log` identifies base v0 and `f7c10d593418`, passes startup and reaches name entry. This confirms progress beyond the old abort in that run, not update or full-game memory validation. The separate live Docked/Handheld black-screen issue remains open; this startup correction makes no claim to resolve it.
+
+## New-profile name entry
+
+Status: two HLE protocol defects established and corrected generically; creating and reloading a fresh save on Moto G100 is **not yet validated** for either build.
+
+The base log `0100DC800A602000-20261210-130049.log` reports `Initialize`, `Appear` with a 14-character limit and `OK 'kappa'` at lines 1204-1206. That last line records the native dialog result before the game's callbacks run; it is not an acknowledgement that the game accepted the name. Matching original base and update ExeFS were reused. Both explicitly select UTF-16 (`SetUtf8Mode(false)`), so this failure is not evidence of an SDK encoding mismatch.
+
+| Consumer check | Base v0, SDK 8.2.0 | Update v655360, SDK 15.3.2 |
+| --- | --- | --- |
+| Main build ID | `88accfc1cb2f53ea93b812481b8f054f` | `347a44223c9537a57b3938224174e509` |
+| Changed-string callback | `main+0x23c930`: first notification clears the opening flag at object offset `+0x6b` and is discarded; later notifications generate character events up to cursor `+0x3f8` | `main+0x13a9f28`: generates character events from the change in UTF-16 length `+0x3ec`; it does not share v0's first-notification discard |
+| Enter callback | `main+0x23ca60`: empty; typing must reach changed-string and confirmation remains in the game UI | `main+0x13aa0c4`: consumes text and length when its completion handler exists |
+| Keyboard-finished event | `Calc` call at `main+0x23cc0c`; visible states 2..5 set the latch at `+0xd8`, then state below 2 emits the finished event at `main+0x23cc80` | `Calc` call at `main+0x807c10`; visible states set the same latch at `main+0x807cac`, then state below 2 emits the finished event at `main+0x807d38` |
+
+The old host delivered only the typed string, then returned state 1 from the very first `Calc` after `Appear`. It therefore lost v0's typed name and prevented both versions' visible/hidden completion sequence. The generic [opening-response correction](../../../docs/reference/services.md#inline-keyboard-opening-response-and-visible-state) supplies the missing acknowledgement and observable state. The regression reproduces the old consumer failures without Vulkan or a filesystem. The UTF-16 payload remains 502 units followed by length at `+0x3ec` and cursor at `+0x3f8`; `kappa` produces length/cursor 5 and a terminator, and the limit remains 14 UTF-16 units. There is no simulated A press, automatic name, game patch or forced save write.
+
+### Reference comparison
+
+- [nxnative #3729](https://github.com/seedds/nxnative/pull/3729) and its [keyboard implementation](https://github.com/seedds/nxnative/blob/main/dm/host/hle_swkbd.c) establish the same opening-text/visible-state correction. Only that inline change is carried, preserving this fork's non-inline layout discovery, text checks and big-stack trampoline. No investigative delay switches or extra per-prompt acknowledgement log are introduced. Upstream's reported base test on a Mac is not Moto G100 validation. Official Peanuts' retrieved keyboard source also lacks the staged opening response.
+- [libnx reply processing](https://github.com/switchbrew/libnx/blob/master/nx/source/applets/swkbd.c) distinguishes UTF-16 and UTF-8 changed/enter replies and includes the cursor/length fields used here. [Ryujinx's inline implementation](https://git.axenov.dev/Museum/ryujinx/src/commit/380b95bc59e7dc419f89df951cdc086e792cb0ff/Ryujinx.HLE/HOS/Applets/SoftwareKeyboard/SoftwareKeyboardApplet.cs) explicitly sets Shown and pushes ChangedString on MustShow. These are protocol references, not imported emulator implementations.
+- [Eden's applet implementation](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/core/hle/service/am/frontend/applet_software_keyboard.cpp) keeps initial text, cursor, encoding and appearing/shown/hidden states separately, and returns a UTF-16 text area plus changed-string metadata. Its IPC applet/frontend lifecycle differs from this SDK-hook host. [Strato at ae1566a4](https://github.com/strato-emu/strato/blob/ae1566a48285816a87e81d4aeb40bd2f4e56e60b/app/src/main/cpp/skyline/applet/swkbd/software_keyboard_applet.cpp) stubs non-foreground InlineKeyboard in `Start`, so it is not a working inline reference at that revision.
+
+### Save and shader boundaries
+
+Line 1163 already reports atomic save commit #1 with 34 writes, **before** name entry. No later commit or filesystem error is logged after `OK 'kappa'`. This demonstrates that the mounted save can persist earlier writes, not that a new player profile was completed. No filesystem corruption or persistence defect is established; no save-service code is changed.
+
+The missing stages `0f1427177faa6f9c` (vertex) and `78348115f3b22378` (fragment) at lines 1208-1209 are a real, separate rendering coverage gap. Neither key is in the current shader tables. `vka_prog_shaders` marks missing stages while resolving the Vulkan library; that path cannot supply the missing keyboard acknowledgement or visible state. Conversely, the keyboard correction does not supply their GPU code and cannot guarantee that the next UI is fully visible. The log contains keys, not control/code payloads; their precise visual role is unproven. GRID also compiles GLSL at runtime; a relationship to those exact stages needs a capture, not an invented table row or substitution. Existing `DM_GLSLC_CAPTURE` / `DM_NVN_SHDUMP` diagnostics can collect outputs/control-code if a subsequent run still requests them; they are not enabled by default here. No shader, chain, Prepare or profile input is changed.
+
+### Validation boundary
+
+The new native consumer regression fails against `f7c10d59` before the correction and passes afterward with UBSan (90 checks); the existing non-inline keyboard regression passes 29 checks. The 111 focused tests cover the keyboard, captured stack layout, applet stacks, profile schema, versioned/targeted/resumed splitting, pack version selection and documentation. A further 32 tests cover profile refresh and save handling. All 230 profile checks and static/runtime equivalence checks pass. The full native `make -C dm/host/tests GAME=0100DC800A602000 run` is blocked by missing `clang`; the two keyboard fixtures run with GCC and UBSan through their portable boundary. The new Makefile target only compiles and executes the local inline fixture, with no downloads, product commands or game data.
+
+These are HLE/ABI checks, not an execution of either proprietary game binary or an Android save test. Keyboard images, cursor-move notifications and complete UTF-8 inline-mode emulation remain unsupported; neither GRID build selects that mode. Initial-text conversion shares the existing one-prompt-at-a-time static-buffer policy to avoid adding another 1.5 KB to a guest thread's small stack. No performance gain is claimed.
+
+On Moto G100, use a separate test user's empty save without deleting or overwriting the existing save. For base v0 and update separately: create both requested names, confirm in the game UI, finish profile creation, reach the menu, then close/relaunch and verify the new profile and name reload. Check the usual system and Turnip drivers and retain the new log if any step fails. Importing a completed save does not validate this flow. There is no connected device here, so neither fresh-save result is marked passed and this Draft remains unready for merge as fully validated support.
 
 ### Found on this game
 
 - [Thread stacks placed at random in the stack region](../../../docs/reference/memory.md#thread-stacks-placed-at-random-in-the-stack-region).
+- [Inline keyboard opening response and visible state](../../../docs/reference/services.md#inline-keyboard-opening-response-and-visible-state).
