@@ -2,10 +2,12 @@
 readiness.tsv: well-formed rows (required / degraded, a number or version as the minimum, a title), each naming a fact that the host's nxhost_vk_readiness
 (dm/gfx/vk_android/vka_readiness.c) or the launcher (ram_gib, android.sdk) reports, so a typo cannot turn into a check that always fails. The rows go through the same
 conversion as build.gradle's reqsOf into Readiness.parseReqs. Skipped without a JDK (the table checks run anyway)."""
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -78,6 +80,22 @@ class Tables(unittest.TestCase):
                 self.assertIn(c[1], facts, f'{t}: {c[1]} is no fact the host or the launcher reports')
                 self.assertRegex(c[2], r'^(0x[0-9a-fA-F]+|\d+(\.\d+)*)$', f'{t}: {c}: the minimum')
                 self.assertRegex(c[3], r'^[A-Z0-9][^:]*: \S', f'{t}: {c}: "<title>: <why>"')
+
+
+@unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
+class WorkflowReadinessJvm(unittest.TestCase):
+    def test_workflow_steps(self):
+        # Execute the CI commands too: the Python harness's source list can hide a missing workflow dependency.
+        for name in ('android-apk.yml', 'android-validation.yml'):
+            with self.subTest(workflow=name), tempfile.TemporaryDirectory() as tmp:
+                workflow = (REPO / '.github/workflows' / name).read_text(encoding='utf-8')
+                step = re.search(r'^      - name: Test readiness\n        run: \|\n((?:          .*\n)+)', workflow, re.M)
+                self.assertIsNotNone(step, 'missing executable Test readiness step')
+                env = dict(os.environ, RUNNER_TEMP=tmp, CLASSPATH=tmp)
+                result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', textwrap.dedent(step.group(1))],
+                                        cwd=REPO, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertRegex(result.stdout, r'^ok \d+')
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')

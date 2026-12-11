@@ -81,3 +81,11 @@ The remaining tool cases are the removed desktop/Mac host tests (`test_nsp.Host`
 The complete native host `run` target was attempted and remains blocked by upstream desktop-specific fixtures (including old CommonCrypto references in `t_nro.c`) on this Linux host. Its portable preservation targets above pass. No game/GPU/device coverage is inferred from those tests.
 
 No whole-suite rerun is claimed after the final small help/catalog fixes: the affected 43 follow-up tests passed, and the production launcher compilation and preservation suite cover the resulting integration. CI and the device remain independent validation.
+
+## Readiness CI follow-up (2026-12-11)
+
+Android APK run 48698357872 failed because its standalone `javac` source list omitted `OnlineEnv`, which `Readiness.gameEnv` uses to exclude launcher-only online keys. Both Android workflows now compile the real `OnlineEnv.java` alongside `Readiness.java` and its JVM tests. The runtime filter and all existing checks remain intact.
+
+A regression executes the actual Test readiness shell block from each workflow with a fresh temporary output directory and isolated classpath. It reproduced the missing-package error in both workflows before the fix and passes after it. All 30 focused tests passed (readiness, online environment policy, recommendations, presentation prewait, known drivers and integration preservation), with no skips. All 616 launcher Java sources also compiled against Android SDK 36. Local compilation used JDK 21 with Java 17 source/API compatibility; the Android workflows retain Temurin 17.
+
+This follow-up changes no production Java or native code, APK identity, signing configuration, virtual controls, profiles or save handling. Commit `d44e17d6` remains the integration parent. APK packaging/signing and Moto G100 runtime validation remain separate checks; no merge or experimental branch update is included.
