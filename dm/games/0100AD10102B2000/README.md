@@ -4,7 +4,7 @@
 
 Android support covers update 1.0.2 (v65536), main build `d89ffaa2062e373d914d04bb73ca6c6f` and SDK build `ad3fdfbd62a5f4b082d385ffe420d440`. Base v0 is not registered. The owner reported that first-run legal pages, gameplay, corrected geometry and saving work on Moto G100. Those reports are retained as device evidence; they are not new device tests from the review.
 
-The profile defaults to 30 FPS and offers Game owned and experimental 60 FPS. Gameplay speed, physics and cutscenes at 60 FPS still need device validation. The [technical review](../../../docs/audits/bioshock-remastered-2026-12-10.md) records the inspected revisions, tests and remaining limits.
+The profile defaults to 30 FPS and offers Game owned and experimental 60 FPS. Gameplay speed, physics and cutscenes at 60 FPS still need device validation. The [technical review](../../../peanuts-docs/development/audits/bioshock-remastered-2026-12-10.md) records the inspected revisions, tests and remaining limits.
 
 ## Prepare and shaders
 

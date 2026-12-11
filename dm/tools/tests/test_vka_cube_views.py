@@ -43,7 +43,7 @@ PRELUDE = r'''
 typedef struct { VkFormat vk, view; int kind, srgb, bpb, bw, bh; } vka_fmt;
 typedef struct image {
  nvn_texdesc d; uint32_t base, levels, lvk, vmin, depth, layers, w, h, samples;
- int vtrack, inited, gpu_owned, mode; uint64_t serial; VkImageAspectFlags aspect; vka_fmt f;
+ VkImageCreateFlags cflags; int vtrack, inited, gpu_owned, mode; uint64_t serial; VkImageAspectFlags aspect; vka_fmt f;
 } vka_img;
 typedef struct { tex_t t; view_t v; int has_v, img; } treg_ent;
 static int g_nfb, t_view_sid; static uint32_t t_fb_loop, g_fb_lv[9]; static vka_img *g_fb_im[9];
@@ -75,7 +75,7 @@ static treg_ent entry(int target,int first,int count) {
 }
 static vka_img image(uint32_t layers) {
  vka_img im={0};im.d.target=NVN_TEXTURE_TARGET_2D_ARRAY;im.d.format=0x9a;im.layers=layers;im.w=im.h=64;im.depth=1;im.levels=7;im.samples=1;im.aspect=VK_IMAGE_ASPECT_COLOR_BIT;
- vka_fmt_of(0x9a,&im.f);im.gpu_owned=im.inited=1;return im;
+ vka_fmt_of(0x9a,&im.f);im.cflags=VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;im.gpu_owned=im.inited=1;return im;
 }
 '''
 MAIN = r'''

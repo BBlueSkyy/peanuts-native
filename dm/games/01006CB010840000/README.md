@@ -10,7 +10,7 @@ Update 1.1 (`v65536`), Unreal Engine 4.24, Nintendo SDK 10.4.1 and NVN 53.313. T
 
 ## Memory
 
-The NPDM declares 80 MiB of system resources. Unreal requests a 62 GiB address region at startup. The shared region gate grants 4.0625 GiB with the profile's 4.375 GiB alias region, and the existing slot-17 `FMallocBinned3` replacement uses a host malloc zone. The Mac smoke test uses this iPhone-sized address layout. [Unreal's engine address region](../../../docs/reference/memory.md#unreals-engine-address-region-and-its-options) · [Unreal's FMallocBinned3 replacement](../../../docs/reference/memory.md#unreals-fmallocbinned3-replaced-by-the-host-allocator)
+The NPDM declares 80 MiB of system resources. Unreal requests a 62 GiB address region at startup. The shared region gate grants 4.0625 GiB with the profile's 4.375 GiB alias region, and the existing slot-17 `FMallocBinned3` replacement uses a host malloc zone. The Mac smoke test uses this iPhone-sized address layout. [Unreal's engine address region](../../../peanuts-docs/reference/memory.md#unreals-engine-address-region-and-its-options) · [Unreal's FMallocBinned3 replacement](../../../peanuts-docs/reference/memory.md#unreals-fmallocbinned3-replaced-by-the-host-allocator)
 
 ## Shaders
 
@@ -28,7 +28,7 @@ All 4,442 shaders built for macOS and iOS. The Mac app passed strict code-signat
 
 ## Found on this game
 
-- **Resolved.** The shader split skipped the pak's shared shader archives. [Shared shader archives in five-slot Unreal version 8 paks](../../../docs/reference/shaders.md#unreal-engine-420-shader-code-archives-version-1-zlib)
+- **Resolved.** The shader split skipped the pak's shared shader archives. [Shared shader archives in five-slot Unreal version 8 paks](../../../peanuts-docs/reference/shaders.md#unreal-engine-420-shader-code-archives-version-1-zlib)
 
 ## Open
 

@@ -398,7 +398,7 @@ final class OfflineWeb {
         // prepare() is on the worker; only show after it has published the URL or error.
         if (r.url == null && r.error == null) return;
         if (r.error != null) {
-            r.dialog = new AlertDialog.Builder(a).setTitle("Offline HTML applet").setMessage(r.error)
+            r.dialog = new dev.peanuts.ui.Sheet(a).setTitle("Offline HTML applet").setMessage(r.error)
                     .setPositiveButton("Stop game", (d,w) -> stop(r,a)).setCancelable(false).create();
             r.dialog.show(); return;
         }

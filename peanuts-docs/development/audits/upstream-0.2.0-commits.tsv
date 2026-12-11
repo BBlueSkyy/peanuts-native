@@ -1,0 +1,646 @@
+# Upstream 0.2.0 commit inventory: imported history, with the virtual-control implementation excluded in the merge tree.
+commit	areas	files	subject
+df7fcac653dd9f64fa9af2973b016eee0f6b753a		0	Merge pull request #1587 from igawa6/main
+30662da47ad9894014f21606b56d6fe3fe2eb455	android	2	Release build: the app is "Peanuts Native" without -PnxLabel
+abd711aff1ffd7299781157196242fbe2371cc35		0	Release build: the app is "Peanuts Native" without -PnxLabel
+7bb0fc2d6ac66a9a4a1d35465b9bb5f826bd181d	android,peanuts	18	Games tab: search, a page per game, and a way there from Home's Find
+1ff17b7248055d8ebc4f34cafb62cc3a2f4f4c2e	android,peanuts	9	Known issues: a "known" row in the build kit notes, shown on a game's page
+049d7bcabfd66cca242a0becc1a9c5ea9208c475	android,peanuts	2	Game page: the build kit's What's new as one line under the game's facts
+3ec318bd345355ba18a2509081959bd5e0541157	android,peanuts	3	Games tab: the first A, a known issue whole, and two texts the AYN Thor showed
+d23c32fbf083273896139e8e0e8e3307fb24ec53	android,peanuts	12	Kits: each app line reads its own kits release (kits-0.2 from 0.2.0)
+690a1ea9a8d469986ea3a7cb911ff92499b656f9	android,peanuts	3	Build kits: a game's shader delta manifest rides in its kit without asking for a rebuild
+2cb8e6bf135a7a001df97307e208f981b6671054	peanuts	7	Game profiles: their rules in one place, and no engine change beside them
+f0701166727fade1c47affd2a5c7addbcbc126a9	.github,peanuts	3	Game lane: one game's pull requests labeled, its authors asked, checked per game
+a34bc9dbc741ce2a70d5329bf7b86871ea2745d2	.github,peanuts	5	Game lane: the batch names the release's own tag, and four rule gaps closed
+fe1019ff86f1381cd65fd2f8ba060cf520e23d20	CONTRIBUTING.md,peanuts,scripts	5	Impact report: how many shader library entries a translator change alters in each game you have
+7a0865fde28c9b6150163d45e4c01bfdbe9fb81a	android,peanuts	2	BUILD-KITS.md: shader updates after a translator change, and who publishes each game's manifest
+cc4443cb12398127ab7029603b3f267344230b83	CONTRIBUTING.md,android,dm,docs,peanuts	19	Gates: a new default for a Vulkan switch reaches a game only when its profile takes it
+8ae845f1f96f01e34578dbc7685b4a2e5672c6b3	.github,peanuts	3	Game lane: pr-checks keeps its new-game step, Game rules reads the PR body
+e0da9ab4a092199388962896875e45df581f4be5	peanuts	1	AGENTS.md: name the gates section as a path, not a relative link
+6b0796dae9b30663c6bccc9edcd5924355f0b471	PEANUTS.md,android,dm	6	Bottom screen stats: the frame rate frame generation shows, and an FG pill with its settings
+ccbfb1ecccc338c517e6cb88d5f93d14963a59be	PEANUTS.md,android,dm	5	Bottom screen stats: a pause button beside the settings icon
+c08cfc7f3e6faf3acea83f15fa616aa7793c3020	README.md,peanuts	4	Credits: the bottom screen's frame generation pill and pause button (#1789, #1853)
+c8ed9115f837676438380b872cd2bc51b36a8fd8	PEANUTS.md,android,dm,peanuts	16	Overlay table in the pill's look: one design language, presets for testers
+dd360efc9e532fdffd6ee35f7602dc5b930f5969	android,dm	3	Overlay: Power switch only under the table; graph colour comment updated
+07cc0805abef1b4056c558fa6cf0251922660332	README.md,peanuts	4	Credits: the overlay table in the pill's look (#1658)
+e36b20d2b68b45c31e7fe0c9fc426f02b0e5efbb	dm	1	test_env_switches: pass window() a Path, as its signature says
+fa39cf71b41e2b173d8ed0fd1c0c84aba76ffea9	scripts	1	regress.py impact: load vk_impact.py with load_module, as it loads its other scripts
+a8542cbb13d5c4eb74229f6afa221cfd2aff5ae2	dm	8	Docs checks give Linux CI's verdict on Windows too
+eeef3351078216673a25e2ad9df5c65f95ae2b5a	peanuts	3	pr_ready: a private-data line the file had at the merge-base is not a must-fix
+3f185f5ea80ac78684aea03ad9036087d140a4d8	peanuts,scripts	3	Impact report: the measured games as a Markdown table, ready to paste as the PR's impact table
+922911f2b5d836b0cdd780d8fa1fe298bd64e631	CONTRIBUTING.md,android,dm,docs,peanuts	15	Default gates: name the per-game switch defaults apart from observation gates
+d8cd46492a066a315d68de2edd2724f4da0d5115	android,peanuts	93	Themes can redesign the app's components, and a Glass switch makes them glass
+a3c5e43ebcf1f8b531065abfe19081cdd3e4ffdd	PEANUTS.md,android,peanuts	12	Lens: a theme made for glass, over flowing light
+f5795584c31dd0f7fdc58266e646ce1431e367ce	PEANUTS.md,android,peanuts	8	Home: even gaps between the header's buttons, Screens off on the Builds page only
+78aa910969d648f38f6de9852e14432a4bfc4773	dm	2	env_switches.py: name UTF-8 on the default gates' reads and writes
+911318a3ad28c1fd003d6ad8202c02c8281f33a1	dm,docs,peanuts	7	Rewriter: a rewrite with workers always ends
+81931e9a6f57cbcab171cf9b0de04ccb3e3b1096	CONTRIBUTING.md,docs,peanuts	3	Default gates: a proven core fix of the replay is every game's default without a gate
+9148cb32bd616f5207ce99c0ce4a952ab1daef6e	dm	3	vka_dev.c: read DM_VK_UBWC_RAWVIEW through VKA_ENV, as vka_tex.c does
+9147007b87bad245fa3699c64b49d707708bb205	dm,docs	3	env_switches.py: print the gate lag, the games whose baseline is below the newest epoch
+c6ee8c1c10a61f8d66622b2d89011d79e07afe9a	peanuts	5	Game lane: kit games a signed index adds, a game's rows in shared lists, the kit rule of the head
+a0b322d7f4a17eb4f75d4081c6070c08255dad82	.github,peanuts	7	Game lane: a maintainer's migration has the split rule and kit versions as notes
+28986f89aab01568d1d7faa1b86ee8b040bb59d1		0	Merge pull request #1810 from davdxpx/game-lane
+052a0d193e1999b54163b101f52b5cc2baa9ddcd		0	Merge pull request #1814 from davdxpx/gates
+2cbcb454a677ebe6936ded1f0e5a6667cc3e7d3f	.github,android,dm,docs,peanuts	72	One core, games as data: guardrails, first moves and a schema bump (#1854)
+249fd7c638182e790ca578d55cb46f889d983bfd	dm,docs,peanuts	4	Frame-rate locks: drop the host's Persona 5 Royal row; the profile's code plan is the one lock (#1860)
+9448bb706cd7f25c3cab1cb27732b02f4d49a718	dm,peanuts,scripts	8	Rewriter: load only sdk_patches.py and the rewritten game's own patches.py (#1861)
+f392d744c83fa2998541000cc29eaa9fcada5487	android,dm,docs,peanuts	30	CTGP's cups and HUD leave libnxhost: a mod library opened only for its gates (#1869)
+5c4fe68d068947ca6de7eca7e321d8973cb33e76	dm	4	Shader parts: count every frame-path miss by part and by what the lists held; [longframe] adds kept-result waits, pipeline state fills and skipped draws
+9f3880d937feb145d84135411650484f7398660c	dm	4	Preparing shaders: leave out the pixel-input cover pairs
+3a470bca60faf8651c0e24f64675685327f5b4b9	dm	1	Shader parts cache: kept across a library or list change, the lists walked again
+85a3a7cc1194f3cb3cf33c40e1206f02a39bdb30	dm	2	Shader parts: parts compiled while the game runs go into a small in-game cache, saved alone
+48e6086f4ff1afeff188efd7631666359b6586c2	android,dm,peanuts	19	Build kits: a signed index may add a data-only game the app does not list (#1914)
+98041cdf880d1b24f8daa104c9d453a10b6d047c	dm	1	Background compiles: prewarm and compute warm-up yield to waiting misses; a queued miss links from parts without the gate; DM_VK_GPL_OPT
+a5a15382806de3a37cbc869b0422fa7ab974c9b6	android,dm,docs,peanuts	9	Preparing shaders: the programs the profile's pso_manifest.tsv recorded in real play
+ab03e73637f241e31628c8f02602b8572644c899	dm	1	Shader parts: review fixes for the in-game cache
+7be704a1a6cdc3df88c1d082bf0f2ded1b3d2eff	android,dm,docs,peanuts	20	Unreal allocator: Batman's fixed-address row moves from the host into its profile (#1915)
+f4b50731ac9a0b316ecf4eb75accdfc41a97f415	dm	1	Profile key ledger: record the device key tests of four game keys (#1922)
+a04c64aedbc205aca8d928c2ab6eed1c11d5415b	android,dm,docs,peanuts	26	Launcher and host: Console mode, firmware fonts and the elapsed frame step come from the profile, not title or build IDs (#1919)
+d8994fdf704874ad3d4f09c158ad6d33e0dc0db3	dm,docs,peanuts	42	Core-gap keys become defaults: low-latency movies, conditional rendering, cube views, float images, raw views (#1933)
+9d1d9c9b2848bdb93ac5d8dd56bcf6254787d6c9	android,dm,peanuts	76	Profiles: aspect test status moves from aspect_plan_untested to peanuts/aspect-tested.tsv (#1943)
+3f71026e8642abfc33290d20299eda63c52fe0de	dm,docs	3	Preparing shaders: the pixel-input cover pairs are prepared again by default (DM_VK_PSO_PREP_COVER=1)
+854866559e0176e334bef356a3e80732074b5d1d		0	Merge dev into shader-first-run-20261206 (GenericProfile: dev's kit files beside the manifest line)
+5a42a0f712063e4bc32a15f680425905552e9c84	android,dm,docs,peanuts	37	Frame-rate locks: the host's build-keyed engine rows move into their games' profiles (fps_lock) (#1920)
+a8b50ce6751602fd0e67dfa3fd71d9bc0e33128b		0	Merge pull request #1970 from igawa6/shader-first-run-20261206
+874aa36e72ade3ec9f42ec631438965510945384	android,dm,docs,peanuts,scripts	111	Rewriter: a game's patch tables as data rows (patches.tsv) beside its code (#1921)
+5838194790134a25f40c7c47cb4f01f5a3882d25	android,dm,peanuts,scripts	14	Build kits carry patches.tsv; the launcher's code key reads it from the kit (#1931)
+a3bd5f0e8920573ef96801333cdb901c4c591ad4	.github,android,dm,docs,peanuts	35	Last release games out of shared code: Wonder's tools, Link's Awakening's thread-cut scenario, Trails 2's present wait, NieR's frame interval (#1932)
+c329d62303f54cf9fc45f4fcb1dae92d8e0ac5ab	android,peanuts	20	Build kits: unsigned kits the player accepts, off by default (D4 iii) (#1936)
+9a314703861e03b50bc1e6d4089ba7e3b168d4e4	android,dm,docs,peanuts,scripts	50	Patch tables: Animal Crossing's variant rows and five frame-step stubs as patches.tsv rows; only ASTRAL CHAIN keeps code (#1937)
+329a1a2307c1644650a556ed68481c016454fba3	android,dm,docs,peanuts	22	Rewriter: an instruction relocator; ASTRAL CHAIN's frame step becomes patches.tsv rows, no profile keeps code (#1942)
+5b047fdb6a34bf6cd7d749a4921cc0b2704e114d	dm,docs,peanuts	9	Profile ledgers: every option row and profile patch row as choice/enhance or repair, checked (#1944)
+fa6ed18daf1fd6501ba25730f510db31835eaaba		0	Merge remote-tracking branch 'github/dev' into land-1934
+a65d463d9825de77c8d66b763a111551a9226dea		0	Merge remote-tracking branch 'github/dev' into land-1777
+2e3db8083590fb0ca7b9019b471fab2c51bd3047		0	Merge remote-tracking branch 'github/dev' into land-1925
+66f8ccf6798ff835cb61de3758ade73aeacc0e87		0	Merge remote-tracking branch 'github/dev' into land-1811
+3d2bc088500fb9167cba9592b63a888c6219ad20		0	Merge remote-tracking branch 'github/dev' into land-1812
+4f3131d8236402a36ce65945e1b30a0c0b808b23		0	Merge remote-tracking branch 'github/dev' into land-1845
+06812c975a374004098d89bc05ca73d6ca25518a		0	Merge remote-tracking branch 'github/dev' into land-1938
+a50ee23734d62c55bf869974ec5aa875bad09782	android	1	KitImportUi: the unsigned kit's note through Toasts, for the landed games-as-data series
+2f0ec2a1c31b1b14090e3676dc3b4ba9f7239710	dm	3	vk_android_build: batch sync_results per shader batch instead of per-shader fsync (#1744)
+0180eb99042a6aa89cebb628f60f293e0bf1b270	dm	1	test_env_switches: the gate lag check names its encoding, for the landed games-as-data series
+594bb93c9afbbaa7ea2fc2754c7b604e476bf168		0	Merge pull request #1925 from davdxpx/windows-checks
+1a6114e315da38d0c8e50019bd68b3a128671986		0	Merge pull request #1811 from davdxpx/chain-impact
+7b491702c04392895f815a30778e4f5a853668df		0	Merge pull request #1812 from davdxpx/kit-deltas
+4df87c44e859e74835bf1a1f39596af100ba1bbc		0	Merge pull request #1845 from davdxpx/kits-line-tag
+7a2cd17ea068b1e102f73166011b3240121e439f		0	Merge pull request #1934 from davdxpx/rewriter-pool
+6bdab9b22f42ab339240cfacfb711a9cfa8b84a0		0	Merge pull request #1777 from davdxpx/games-tab
+7d8c39745f691ed5418e59dbdb46763678ce722c		0	Merge remote-tracking branch 'github/dev' into land-1938
+463df1ac14684133b889132a8c2f69046da74189	android	1	Merge dev (the games-as-data series and #1777 landed) into theme-glass
+494245c26829403b6a5acc4c8b41ea2fbf43725c		0	Merge pull request #1938 from davdxpx/theme-glass
+4965570c4aff09b695b2287143b40b30e7804ced	android,peanuts	6	kits.py: a game's tools.zip files from nxPackTools' own lines; verify checks the files patches.tsv rows name (#1980)
+52ccf40b9ef7e7f4702bbd5d7b895e5527c0fc2a	dm,docs	7	Vulkan replay: one cube view rule for every view (cube arrays, partial views, pool slots) (#1981)
+f2c0303c2656260768b9af37edd3d2a011fb1e10	dm,docs	7	Host: a yield wait backs off early when no other game thread works, and paces to a learned frame period (#1982)
+6153643258e667b685cec56fd381518ff4d48320	dm,docs,peanuts	7	Fire Emblem: Three Houses: the frame limiter's yield-to-sleep cut retired (the host's yield wait does it) (#1984)
+771342d588f1a059ae051281a38031e84b84a3bb	dm,docs	12	Vulkan replay: integer storage images over float textures read per access, built in the background (#1983)
+6faf13f130219f4ee6be29b068e981414c5231e5	dm,docs,peanuts	8	FINAL FANTASY RESONANCE: the integer-image-as-float option rows retired (the replay's rule covers them) (#1985)
+e878b710f0a2b24feeeef6137c2d2da5a514824f	.github,README.md,peanuts	6	Docs: Peanuts Native Builder named as the official builder for Windows
+f0d8f7fc0a53e1f37e3f45da7a373282f0e634f5	dm,docs,peanuts	11	Vulkan replay: a sized storage buffer's stores count as pending GPU writes for every game (sb_gw) (#1994)
+60deeaf07f315a72b78068bdfdf82f92ca77c4a9	android	1	UpdateCheck test: a line's own kits release is no app update either
+199d79e48ac212f60032c390c01ed658d4fee553	android,peanuts	5	Kits: an overlong version number is no line; RELEASING names why kits releases are no update
+45123e3282fc487d899c1599ff0b97290ee1477f	CONTRIBUTING.md,peanuts	6	Chain guardrail and impact report: one path from the warning to the table
+669a228c23c8a2f21bcd8c65dcbd493807008c73	peanuts	1	vk_impact.py: a git error is one line, not a traceback, and the docstring names the bases it runs on
+aa22c8b550d7423928c27adfdf0bebc8e766095b	peanuts	2	Build kits: a game a signed index adds takes its shader delta manifest as a release game does
+6ec8df4246ea09087344f83854a6c1bbe6a2ad19	peanuts	1	kits.py verify: a failed inputs check of a kit's delta manifest says why, rather than calling the manifest stale
+f3e5b39d3e2a76a2a461527df7cdbc9987515009	docs,peanuts	2	Rewriter: CHAIN checks every kept file of the current output; #1934's entry names its kept file right
+8a86296a110ccc2c97bc7f1bd487f5812c5f9cb4	dm,docs,peanuts	9	Hyrule Warriors: Age of Calamity, Fire Emblem: Three Houses: the sb_gw rows retired (the replay does it for every game) (#1995)
+4a6dc9bc462599a0c57492098f89eee07c5025f4	android,peanuts	5	Build kits: each kit's baseline in its release's window, and a new version when it rises
+f6f64baa70fec4c15d7e5ae799bb3ad3e5eed39f	peanuts	2	kits.py: import env_switches where the window is checked
+1597886bb631ae38b5d3e52092f9d2dcfc65ff24	android,peanuts	4	Build kits: say default gate in the baseline docs and verify's messages
+42cbcc4be9f75c929bd6e428ff494044a965f289	peanuts	1	test_kits_tools: name UTF-8 on the baseline tests' manifest reads
+86357b5853d23aba4b9993680bc611eb35179d39	android,peanuts	4	Build kits: verify checks the baseline floor; the window's top is game.py's
+52920ba17e58d5e638926e1ad9045a299ceb855e	dm,docs,peanuts,scripts	25	Host: the Switch's 64 GB alias region for a game whose profile states a 39-bit address space (#2022)
+24425704b07d0d2105cbff36c424e634d3125078	dm,docs,peanuts	31	Profiles: the Switch's 64 GB alias region for 7 games retires their 8 address-space cuts (#2023)
+fc497515ed8e1013fd9eba04719933842d87f5da	android,dm,scripts	14	Show Peanuts names in test builds, pack exports and web requests
+f2dbb97b0e12c858feb57859dd6fde76a3581480	android	2	Keep BRANDING.md and HOOKS.md
+0970da276d476d20a78de1a4f43c252280f4dd18	android	2	Game page: Advanced fills the last row's gap
+f9e8d22127d2eef6b0d91e15f9015599603be5ab	android	2	About: links to the website and the project's Forgejo
+c5a6a321e9a63e0d0c3c59da3590379adf7b3a1f	android,peanuts	5	Pop-ups: a second line, held pop-ups, a weak connection mark, big ones alone
+63c29e80424dd8841ecb2c0de39bcfd8cd2c8dd4	android,docs,peanuts	4	Build: a file that is no dump names itself on the card instead of "Tap Retry"
+7e62833bc989b60afef3cc30600b01522e9de863	dm	2	uepak: stream IoStore shader libraries to disk and hardlink in finish
+a84a0d059071655c5ea388cba4d4dc8ee89e27a4	dm	1	uepak: drop unused io_archive wrapper and trailing seek in write_io_archive
+6d9536b6af59a4abfe2ab6f00d1c23c6e19291a0	android,peanuts	3	Add NeoStation artwork support for Switch games
+cf2261534e824a10830ff07cab67f80c759ad576	android,dm,peanuts	5	Display › Fill: the dialog, its checked item and the row's value follow the opened card's build
+66bf84723f475f0f8bd8a965202077987e912dc6	android,dm,docs,peanuts	6	Import: say why a meta NCA does not read as an NCA, and give it a card
+3c352a6746b0b594fcf6195af242f90ca25e43a4	android,peanuts	2	Keep the library position when returning from a game page
+eb50c0893ea7e81d486dd8aff5e2262c8f43aca6	android,peanuts	3	Restore the library’s controller focus by title ID
+12f0d36e7ead2bc0f4799147b4c9df784ba7f929	android,peanuts	2	Restore the library cover after switching to a controller
+4a5ebd4743ddf4981e000eb6651cff895a5283bd	peanuts	3	pr_ready: a profile's own ledger entries in docs_patches.py are not an engine change (#2047)
+87d76b304fee00eb08b137ea38e47a0cda0a592b	dm,docs,peanuts	6	Profile ledgers: a compat class for the game's own defects; three race rows move to it (#2049)
+4c6ae578267bd2b545cbba09276822acc2a20a5f	dm,docs	14	Vulkan replay: dynamic texture handles loaded per shader when every source is proven (tex_dyn_slots for every game) (#2056)
+8d9b2f7ac4f824295d0a0e3ae5e829bea749c81b	dm,docs,peanuts	21	Profiles: the tex_dyn_slots rows of 6 games retired (the replay proves each shader) (#2057)
+9fbf287004f59a03111106bc33f742db6b0b127c	android,dm,docs,peanuts	17	Home: Build all's pack check and the stale tick no longer hash or open every game file on each start; the Build all sheet shows at once (#2060)
+bb010bc872339e021f5a91bf104df876a36b5241	android,peanuts	10	Home stops drawing while nobody uses it: the moving background and glass pause after 15 s and continue on the next input (#2061)
+7d7012545645cc34275d2a1f0207ea5f25a93c0c	dm,docs	12	Host: an offline stand-in for the Epic Online Services SDK, behind DM_EOS_STANDIN (off by default) (#2069)
+f9d6c1b9b897442fff0921a237dff1e4846504f5	dm,docs	8	Rewriter: a Unity 2018 ThreadedStreamBuffer rule (ldr to ldar after a store-release), taken by a profile row (#2070)
+4c4940fd314a8cb46013ace62444fa2ee58cb885	dm,docs	12	Movies: the host measures each H.264 stream's reorder bound instead of a per-game key (#2071)
+f15ea20aca7c66a3a25ebcf6014d76c3e548fa17	dm,docs	12	Host: SDK allocator blocks of 64 KB or more get the GPU page alignment for every game (alloc_big_align) (#2073)
+513d1579f12da8a6c5695c5e75e811291c1eb3bf	dm,docs	9	Vulkan replay: texture follow, GPU-written image ranges tracked for texture uploads (DM_VK_TEX_FOLLOW, off by default) (#2079)
+1f682386796f985a5fdc7d5de3c0a005211cb218	dm,docs	11	Vulkan replay: a draw that samples the depth its pass wrote ends the pass first; Turnip occlusion queries out of tile memory behind a switch (#2082)
+9302ed8623ac01d30a61c2edc52436ccbe85775a	peanuts	2	kits.py next: a failed gh call gives no login and no pull request
+6ea3acb0fb8f12535e92a6cd8d637f63259a5cd0	dm,docs,peanuts	14	Vulkan replay: descriptor writes one thread at a time on Qualcomm 512.x drivers before 512.800 (push_desc_qcom_old as a driver rule) (#2086)
+b02f9b3bf1b28749537acc515a9b30b173571fd6	dm,docs,peanuts	15	Profiles: the push_desc_qcom_old rows of 4 games retired (the driver rule covers them) (#2087)
+5929b5021f213ba5c8db04ee027a8fc013ee46e9	dm,peanuts,scripts	7	Device smoke: a pull request's base and head APKs along the games' routes on a phone
+09e47bef6d0c271a181c123b7795ac49d98e58ea	peanuts	2	Device smoke: the window's frame rate from the game's own pace lines; rejudge stored runs
+2bff8288ddf07925b6df80c3884788e930464060	dm,docs,peanuts,scripts	9	Routes: one of only android_* rows is a phone's alone, and the Mac skips the game as without one
+272f0b1e94d1dfc61e1f02604edaf24b547e1a0b	peanuts	1	Device smoke: each run's save comes back beside its log
+082ece736341f552529c516f148f89750f1250b4	peanuts	2	Device smoke: the Tested-on line names the phone once, with its chip and RAM
+2e6f2186864c23a1daf7b9d3c18baadf8f8e237a	android,dm,docs	10	Vulkan replay: memory given back under a live pool stays until the pool is finalized; a release waits for overlapping give-backs (#2091)
+81f6bb48c847ef75c25f3a050690a7c05590ed3d	dm,docs,peanuts	18	Profiles: alloc_big_align rows of 5 games and FANTASY LIFE i's avatar-name cut retired (the host already does both) (#2095)
+0abc2beafb472fbff048817ca928b486b4b43ff9	android,peanuts	15	PC link: the PC bar, the "On your PC" shelf and requests for the PC
+6cd66bc5fc8240a19d0f58b10cc6e19a98ee86fb	android,peanuts	3	PC link: status.json readable for adb, pc.json written with mode 644
+7ba459d3abc4d27e364b6a213613f6306054add5	android,peanuts	6	PC link: progress on the shelf's cards, requests that reach the PC in every app process
+bd86218464a596adf24429d5b855f5066cb25179	peanuts	1	PC link: an offer's version is the one players know
+32abdb5e7214d8004f2ed58a2b0baf445c303607	android,peanuts	4	PC link: status.json says when the PC link is ignored, so the PC stops writing
+31bc60e5142453fc87e096b4f6e0c3b7b9347a44	android,peanuts	5	PC link: works after an earlier command too, a handled request's card says Get it again, the shelf keeps the pad's focus
+c15c949e481dffff1ddf4512865589b648dff189	android,peanuts	7	Build kits: each kit's minimum app version, so an older app of the line keeps the kit it has
+e6d2a87e22894dc81143a49b3bca1d1e8f31ba0a	android,peanuts	2	Build kits: min_app review fixes: none worked out for 0.1.x, a patches.tsv without its format row says so, nxKits takes only well formed min-app lines
+b51ad3ce688f8b06b47f6096b28f154078b7e2aa	peanuts	3	Build kits: first-versions.tsv names dev's profile schema since #2022's address_space field
+b4697d2e233d925c8156991eb981cd8c14ed39da	peanuts	4	Build kits: min_app knows rule rows and their rules since #2070
+d84b6dd864399b4ccb1fd59a3d82147ee2d2cb83	peanuts	2	Build kits: a new patch row kind or profile schema needs its first-versions.tsv row when the line's kits are built, not in every pull request
+720710168b48537b3fc24304bf51080512fa7fe6	android,dm,peanuts	25	Rewriter: an edit says its output changes or keeps a proven equivalent copy; copies capped by release (18 unusable removed); split closure guard (#2100)
+4651b489368ab6c9df4c4354a51201426d1db54d	dm,peanuts	46	Shader split: the file readers in a registry, one ssr_<name>.py each (#2101)
+31d1e87eb6d76975d00eccef9a7ab17a2d608347	dm	1	Tomodachi Life: its shader delta manifest for library version 67daf7a35f16
+54136f2a59b4014217be6f538780cc7a9780570f	peanuts	1	Tomodachi Life: kit 1.2.4, the shader delta manifest
+0b0f30264fcab676f7e0001ed35c6981de5ab572	peanuts	1	Tomodachi Life: kit 1.2.4 notes name the pull request
+a7760c7f66eee16d22c0526065f977fea41f059b	peanuts	1	Tomodachi Life: kit 1.2.4's fixed row names the pull request too
+d87e98133e70528d8ad67724d3f164485cd2d320	AGENTS.md,android,dm,docs,peanuts,scripts	31	Rewriter key: SDK cuts as data rows keyed per build; optional pack contract rows (#2102)
+3476a78395d4ea1fb4b3bc992a270fa1c6cced09	dm,docs	6	Texture follow: the rule decides what follows its storage, not what is written back (#2105)
+1e8dc8806c0fa39be2564a86057ecfc16fc566e5	android,peanuts	11	Mods: add a mod's zip straight from the browser with "Add mod"
+8037ceecd73a400f4750bfc89bee686a15cdf0cb	android	2	Mods: Add mod leaves no spinner, and its copy is kept while it is asked about
+da6ea9a2cc26be9617397eb42c136ba60f1bab39	android,peanuts	3	Mods: Add mod reads a Downloads zip where it lies, and a relaunched page leaves one copy at most
+437ef782c852aee862d3f8ba621a7e54b1df3efe	android,peanuts	4	Mods: a foreground service holds the app while a mod is added
+e9988bbb7caadcc6619449c7acfd522d545b482f	.github,dm,docs,peanuts	15	Vulkan replay: texture follow on for every game (DM_VK_TEX_FOLLOW default 1) (#2106)
+ff3071e1f17127300bfeac6766ba61ebdb45d081	android,peanuts	5	Display: say why Fill is missing instead of hiding it (#362)
+2cc04e876e5491726d2d8bb4dc4c7f8ced8a4df9	dm,docs,peanuts	25	Profiles: the texture follow keys retired from seven release games (rule covers them since #2106) (#2107)
+fc31927c13ae35fcb8f6aa9a85548ff1efcfc48e	dm,docs,peanuts	14	Profiles: the texture follow keys retired from the last five profiles (#2110)
+e0eaa536e46de846abd494dd614b644ca6cbaf22	dm,docs,peanuts	4	Profile ledger: present_snap and pso_mtl4 are player-setting defaults; Unity stream buffer rows name the landed rule (#2112)
+9fd22cd8ce0e1ff2c5dabeae0f2d2173826624e1	dm,docs	13	Vulkan replay: static texel buffers viewed in place, image families share memory (both off by default) (#2118)
+1733ceabefb865cf8122001adec64dfc4ff12b80	android,dm,docs,peanuts	36	GPU timestamps per segment, pool join cap measured, map limit at the Switch pool: defaults for every game (#2122)
+f12c8aff987a565d5b1ef63cc01caf4485faa714	dm,docs	8	Expose the selected host FPS cap to limit-only patches (#1550)
+d626de1bf735ef8cf545b99db9a3100135424825	dm,docs,peanuts	26	Profiles: gpu_timestamps, place_join_mb and mem_map_limit rows retired (#2135)
+e22797ee546dc9f6916d98b1b559a2e50a199133	peanuts	3	Game levels: a player-choice option row is an enhancement (L0) (#2139)
+066b555fa79af5fa257f9ca1a9c7dac5c62a1849	dm,docs,peanuts	21	Host defaults on for every game: Mac encode thread, vertex range conversion, static texel buffers, image families (#2146)
+10980ff58461b6de38dfac4c38346658b1529f7c	dm,docs,peanuts	14	Profiles: enc_thread, vconv_range and tbuf_copy rows retired (#2147)
+f74af043474d0d46e70741dd4cb4760963d99665	dm,docs	17	Vulkan replay: render conditions on counters GPU work writes, decided by the GPU (DM_VK_RC_GPU, off by default) (#2149)
+a507a53fa9fb5d7ca4cf5c88bd753ae5b4ac82a8	dm,docs,peanuts	28	Rewriter: the Unity 2018 stream buffer rule for every Unity 2018 module; stale equivalent copies removed (#2152)
+301019315066555d0590d7ebb96bacbbae146d45	dm,peanuts,scripts	5	Profiles: the NSP script marks the memory rows it guesses, pr_ready.py warns on one left (#2153)
+21f25067eb3ab9ff049de7019cfbdf5759c6bca6	dm,docs	4	Profile ledger: Portal 2's render_cond row names the GPU-decided render conditions (#2154)
+8f717a03eb1360136e68b2f460763c87456598bd	.github,README.md,peanuts	6	Docs: Peanuts Native Builder runs on Linux too
+3b2cc5523039b9220c4f4fe793a2157f16e875dc	peanuts	4	Tools: per-game PR impact report with smoke routes and a test shortlist; default-gate warnings (#2158)
+f82ff668102d5ff2d0359b3417b29d93a431240c	dm,docs,peanuts	15	Profiles: avc_reorder and the Unity stream buffer cuts retired; PMD and FFCC keep a rule count check (#2156)
+bc20d42d3d8faa7db7ecd830f7674608b24fcb72	android,dm,docs,peanuts	9	amiibo: a decrypted dump brings the game data it carries (#2014)
+43c6689f6240104e9508e0e82a1e77d857eeea62	dm,peanuts	3	amiibo: the placed line names the game data the amiibo brings (#2014)
+2871f23661d9d9457ef48351374a3b8eae034698	android	2	amiibo: the import's line fits its two lines (#2014)
+bda94f4c2fd35e3ac1549e59faa3d0f710548421	dm,scripts	4	Android pack: keep a refused-only nro.tsv so the host knows the online SDK (every game's pack step) (#2169)
+ce730bad00e37c13a84263f5efdcdcba139c64fa	dm	4	Mistel 0.1.0: the .mncf library from the release app-v0.1.0
+676cee5fee0622248d87acb8862e2354ca8e3d6c	dm,docs	12	Metal host: render conditions on counters GPU work writes, decided by the GPU (DM_NVN_RC_GPU, off by default) (#2159)
+5b02a3293faf7d9b6951be86374c461c2cae8825	dm,docs	17	Host: the offline EOS stand-in answers as a console with no network, on for every game that ships the SDK (#2171)
+0d8251fe5d73227adce888cbbd4919ba809c6be3	dm,docs	8	Vulkan replay: a sampled view in a format the image lacks remakes the image with it (every game) (#2172)
+52d36eb0dc2191b10f2c73064f2493e0c5e8f676	dm,docs	3	Profiles: Portal 2's render_cond row retired (Mac host not supported) (#2174)
+dd14984f43f910fd000c70e05784035b78ca97d4	dm,docs,peanuts	9	Profiles: FANTASY LIFE i's and Tetris Effect: Connected's EOS cuts retired (offline EOS stand-in) (#2176)
+74705a1f4b1ad95f396dd8b08ff47c7b4cd6cadd	dm,docs,peanuts	6	Profiles: Luigi's Mansion 3's fixed resolution is a player choice again (#2177)
+f2a2a7843e45b73dda47e1eabb1fd4b0f667c5d7	dm,docs	13	Steven Universe: Save the Light: a new profile (010008C00B2F2000, 1.0.2) (#2183)
+4ff7ad431c2481d9e2f4f79eef007ef9c03bee01	dm	9	Add We Love Katamari REROLL + Royal Reverie 1.0.3 (#2186)
+8d8291eb0b2a3d68b7974916638f2361aa646e9a	dm,docs	13	Steven Universe: Unleash the Light: a new profile (0100599012F08000, 4.0.2) (#2187)
+ee1c14baf186c4ef79360da94c3859a8c3f5102f	dm,docs	10	TUNIC: a profile for Android (1.0.3) (#2190)
+234ea7eb34c08d8a925523b2f0ffed7faa115174	dm	6	Pikmin 4 (0100B7C00933A000): support update 2.0.0 (v327680) (#2192)
+6f35bb6cf9336c65a1402f4369772142951590f3	dm,docs	6	Audio: games whose sound renderer has no effects no longer stall when they update it many times a frame (touches every game; no release game known to change today) (#1917)
+940dfc7764dbe6d4aa2240ea507a3ca4ba35d8f5	dm	12	Melatonin (010012301932A000): new profile, plays on Android with Turnip (#2193)
+cd36caf1e3e773a46217cc53be2345e00681c0c1	.github,README.md,android,dm,peanuts	10	Super Mario Odyssey (0100000000010000): support update 1.3.0 (v262144) (#2194)
+11e9c49e8403cbb707dfb39c30f612f4cf2da541	android,dm,docs,peanuts,wiki	28	Quick menu: a Peanuts tab for battery life, this session's numbers and a session report (#1768)
+d78a5f9c4daf3a17e08f9b6dae26609261226993	dm	11	New Game/Dreadout2 (#2195)
+31ee5aee8e65357d63858c2abab54977382aaa3a	dm	2	Mario vs. Donkey Kong: recognize the 1.0.0 cartridge build (#2196)
+666b1071b9c3b78f42149368edc94737155fbc75	android	1	Quick menu: the Peanuts tab's notes go through Toasts (dev test fix) (#2197)
+dd2f5a2a5e230d29d92b3363c9dba5832f18775e	dm	1	Document Android validation for 13 Sentinels Asian release (#2198)
+aa55af5f253a945b039c89b2c217a8ec993c52e3	dm,docs,peanuts	12	Outer Wilds (01003DC0144B6000): a new profile for Android (#2200)
+24eebafcd66a1c76381be97fa10212c896528421	dm	1	Document Android validation for Unicorn Overlord Asian release (#2201)
+f33f8155646548279acf2b84eae29fed9533147f	dm,docs	3	unityfs: the Unity 5.6 Shader layout for players without type trees (#2166)
+ee695458fa06ce1a208c9860b75c36f1daa03432	dm,docs	12	Default gates: the vka_dgate names, apart from the replay's GPU gates (#2067)
+4c96feb1c26ac8ffaf7d014743bd73590816e3c5	android,peanuts	7	Build kits: an unsigned kit no longer brings code patches, and its warning says what it can still change (every game) (#2063)
+96efcd832ed7569c5a3a0ee2dbd0b4937776df5b	android,peanuts	14	Build kits: a kit fix asks only for the step it changes, shaders or code, and nothing when no step changes (every game with a kit) (#2115)
+d218b496f96918b2297d34ed745e672039c0c808	dm	1	Story of Seasons: Grand Bazaar 1.5.0: verify bazaar play on Thor (#2204)
+f6adf6f7d374b21a251c53abda5f6e5d97c14e43	dm	13	INSIDE (0100D2D009028000): a new profile, played at the game's own 30 fps (#2205)
+5ce1fa4722107d5a5cb427ddf4a02c87a4c4ad9e	dm	1	Donkey Kong Country: Tropical Freeze 1.0.2: document Thor gameplay (#2206)
+daed792f486e296fb6ba0ac956f5ceae7bcfb2a6	dm	2	uepak: detect unencrypted PAK v9 GlobalShaderCache alongside IoStore containers (#1411)
+92679012016f439ade0d62c9df3a7030d149d9b4	dm,docs,peanuts	5	Xenoblade Chronicles 3: add reviewed 60 fps unlock for 2.2.1 (#2207)
+4bae233dbd415ed702b66e9e8c43425b42eb02a3	dm	1	Document initial Dragon Quest I and II Android testing
+b1fe6aefd5821e1b75132a9bd8f963a262a0f1f4	dm,docs	3	Validate Dragon Quest I and II Android frame caps
+2ac3d1bb396dc17cb7bb118c7d866eb150fd99ee	dm	1	Dragon Quest I and II note: ranges written with "to", not en dashes (review)
+c8b3077708f34881f3ab372a0a19105bb2a9cd3b	dm	1	Dragon Quest I and II note: the AYANEO Pocket S2 run (from #1894)
+da0f5f808128b9d976fdb6aca5188e981ca40861	dm,docs,peanuts	6	Fix Pokémon Sword's opening crowd flicker at 60 FPS (#2209)
+3fb16e37ac1d28ccda3eca6c2bb7bd0cccf71698	dm,docs,peanuts	4	OCTOPATH TRAVELER (010057D006492000): enable sparse_plain_all (#1047) (#2213)
+8f11b31901a7546642f1978894b1ed78adac46a2	dm,docs,peanuts	7	DEAD OR ALIVE Xtreme 3 Scarlet (01009CC00C97C000): render thread state set before its done event (#2215)
+c260addf78b285f04560d25ce58ee3b8dc92dfac	.github,README.md,android,dm,peanuts	11	Super Mario Bros. Wonder (010015100B514000): support update 1.2.0 (v262144) (#2216)
+af462456a1f92f303c3345376b9d0f96b4d68275	dm,docs,peanuts	4	Mario Kart 8 Deluxe: Fix glowing wheels on mod tracks (#2217)
+069ec2ea7417fdeb8b2b104f9ce64affbcc49150	dm	9	Add Once Upon a Katamari 2.0.2 (#2219)
+314d823fb3715cf6809c2e9d06fd8dc45acb46e7	dm	9	Add Doraemon Story of Seasons 1.1.0 Android profile (#2221)
+f0c90628f63530dc044159bac94b117ae9a49c48	dm,docs	6	GPU floor beat: read its switches through VKA_ENV, not getenv at every submission (Android) (#1599)
+4ab47190bb98479498f952ec487c90cf93e74732	dm,docs,peanuts	13	Burnout Paradise Remastered (0100DBF01000A000): profile for Android (#2223)
+bb1e1f5d9502b1d2a6da6024f9677415d8e44979	dm,docs,peanuts	5	Profiles: Digimon Story Time Stranger's job pool cut is compat (its threads span cores) (#2224)
+6300433a8158fe9f9b29779c0ded5236324120be	dm,docs	4	Vulkan (every game on the replay): the auto GPU clock floor stops holding the highest clock longer after every boost (#606) (#2222)
+af633cf9821b2fecce59c3a9543bd5ec1720c0fd	dm,docs	4	Profiles: Batman's road tiles fix is a player option, no longer recommended on Turnip (#2225)
+954193ef5b0b981757b92acf617bba72ddcc1173	dm	9	Add Story of Seasons: Friends of Mineral Town 1.0.5 (#2227)
+647aac9ce26caf6269ff669835f627d946ff259a	dm,docs	4	Hades no longer crashes on Android 15 and later: the guest is told at most 3 swapchain images (#2016)
+427e7c9ed00b29e4e8ba0b2d994b17422a841eaf	dm,docs	5	NVN: a memory callback that calls a null handler adds no memory (Smash Adventure crash) (#1905)
+ffb336c73101505b85e3e556d56302c9f2a91f5f	dm,docs	2	host: return CallbackUrlReached (4) from nn::web::ShowOfflineHtmlPage (every game) (#1739)
+e848f9c7159fded3636dbd9a1ac8c2f0ee34c1d2	dm,docs	5	vk_android: clamp plain copy_t2t extents to subresource mip dimensions (every NVN game) (#1737)
+26d8ebb6249f3f12b66b00fa312ee00a1df777b3	dm,docs	8	nvn_dirty, vk_android: unprotect destroyed tracked textures and evict overwritten compressed pool entries (every NVN game) (#1536)
+222d0a29fef8210795c2d9bcbef6b53adbbaff05	dm,docs	4	fix(hid): guard ctrl_arg_parse color/text copies when disabled (#1364)
+46b6618679063faf7b699b67ff0f2e450f768b26	dm,docs	4	Shader split: Unreal Engine 3 packages with LZ4 blocks, whole-file chunks and DNBC shader blocks (the Unreal Engine 3 path, Batman: Arkham Knight's too) (#2096)
+683a4e679bde086fd8ad12a84ebecb29a5af93e1	dm,docs	6	fix(vk): draw sampler2DMS depth resolves on Vulkan (#1362)
+535b23941c51030419bc6aa9c6d1f0c30f881434	android,dm,docs	13	Android: integers read as floats converted in the vertex shader on Qualcomm's driver (#1794)
+7c4a6236e1f4b826a23958d854a0d960ef07ab6a	dm,docs	6	fix(vk): keep storeOp DONT_CARE on image-store-only passes (#1363)
+72be2ba8ea803dbb005b436fae03b5018a623131	dm,docs	5	fix(host/fs,vka): hold dirty tracker in unplace and reset ReadFile EFAULT retries on progress (#1444) (#1449)
+8fdd860c746dfd5068ce4c4d9527426f4167d4c3	dm,docs	3	vk_android: start cumulative SAMPLES_PASSED on first report without ResetCounter (every NVN game) (#1738)
+901ec50de7e72e42b6f205046c27d27d9f3123dc	dm,docs,peanuts	5	Profiles: Xenoblade Chronicles DE's core_preempt row is a guard against the game's own cross-core race (#2232)
+b18a287a0e4f68312b893c40d958cdb8b34c493e	dm	1	Need for Speed: Hot Pursuit Remastered (010029B0118E8000): Android runs (Retroid Pocket G2, Turnip 27.0.0-R2 33 min, T30, Qualcomm) (#2235)
+dfc88c53589b9e14dbf6b0f9f0b95b48996bcacc	dm	2	Rhythm Heaven Groove: Android Odin evidence for v0 (#2239)
+bf7524131bc4428f7b47bdc9e8173e3bd8cc2371	dm,docs	5	Rewriter: reserve FRAME_STEP state page near 64 KiB boundary (every game) (#1361)
+13754e2fc88d39108d505ddbeee99a64baae764d	dm,docs,peanuts	14	Frame rate caps from FPSLocker-Warehouse files: Mario & Luigi: Brothership, LEGO 2K Drive, FANTASY LIFE i, Minecraft Dungeons II (#2241)
+dda8ada326dd56dde8627c720430213b94a30e79	dm,docs,peanuts	5	CRISIS CORE -FINAL FANTASY VII- REUNION (01004BC0166CC000): disable occlusion queries on Turnip (#2242)
+ae715a522db8633b7e8e92b02cd4e7d1a5fdb0cd	dm,docs	5	Panel refresh: the driver's nominal and measured 120 Hz are one mode (#2059)
+27de22c99f272338620b811c2bf3450b11f421fc	dm,docs	3	vk_android (every NVN game): update Set 1 pool descriptors immediately on mid-submission VkImage replacement (#1874)
+8b5fece61e0fa9e080393473afb84e5c2519f066	dm	3	Mario vs. Donkey Kong (0100B99019412000): Android 1.0.1 verification, targeted shader split, and smoke route (#2243)
+2cfef693f75f240e88e9b721ace72142707c73af	dm	2	Pokémon Sword / Shield: Android cold-start notes and prewarm .keys (#2244)
+54a3662570b89cf32d9743578f3753a9a75e0d4e	dm	1	Document FFX Android playtests on Retroid Pocket 6 (#2246)
+3ba0c89248746d4a2c6c0d47c91f97bc3b4c04a5	dm,docs,peanuts	11	Add Doraemon Story of Seasons: Friends of the Great Kingdom 1.3.0 (#2251)
+ad2579943da333d22b9f024c31db5dd10a6e20a9	scripts	1	bananative.ps1: one word after the command reaches the tool whole (#1633)
+85e7a2bebd736e2f970fbc723fb4d0a8e1c5b139	dm	1	Importer: form the pointer into the read only when the block is in it (nx_verify.c) (#1935)
+3e5c5dcfd3bdc8b4cf4c80681ece6fabe914d320	dm,docs	6	Importer: a whole NCA whose container entry runs past the file's end is not a cut-off file (#1561)
+ee9cfa1a6835e4bd498c266eccd17cafbf9c4b45	dm,docs	15	Add Katamari Damacy REROLL 1.2 (#2252)
+143f070dcb9e112be2cd4dc636be7140d9d77eab	dm,docs,peanuts	5	Fire Emblem Engage: recommend DM_VK_TU_FLUSHALL on Turnip for NaN bloom flashes (#2254)
+664ff21d2329bb43fcac2f039bb110697774be0f	dm,docs	5	Paper Mario: The Origami King 1.0.1: add a native 60 fps option (#2256)
+03d287717a74e5f415082b90d46998f2ebb830f4	.github,README.md,android,dm,docs,peanuts	13	Hyrule Warriors: Age of Calamity: support update 1.4.1 (#2258)
+58f8ac94dfa6eae9daef2c69e55d4bcb2ca6ebc5	android,peanuts	6	Mii editor: no dead ends on a phone, a tablet or the Thor, and the controller's focus stays visible
+4e01b4c7e195f964456c93b01adf9ab2ecd73d8d	android	1	Mii editor: the notice for a full Mii list goes through the app's notes (Toasts), as every other note does
+e694a82efe9f4fe89ba164c9309b99a67a9976d5	android	9	Second screen: matching the main screen's brightness is a setting, off by default (#1666)
+9539e5f5673d0a4576acf968ed759bf3c20a7d2b	android,dm,docs,peanuts,wiki	27	Peanuts Local: the game's own local play works from a plain Play
+347e65e775438ca093596afd38a4e80b7f9a549e	android	1	Peanuts Local: the room code dialog asks for the keyboard without a deprecated flag
+db30d45ff9768f97ec608023744cfb0d275a1ae2	android,peanuts	7	Peanuts Local: a room not open yet starts at once from Join a room
+4a3afa1cf6f4664922db1cea8ae0ecc91a1b211b	android,peanuts	4	Launcher: landscape pages without Android's status bar, as in a game
+c446b26d7596a79040ce099db535e47372333b83	dm,docs	4	Profiles: Batman's decal blinking fix is a player option after #1738 (#2316)
+b7f852308eabca25dd284b5a83d6283544c32f17	peanuts	2	pr_ready: a library imported under dm/peanuts/third_party/ keeps its upstream text
+442af5016ba987ae289e44e4d9124aab5ae5f9b7	android,peanuts	8	Users, Miis, Picture and Who's playing: built for one screen, every action reachable with a controller
+3d86079f03f3371271b2ed0dbaee4ecc5d3251d0	android,peanuts	6	Picture, Miis and Who's playing: tiles in the columns the width holds, Picture's panel the page's height
+162759d3f63b8b42bebab3fe8acdd9116a9ea7a6	dm,docs,peanuts	13	Vulkan replay: SPARSE plain-pool textures tracked and mirrored for every game (sparse_plain_all on by default) (#2320)
+51b41aa84739ed8c634d2cde12ef3102d330f442	dm,docs,peanuts	4	Profiles: Octopath Traveler's sparse_plain_all row retired (#2321)
+14a498464e7600283fa1174370a02b27795f07e7	.forgejo,AGENTS.md,android,dm,docs,peanuts,scripts	23	Drop Banana Native's own release apps and its Forgejo issue bot
+49552c5e11fa51975d1302953349bd954b0891f7	dm,docs	8	Profiles: FE Engage's and Batman's cache flush and Crisis Core's occlusion fix are player options (#2330)
+392e86c78ec1fd3bac27f4e144555e307694b18a	dm,docs	5	Rhythm Heaven Groove: the player may choose docked (profile rows) (#2331)
+9ad3c5472fdfa9efb0b52b92fa7dc4052738ee40	dm,docs,peanuts	10	Rewriter: a task ring rule (ue3_task_ring) for Unreal Engine 3's task ring (#2334)
+cae1774dd9918b568ecb75f322a5eb2b23fb42ce	dm,docs,peanuts	6	Profiles: Batman: Arkham Knight's task ring rows retired for the ue3_task_ring rule (#2340)
+06c235aa1f9ec6c75a0119398667db6ffd11a522	dm,docs,peanuts	13	Rewriter: a GMalloc rule (ue3_gmalloc) for Unreal Engine 3's allocator setup, the host allocator installed from its fixups (#2341)
+50b4f51e3e909ed07e78a01c0e7da12e12d46b40	dm,docs,peanuts	6	Profiles: Batman: Arkham Knight's GMalloc cut retired for the ue3_gmalloc rule (#2346)
+fbb3faf86271e14bdfeb3b96ea0ed6438cfa3aae	PEANUTS.md,android,dm,docs,peanuts	85	Switches: retire rollbacks and dead knobs, merge switch families (#2348)
+cd56576cfa678ce548fcdf4b741bf7bc617bfeb4	android,dm,docs,peanuts,scripts,wiki	117	Profiles: retire keys no game sets, merge overlapping keys (#2349)
+bf585980b9f75fe0ec21566c6bcd8ae843cb860d	dm	274	Mbed TLS 3.6.8 for online play, third-party and unmodified, in dm/peanuts/third_party/mbedtls
+16006b9da2e0beb239c77d4fe165dcdde63cefda	PEANUTS.md,android,dm	14	Online play on Nextendo Network, the host: Mario Kart 8 Deluxe signs in, matches and finishes races online
+6aeb35b9da2e94850e2ad03e65a62c891d1dac0b	dm	3	Online play: a blocking socket or TLS wait releases the game's core, in 100 ms slices
+5c32e968c2c38992291db5a6c5ad15eb2a7c16d6	android,dm,peanuts	5	Online play: PN_ONLINE* and PN_NEXTENDO_* come only from the launcher
+23323ea2f1837bf3608e394df809506efbab3a33	peanuts	1	Online play: the guard test compiles OnlineEnv, which guard now calls
+c9cfe599020c73ffadbdeee8c53eec229c1b53b5	dm,peanuts	10	Online play: a pinned key is tied to its host and never takes an expired certificate
+48e2012cd015899d93d65410588f84d7cb118ab6	dm	3	Online play: the id_token carries the installed game version, and no account means no online
+47e736fe28ee0eb00d20ee848db90045e162692f	dm	1	Online play: the log shows no address but Nextendo Network's own
+1090ef6cdc0f6a75910353f3f30179f9bd4bb7c1	dm	2	Online play: the account's country, so Mario Kart 8 Deluxe shows a flag; the name stays Settings › Users'
+f4907c85b5cd739660f0ad4222f5fe3e04ab2e1f	dm	5	Online play: Animal Crossing: New Horizons 3.0.3 signs in, passes the NAT check and hosts on Nextendo Network
+7e9ee297d97aca1e8dc1d97cfbd2239fd7602f4a	peanuts	1	Online play's env test: Link Play's lines reach guard through LocalStart
+21a93b9a1b494ac27793686d8bd5bf6cdcf597af	android,peanuts	2	The run log hides the Nextendo account in log_env
+43669f3d7b78387dcafa52e51fb2fadeaf426bcf	dm	2	Online play: the launcher's signed catalog decides which games go online, not a list in the host
+22d7e64316fc18100e3911e7bbbdc80882df2687	dm	6	Online play and Peanuts Co-op in one start: they share the socket calls
+43a873a0a49845e287ec9ae9fb22f88261b05abe	android,dm,peanuts	4	Online play: a game token renewed during the run reaches the host
+ed57632ca2fb1ab069d657fa052f285a5e61fd60	android,dm,peanuts	10	Online play's keys stay the launcher's on every path into the game's process
+4a489d88c92734252d6e3eaa8143cbcbb24a266e	android,dm,peanuts	5	Online play: nothing of the Nextendo account in a run log
+21cd219f21ed0f229bf991384ee22e0138ccfd17	dm	2	Online play: socket Poll, Select and Close are safe against each other
+57aa2eb9a0805c29f17d7c05328284a54385b8bb	dm	4	Online play: an ssl Connection is safe to use from two threads and to destroy while one waits in it
+4d019328223ce266f6026ad0dbb9aced0788953b	dm,peanuts	2	Online play: a token renewal before the first sign-in leaves the account to the start lines
+bf2e66648db16f8d309d8f08cea64fee130eb03f	dm	2	Online play: a socket Close never cuts a socket that took its number, and Poll and Select hold theirs
+f12b0d8dce61386124aabe881379e19de9dbb385	dm	2	Online play: an ssl Connection's Destroy, Poll and a second Write are safe while other calls wait in it
+cc661085581648c1389b523bfef5112838e6ad27	dm	2	Online play: host tests that build loader.c without the online host link a stand-in that answers no online hook
+824a9157bb73835eafeab524ec8ed11900784ea8	dm	5	Online play: the quick menu's Online card learns from the host whether the game reached Nextendo
+8710842e0fff51bf54fd9c3dc7b0fca30ed5ecfc	dm	6	Online play: the quick menu knows when the game plays online and whom it met there
+2096b32abde7abf47be2f7dc17b91efe1033ed46	dm	3	Online play: the quick menu knows while the game is in its online menus
+cf3ba3dc333e9d343ecfb66d6abe279c1ca44fd9	dm	1	Online play: the log says whether a player the game met was kept for the quick menu, and why not, never the name
+a92eba9dfa4d3bb239553729ad6b4ccffd996bea	dm	1	Online play's host notes: threads, the quick menu's state, the two-device run and what is still open
+2ce3d8d0cacd23c6c65417c1ec1b4a3acad134e4	android,peanuts	8	Users, Miis, Picture and Who's playing: built for one screen, every action reachable with a controller
+dc0e2ff982a0a0781b0d5e9fc34198ae8cecc3cc	android,peanuts	6	Picture, Miis and Who's playing: tiles in the columns the width holds, Picture's panel the page's height
+cc6f06e7db36fef043f494edf7d68948e16d70e1	peanuts	1	Play together (0.2.0): plan, owners and contracts for Peanuts Local and Peanuts Online
+1c43a2624b1689fff0b98f183ec8d6efec70d268	android,dm,peanuts	13	Online play on Nextendo Network, the account: each Peanuts user signs in on nextendo.network, no UI yet
+18b98dcbffdd57edcd4bbf3aa593688f7ee829a2	android,peanuts	11	Online play on Nextendo Network, the account: every refusal and race handled, tested against a fake Nextendo
+247a169028fac62ffee31f9b32ef53822562fc63	android	3	Online play on Nextendo Network, the account: one refresh at a time across the app's processes
+a37e5e9639cc9a164c1525f7730cb0b3c7e33a71	android	3	Online play on Nextendo Network, the account: Peanuts coming to the front no longer ends a sign-in the player is still finishing
+84de662fbfe9bbbb50222df3a08c6646ff8c76a9	.github,android,dm,peanuts	6	Online play on Nextendo Network, the account: the build's Nextendo client ID is in a file of its own, which only the listed accounts change
+9e6c69de00a75ed906250308cdac64c9cc47b9b3	android	1	Peanuts Local: LocalPage is public, for Peanuts Online's pages
+7d428f47685c238065f9c7707c76e9301ff2d920	android,peanuts	8	Online play on Nextendo Network, the account: a sign-out wins over a sign-in still open, and what Nextendo sends is checked before it is used
+a2c2c670568696d4dbfb2eee0890e7eef190b564	android,peanuts	11	Settings › Users: each user connects their own Nextendo account
+09738eb20fc8a586f50055f83f6326a0af4a0698	android,peanuts	4	Online play on Nextendo Network, the account: a sign-in finishes on Android 15 and later, and Back to Peanuts opens Peanuts
+9767fc0b43caa2a4eb5dc1383c8ab17edbc840e4	PEANUTS.md,android,peanuts	12	PlayMode: one class writes a start's lines, and Local and Online share the start with nothing to choose before Play
+72e0ce1b6c1993777738c0a8294fbbb1db1974d4	android,peanuts	4	Settings › Users: each of Nextendo's refusals says what to do, and a sign-in Nextendo asked to wait says so
+ea258640dea91d312195e2d128e362fcc0dc71e3	android,peanuts	4	Settings › Users: a running sign-in has Cancel, and coming back to Peanuts no longer ends it
+8864a3b8f7e813f9707badd3eae013ecc86cc2d8	android,peanuts	11	Settings › Users: a connected Online account opens its own page, with Disconnect at its foot after a question
+85122601efbbff031db7c5932fe73bb16a06f8b3	android,peanuts	4	Settings › Users: on a phone, Peanuts Online is one more of the user's buttons, with Connect on its right
+7ede03fd99fbc2c629be0fb2172e270388f5560d	android	5	Settings › Users: Connect lands on the account page with a short note, and an account Nextendo holds back counts as connected
+cad4402cedd86e2f9c1309741eac86efade10362	android,peanuts	2	Online account page: the second screen shows the flag only while its row has focus
+27c2ae5095a5330328a1145de2aabcdabfe99a32	android,dm,peanuts	14	Game page: Peanuts Online says whether the game plays online, as whom, and why not with the way out
+a3b87922e02c9eebf8aa6db51c76dfe0bb92d9c6	android	2	Game page: each of Nextendo's refusals says why and the way out
+0998256007cc6907843e3b487d36bab6a006f06b	android,peanuts	10	Quick menu: an Online card in the Players tab says who plays online, with which flag, and whether Nextendo answers
+038f4fe1b7af9e29cd48ac37de30343481503d7e	android,peanuts	3	Game page: Peanuts Online's tile waits for the game's version instead of saying "Build the game first"
+9d23f7649b23a92cc345d072ffcbd5fc4f095b74	android,peanuts	6	Quick menu: the Players tab shows what is going on, and whom the game met online
+1e0e4db8a981d3544257db4800542423762b8b85	android,peanuts	2	Game page: Peanuts Online's Connect signs in the user the page was laid out for
+c6eb40b275f69889e70945c4e7e6976341115335	android,peanuts	6	Quick menu: the Players tab shows the Online part alone already in the game's online menus
+5b18fdf3b83074a77855e802ef2ba2c54d703eba	android,peanuts	8	Online play on Nextendo Network: while a game plays online, Peanuts shows as connected on the player's account page
+b4ac0b15258a1105b3f1825812bb8e18abfe27e3	android,peanuts	5	Online play on Nextendo Network: friends see the game while it plays online
+50a1e021aed7c97c7b5e8e667f8d88c12e975f9f	android,peanuts	7	Online play on Nextendo Network: a long online session keeps a valid game token, and other parts of Peanuts can call Nextendo
+38dbcd1ed54761bf848a7dea0d463e930de621ce	android,peanuts	6	Online play on Nextendo Network: a running game gets every newer game token, and the provider never lets an exception's text out
+a8279b0d1de36d9399d016cf5a43305f69b91a18	README.md,peanuts,wiki	7	Peanuts Online: a guide for players, on the wiki's Multiplayer page and in the credits
+fd354fdf7d616bfb371dc8026598310775f84475	dm	1	Mario Kart 8 Deluxe: online play on Nextendo Network, not tested yet
+3f71de3b3eea2702beaa6e8a958a97c27a22a518	peanuts	1	Mario Kart 8 Deluxe: its build kit's next version says it plays online on Nextendo Network
+92a13af869d32bc2519c8d3fdb5fde7c30c5f8d0	.github,.gitignore,PEANUTS.md,android,dm,docs,peanuts,pyproject.toml,scripts	272	Remove the Metal, Mac and iOS host (#2355)
+394d83b2ae343c5c21c2088bb26e42b0c1996d26	android,dm	6	Switch 2 and upstream leftovers in code (#2352)
+e724afc1b5c4cad18173c8909fa3409e079acbab	android	1	Picture: a Mii deleted in the editor is no longer the pick, so Use waits for another picture
+301e180af0dff2cf8cc7e46fa7bc193537fc611a	.github,docs,peanuts	5	Docs: a game pull request's device evidence tiers, and a finishing pass for agents (#2089)
+5c3c259b7f9e9e9496cc3e9728874c87b57b287a	peanuts	3	pr_ready: --logs and --fetch check a PR's device runs (#2090)
+46a2da1ff93ab671750bcab823151f25e857a361	dm	2	patch_nso: allow table-base register copy in jump_scheduled_offsets (#1412)
+000b92f210f896e97085276b757a2f2cbc91c3ad	README.md,peanuts	4	Peanuts Online guide: the credits rows stay with the maintainer's credits.py
+9d932cf7df7a12196783b20d4e9f95c9cac6d814	android,dm,docs,peanuts	9	ooz: Kraken_DecodeMultiArray holds up to 63 entropy arrays (a third_party patch for the maintainer to apply; refs #2013) (#2370)
+6f53309085b8870aea95d17a1333f688498fc461	dm	1	Online host: a timed receive or accept whose time has already passed returns EAGAIN instead of waiting with no end
+c239bb8dbca2d4025767e0bff4b0c81aaa923255	android	1	Nextendo sign-ins stay out of Android's backup and device transfer
+bbbf4d6816b545e54edf076b2107347c7056cd0b	android	1	Play: a user with no Nextendo account starts at once, with no mods read for online
+296767a798a65b4db4895fbc259177f84912c656	dm,docs,peanuts	8	Shader split: LZNA and Bitknit Oodle streams go to the game's own decoder, and Visual Concepts 2K ZIP archives in main are read (every game's Prepare) (#2094)
+6c999b465f71f8f73c897eea785f6e6420d0b248	dm,docs	9	Audio: count real time as game time for a game that steps by elapsed time (#1603)
+63b38518e9a52ac5e62b3272f9210155555506ba	dm,docs	6	Shared shader tool: preserve aligned VertexA constants (#2371)
+2c0a83ba0673fa9c31900efc0f7fef59f05d1133	.github,android,dm,peanuts	6	Nextendo client ID: out of the source, the release reads it from NX_NEXTENDO_CLIENT_ID
+53e815fe797116fdeba6c05b06ae105264512993	dm,docs	4	vk_android: room past the command encoder's ring (Qualcomm's driver read past it; every game) (#2372)
+47d771aa2750617acb286a5b19fba0afba6700ea	dm,docs	10	Batman: Arkham City (01003F00163CE000): profile for Android (#2373)
+0ae81012be1ff454b7eaf452b3b3b21af38848f1	dm,docs	4	shader_split: code areas flush after their control section in main (#1759)
+8a534374142aaf1eeeac2fa02ab90823320cba55	dm,docs	13	Batman: Arkham Asylum (0100E870163CA000): profile for Android (#2374)
+4e0cb8d4e0f542809ff002f8168cc3dbe5480d71	dm	12	Add Mario Tennis Aces profile (0100BDE00862A000) (#2381)
+a0c9ee8df92e42b23c9949b8161315f3ded0cb93	dm,docs	4	Vulkan: preserve compressed render-target draws past 16 shapes (#2382)
+1039adba23709de2052ac6de014011a03f016831	dm,docs	15	hle_swkbd: add InlineKeyboard UTF-8 callbacks, word guard, and opt-in ikb_appear_delay (#2383)
+eafa425ea74ddd6ca9205935abe57f8fa0303e7a	dm,docs	3	Vulkan replay: closed occlusion queries go to the completion thread at each submission's end (every NVN game on the Vulkan replay) (#2390)
+c7ced7d405e857df23d484190c7625a85f9ac748	dm,docs	5	Movies and friends: CPU-mode output buffers as the SDK takes them, and GetFriendList's account-ID overload (touches every game) (#2392)
+e9f46a1acf70fd2c90a4bd484d4ec951453c931f	dm,docs	11	Vulkan present: DM_VK_PRESENT_BY_STORAGE, the window texture found by its storage (every game on the Vulkan replay, off by default) (#2391)
+de4d29576e40153adc1cb833c256d1c3ddc6c120	dm,docs,peanuts	15	Add Dying Light Platinum Edition 1.0.5 (01008C8012920000) (#2393)
+5c5fc7714a6e4b7ebd1b1801b7002b31ca4dbfc3	dm,docs,peanuts	13	Add Disco Elysium - The Final Cut update v851968 (01006C5015E84000) (#2394)
+ad34c876638cc871c91605defdc6c6316001b93d	dm	11	Add 80's OVERDRIVE 1.1.0 (01006B1011B9E000) (#2395)
+7ef5a59aaff9981a59905010ee6eca7d2830bcd4	dm,docs	4	shader_split.py, Big Ant's blob: headerless compute, and #BIGANT@ single-stage (changes Tiebreak's split) (#2397)
+051ac01edd073d087fbf48535202abb2fdf82b4a	dm,docs	12	Android: a storage buffer across several runs of a virtual pool is bound as one sparse buffer (Monster Hunter Rise) (#2398)
+813ed1ba53681ecf9b0c09f042435d803891615e		0	Merge pull request #2267 from davdxpx/nextendo-host
+bb0863b1127295d80baba6cae357cce5fd312871		0	Merge pull request #1903 from davdxpx/users-one-screen
+327b1a672935f90d0f17002e52044cbe7a3a744b		0	Merge pull request #2268 from davdxpx/nextendo-base2
+e0d43ae0c4bccf63287e29724ee9fbca0fdeb86b	dm,docs	4	Village in the Shade 2/3: nvn_tex (every game): sparse textures with a packaged layout follow its byte 1 (#2401)
+8d6fb0c5252d4e12b550425b93bb2287e8c3b26c	.github	1	CODEOWNERS: the Nextendo comment goes with the line it described
+bb37eac35f8161744bdb48268d1eb5b1593257f8		0	Merge pull request #2269 from davdxpx/nextendo-account
+31f8e762a0d44cce77b5d5ed2aedc198ff424697	dm,docs	8	Translator: IADD3.RS keeps the carry of its first sum (AO Tennis 2's white crowd, #1581) (#2402)
+1564824a8c65374316715b29c577e645a48a6856		0	Merge pull request #2270 from davdxpx/nextendo-mk8d
+77ca9b73417bc989f217e62c9e3b98e2e59a37e9		0	Merge pull request #2271 from davdxpx/nextendo-onestart2
+3e0a4a48e153a98e066250e55feace0fd6c4fc1a		0	Merge pull request #2272 from davdxpx/nextendo-users2
+f387546479c991f2c0e7306e5b3c32a07640e82f		0	Merge pull request #2273 from davdxpx/nextendo-gamepage2
+7bc33f02227317292a97f282e0d20082d92139e4		0	Merge pull request #2274 from davdxpx/nextendo-ingame2
+fc9cd34895dc4a50cdc70bb47ec984703c864d4b	android,peanuts	5	Themes: every theme's start frame takes the cover's rounded square
+e1ef63bcc68d93db8b4ba0843377a2509f0ca658	PEANUTS.md,android,peanuts	9	Settings on an upright phone opens on its sections at a glance
+df340e1a46656925b7a030630c79a2a5ae29374a	android	2	Settings on a phone: the Graphics and Library cards shorten a long value instead of leaving it out
+54ee139f4031dcef228ed2305cb548fc0c23bb6a	android,peanuts	3	Settings on a phone: the cards keep up with a new user picture, a finished scan and where Back goes
+953d2eca3b539c8f9e9df4a32fb66b3c2cecc329	android,peanuts	2	Settings on a phone: a section picked or found in Settings goes back to the cards again
+453d3f05cf7447ecd00810e4b8da3e1b2211d85a	android,dm,wiki	8	Overlay: add unplugged power draw and GPU load % / clock
+381d7dd7de1da404b8a42c84f2a7277115a0b0c8	android	3	Android UI: anchor split home pane to top and preserve centered margins across theme switch
+016c6b68ef1c884cc944f835749ce1e68178daa8	android,peanuts	4	Control: game do=stop asks the game to stop itself
+4d5ff76ab6afa56f7fe28d987fc4a51a196b2d85	android,peanuts	5	Control: set menu_layout answers the in-game menus question
+5574481ab765815921ceb074927ba62f7aa7e942	android,dm	4	Text input box: it follows the game's A and B, and answers only a press it saw
+a312c1f6021693d0a411672e4aac94ec3d0e9bdb	android,peanuts	2	Build: the game files' cards are as tall as the tallest, not as the screen
+3b24eb11d2a1e4ca9487f1bf8fbd8a405eb51c83	android,peanuts	3	Serialize short tools and deferred Prepare starts
+74444c8f846cd6080fe455e623dff8ee2c4bc941	android,docs	4	Share the Close icon across Android launchers
+a70ec5ce97d49d6935523b90253a1aad2c17f071	android,peanuts	2	android: allow rtld beside main in LibraryWalk.wholeCode
+9c9cdf2eef8ed8c287fb0e7c64c1d24e958a1eeb	peanuts	1	test_library_walk: note no sdk and no rtld on Loose Code Mod
+2ed4cee062dfaa47b7c3f16cdc065788fed12b89	android,docs,peanuts,wiki	6	Import save: find the game's save inside a Switch emulator's save folder (#375)
+1cba1aed98887ed8c215b8361c7f026558a15409	android,docs,peanuts	5	Import save: list the picked folder first, copy only the game's folders
+8b505b36072acd311903b197169559618b5a757b	android,docs,peanuts,wiki	7	Import save: refuse a tree with only the device save of the game
+a542a06e750e518e47e5054f888d94a9b210528f	android,dm,peanuts,wiki	10	Frame rate cap: before a game's first run, offer only the caps the host will apply (#2238)
+4a86d2a830d35754fa41c49e5c161a57342ea844	docs	2	docs/reference/frame-rate.md: the Frame rate cap before a game's first run (#2238)
+d62d13e6d7b9805c98b9cc100e3ff64bd6cbeb1e	android,peanuts	3	Peanuts Local: the rooms know every game Home shows, also the ones from the game folder
+736f9a674d7e3be28f228fc84f9609a931b510a0	android,peanuts	4	Peanuts Local: the rooms read Home's scan from dev.peanuts.local, not from the UI
+a2b0570f709a36e6dc3d6c61e88d2f639a9e4d07	android,docs,peanuts	22	Players window: a card per player with the controller's picture when a game asks for players
+51bedb44aed659ffb6a57d469b46819fcda7b04c	android,dm,docs,peanuts	16	Players at a TV and in the hands: controllers first at a TV, a friend's controller is player 2 in the hands (#337)
+ef7bd0b63e7d5fe0455754936668901deb7898c7	android,dm	9	Players window: the host says when a game asks again, display changes followed, Play with touch only where the controls draw
+7b19b67771fdbea369e1984f91f902f89d253d59	android,docs	5	Players at a TV: the first controller takes the player of the handheld's own controls, so two controllers are players 1 and 2
+4128f797f1ed1ed27b752d7eb0fd5b907aea521f	android,dm,docs	6	Players on the AYN Thor: a controller sent on by AYN's mapping service is a controller, not the Thor's own controls
+3e9ea719bc6c9c950392a9220f2d7104d3ce6874	android,dm,peanuts	5	Players window: the end of a window is read when it closes, and "asked again" needs the same request
+0beca417d5048f9d9ed55f38f276d815afbb34db	peanuts	1	Mario Kart 8 Deluxe: the kit note says not tested yet in its first words, as the game page does
+5e63fb27b1d6f30e987b1484ad43a088ddff0d0f	android,peanuts	63	Dialogs: one component with the same spacing in every dialog
+a899493d2f39999911a1c5d505018d2c4fe609c9	android,peanuts	42	Dialogs: every dialog with a view of its own laid out by the same rules
+234c8e8afd7560430a5867770cca00244fa3a165	android,peanuts	7	Pop-ups: Peanuts' own look in the launcher, and a sample that shows it
+9b81a2ce6da8dcc2469540ab05271777bfc0c645	android,peanuts	10	Folder picker: find an SD card or USB drive through StorageManager, and say when it is not readable yet (#614)
+7c35817b729d4d5bebbfcae819c70dc41444c490	android,dm	7	Controllers: each controller its own button map and sticks, set at once while it plays
+29b410412b56b436dc3e4d829e09ef9be7e34c03	android,peanuts	16	Controllers page: each player's controller drawn live, its buttons, set-up, sticks and rumble
+2b38ff75d31c9fa69b6de3408ab3d3d6c4a91c0e	android,peanuts	6	Controllers page: each controller drawn as it really looks, tilted so its shoulder buttons show
+d8d791c79ef22953a84d1148f354289ed98e4bf4	android	3	Controller drawing: lit in the app theme's yellow, night or day by the theme's own ground
+b414beae8e0a14d2f2c507d1912093ebfaaebdab	android	4	Controller drawing: tilted, the big rear button sinks toward its real height
+ff008e67369835d184d2c2792a7aab342e373749	android,peanuts	3	Controller drawings: each model names its author
+b27a2d3b3cdb693522f1cc94e853449988485a73	android	1	Controllers page: the Player 1 picker is a Sheet like every other dialog
+b04e3455f76e61f50988546ff79f5b3b3a502ef1	android,dm,peanuts	25	Controllers page and set-up: a tab per player, the controller live on the second screen, its own buttons and sticks
+85ad016863575bd81caab111f91e689098ce9e43	android,peanuts	10	Controllers page: the Button mapping for every game stays reachable, the set-up tips for the shoulders, the theme's background moves
+00a229cf22908a981e9ad4a042411ede325d029c	android	4	Controllers: a pad that AYN's mapping service re-sends keeps its setup and lights its own letters
+8dab46c72dc3fc5db0455d758dec9608f1f887ea	android,peanuts	2	Controllers page: a controller press during the set-up no longer frames the whole screen
+5a3b941ce5abceb725880a7fad23df04b857a1e4	docs	2	Docs: a controller AYN's mapping service sends on had two set-ups
+b71108aca7de71083ff6e31d76d50bf53bdcef09	android	1	Controllers set-up: a controller that goes away keeps its name and drawing on the screen
+a7cc3cb3566b645f24bf79547bbcf75ed906848e	android,peanuts	2	Controllers page: Test every button, where every press only lights up
+5571cfbf8a50c1e033758d558afb20886847a620	android,peanuts	2	Controllers page: a controller AYN's mapping service sends on says why it does not rumble
+48e5a8f089da54970700ee5d15ee25c55578e20e	docs	2	Docs: a controller AYN's mapping service sends on did not rumble
+ea0d9aada2353e8f7e3c09d1c168361173a97453	dm	1	Controllers in the host: the log line of a controller's own setup reads its slot under the lock
+7f338835d3789e942c49a843c21b8355a083ca16	android,peanuts	4	Controllers set-up: a set-up controller no longer overrides a game's own Button mapping
+407a66353800fd04b9b1ddf9098e8c3d0eb1859c	android,docs	5	Controllers: a genuine Pro Controller and a clone of the same name keep their own set-ups
+3f98e0531245b9d4aa9c3202813396ebcd2d69a8	android,peanuts	4	Game menu: Controllers closes the menu first and the game comes back unpaused
+0b06fa7ab5f53b8e487f19dbe32cbebd097e0fbf	android,peanuts	5	In-game menus: A and B are each controller's own
+ded4c784bf536a742d28ec847a79c25abf27a0e7	android,peanuts	7	Controllers set-up: what it keeps is measured against the app's own mapping, not Settings'
+019f0d0d29ea077e5e98336df578f0991796c489	android,peanuts	4	Game menu: a game left from the Controllers page pauses on its return again
+ea1e7989397cbea83d7845d19b6aeb18b686fa76	android,peanuts	2	Controllers on the AYN Thor: a change made through AYN's mapping service goes to one model of that name
+8b98ad57058d3147edfa37a95d9140dfb54706d9	android	1	Settings on a phone: the Controls card says what the section is for
+61a573d340a0c60ae03ca60fda9791fe79cdf053	android,peanuts	3	Settings on a phone: the Controls card says how many controllers are connected
+b30a28dac7183e4d25d3a1dbbf3fc986717a53b3	android	2	Controllers page: the Player 1 picker and the Rumble dialog are Sheets like every other dialog
+e1dc6cb8574736271d919596b49421b552c95c92	dm,docs	7	vk_android: remake a storage image that has storage use for the format its shader declares, default gate 1 (touches every game) (#2361)
+ba9a429e7d18ec0c8743698b7d0c2153d6f0fd55	dm,docs	3	vk_android: DM_VK_SB_UNBOUNDED binds a storage buffer with its whole placed run (off by default, a profile option) (#2362)
+36268ab0cba4587d16d637f88f2a10b8d36bd8c3	android,dm	5	FPSLocker rows: a zero_u8 kind (one byte cleared at any address) (#2363)
+d6fc9d19b8a2aa335b6217ea2558605bde0845d5	dm,docs	4	Read Needle shaders from PACx405 archives
+5862a6c24f55d4f106bec386911794c87729c705	dm,docs	4	Track offline SSL initialization references
+ac71a2d17278a19792d3f7862a0f07537acfbca6	dm,docs,peanuts	7	FINAL FANTASY TACTICS - The Ivalice Chronicles: update 1.5.0 (#2365)
+c06b33196accc6b75186d930c626b5f3989dd054	dm,docs,peanuts	16	Add INAZUMA ELEVEN: Victory Road 7.0.0 (#2366)
+cc5979f629b27d8188bf94b352f8e46b5d46b25a	android,dm,docs,peanuts,scripts	41	Multi-program applications: one .nup and one card, with #1712, #2033 and #2120 brought together (touches every game) (#2368)
+1af091ce22737a907d05561e21176701259a971b	android	3	Controllers: the game's name box and the room code box take each controller's own A and B
+1d6a66cbea5975cebb40e7de92a6edcb769cc500	PEANUTS.md,android,dm,peanuts	10	Settings on a phone: the Controls card counts again when a controller comes or goes, and on resume
+a0b24fbaa404f19531c9b125b9ac7897185bc099	dm,docs,peanuts	15	Add SONIC X SHADOW GENERATIONS 1.1.0 (program 0, Shadow Generations) (#2436)
+36456998291447ecb167b13392c7e20188df7676	android,peanuts	10	On-screen controls: a layout of single controls, its defaults and the move-over
+924fd0ebc065d3e8b3d9afc0431b813285c2d779	android,wiki	3	On-screen controls: every button placed on its own
+8710ae0624c6ca4479d58e9d87ef9d947e133118	wiki	1	Settings-Controls wiki: a plain minus in the new defaults line
+90971cee4342bcd21750c103f406385946815ecd	android	1	On-screen controls editor: the control bar stays open after −, + or Reset
+48e15f75466c4c945f8de02b8c3f954ccd493f41	android	2	On-screen controls editor: the one menu closes when the editor opens
+2591f6227a3048985620d591430d81da6b2bf9da	android,peanuts	6	On-screen controls: tall landscape screens keep the bottom band, and a saved layout that cannot be read is kept
+46d2404bb3e620b72a79e1df1a1c8dd52d693d45	android,peanuts	2	On-screen controls: a second unreadable layout is kept too
+59786761b3e818df36b08afec7567610ee7774fe	android	1	On-screen controls: the Buttons list on the dialog component
+8179c898a52fa595b1e6d9988476f96fb537684d	dm	2	frostbite.py: cas paths with the host's separator throughout (Windows pack of Frostbite games) (#2438)
+84a95fe515c7b30c45b24781a8ef8efc6d9f4027	dm,docs,peanuts	13	Add SONIC X SHADOW GENERATIONS 1.1.0 (program 1, Sonic Generations) (#2437)
+5bcd9efc2bfbd665623e597db3918ce7da5cd540	dm,docs,peanuts	7	shader_split: add BL shader archive reader (Data/Shaders/Shader.dat) (#2439)
+0ac12f5f2e5ccadd3e3066b413c22b5e67ab32f3	dm,docs	3	Village in the Shade 3/3: NVN (every game): nvnQueueResetMemoryUsageCounts is a no-op instead of a red stub (#2443)
+2168735757417486f00137cb98407c390547f47c	.github,README.md,android,dm,peanuts	50	Release list: the seventeen games that landed for 0.2.0 come in 0.2.0 (#2367)
+f267e4febca07f9e75427172306a017909c2ee0d	CONTRIBUTING.md,README.md,docs,peanuts	7	Docs: 12 GB of RAM recommended, not required (contributors and players) (#2406)
+5e72c3e9a8c4d2421eb5feda95869fcf6fe382b7	dm,docs	9	Vulkan: fix black pictures from skipped depth copies and images with more than four formats (FC 27 Manager Career) (#2447)
+894f6b90822d958f66fe47b35cc34507ca215eb2	dm,docs	5	Frame limits: fix Frostbite games sometimes keeping the simulation at 30 Hz at 60 fps (fields looked up before relocation) (#2448)
+4aef5ae195fd6eaa0688a575305e9d6d1a792edd	dm,docs,peanuts	8	vk_android: storage buffers bound with their whole placed run for every game (DM_VK_SB_UNBOUNDED default 1), Inazuma's option row retired (touches every game) (#2442)
+4049b65be479c2c84693c88285d01b5778dcd010	dm,docs	10	Translator: ATOM.CAS and ATOMS.CAS — fixes the GPU hang at Minecraft Dungeons II's boat cutscene (#1001) (#2451)
+c23b2e8ee324ccb57564c66b210e624af4465acd	android	1	Bottom screen stats: the app's theme, its background showing through
+f49b460511392783a960b4f6d97f8a1610a35ace	android	4	Bottom screen stats on light themes: icons, words and pop-ups that read
+c9cc92eab05bb14e61638f76187c849344e451e8	dm,docs,peanuts	18	Unreal Engine 5.8.1: pak 12 / IoStore / shader readers, ue_cvar x2, allocator-cut TLS pair and GMalloc, fs GetCacheStorageMax, NVN window builder getter (touches every game) (#2458)
+8a3e36442941020c44e781794fc9d44963418e80	dm,docs,peanuts	17	Add Professor Layton and the New World of Steam 1.0.1 (01007E301AA90000) — release list in #2460 (#2459)
+1c00607fadb1e0c85b2ca0376d9f08ce25861e07	dm,docs	4	shader_split: keep ScanCache on disk and stream results into split_tables (#2461)
+e97ead227d586850830623fe44b8fb3d98900b3b	.github,README.md,android,dm,peanuts	13	Release list: Professor Layton and the New World of Steam comes in 0.2.0 (#2460)
+5557d558da37047c9ae0e8d5fb2cfd4f0c49a9fa	dm	12	AO Tennis 2 (010047000E9AA000): a profile (#2464)
+a7dc3854d1d84ab7e1f4d1e2324afa73d726c89b	.github,README.md,android,dm,docs,peanuts	12	EA SPORTS FC 27: update 1.8f.2caf at 60 fps (profile, Manager Career shaders) (#2466)
+c215431afea65e096d4466be7563458cf9c1f158	dm,docs,peanuts	7	Tools: profile-only options need no env_switches.tsv row; pr_ready warns on merge commits instead of refusing (#2465)
+8ecaf52137cb6a33a4dbe1fcf958243d9356dca2	dm,docs,peanuts	13	NVN: the device API version is one rule for every game; device_api retired (#2467)
+0679f166fc63072b1ae8fd747c262d29c47271d8	dm	2	Game notes: Super Mario 3D World + Bowser's Fury and Crash no longer name the retired device_api key (#2468)
+91ceb318e3d83fc98255ab90aed6a6f094734965	dm,docs	10	Rewriter (every game): the frame state page only for step stubs that read it; step rows that never read it are stubs without a frame clock (lands #1218) (#2469)
+4e9620e9aa0bec87c1887cc4ef571de18d545ea6	dm,docs,peanuts	5	shader split: the Nmpl engine's NMPL_NVN shader records (ssr_nmpl.py) (#2470)
+19c9406e1187409ec71d5e91dd0ae46b242a3139	dm	12	Brotato (01002EF01A316000) on Android: a new profile
+e68d969f0a8134df533bfe19512ef796523d1f39	dm	9	Iconoclasts on Android: profile for 1.15p (0100BC60099FE000)
+700db8e15ca5e9c86d08cd82ac97baee50e7d584	dm	12	Add the Crash Bandicoot 4: It's About Time profile (010073401175E000)
+6b4415d5419ef3d6588bb06b6a6f0b4d3a0d581d	dm	9	Add Story of Seasons: A Wonderful Life 1.0.2
+c56548b8e46906be8929a8ea2fa90427fc923099	dm	12	Ori and the Blind Forest: Definitive Edition (010061D00DB74000): a profile for 1.0.2
+f949491781655b7876ff0809e2a2121089a1f2dc	dm	9	Inscryption: a new profile for Android (1.41.2)
+2346785d39634e694d33e893a30190f36bfa9578	dm	9	Is This Seat Taken?: a new profile for Android (1.0.1)
+ea548f69be22dbc52e828fcc97bc378684b73da7	dm,docs,peanuts	41	DM_KEYS counts each presented frame once on Android, and the phone-written smoke routes halved to match (touches every game) (#2479)
+7bdf72899900c0ca26a687bffc06ff348393d6d2	dm,docs	7	Host (every game): SDK 19 nn::ro::LookupNextSymbol, svcGetInfo invalid InfoType >= 64, Oodle fuzzSafe by decoder (#1872)
+fc521cfbd0388ae195497137a575f73a631b8cb1	dm,docs	8	vk_android (every NVN game): DM_VK_CS_IMG_UBO, compute NOSLOT storage image arrays backed by UBO_PTR handles (#1873)
+81eae91176854a0459551a4735429981e19a2a22	android,dm,docs	9	Host, audio (every game): same-core handoff notify on by default on Android, audio pace clamped to the frame cap (#1535)
+2f94e459d6bd70f723ed01ca0f5048c8b2ddd296	dm,docs	13	Audio (every game's follower; no change until a profile sets it): audio_clock own, frames counted by real time for a game that steps by measured time (#1945)
+fa4ca457f256b565f68b366e15dfcf9506ed00fe	dm,docs	9	Profile, vk_android (every NVN game): a stated depth_mode sets the first launch's shader parts (#1537)
+af7d79b66f8aef3623fee49017a33cc53f9848e7	dm	1	Games README: the guest_spirv and guest_vulkan keys in the Keys table (#2484)
+23a373aa8cb837fbf3f634710f8487a1b96d752c	dm,docs,peanuts	5	Xenoblade Chronicles: Definitive Edition (0100FF500E34A000): 60 fps for 1.1.2 (#1539)
+5a1076ed161dced031c50c39501ff0e5cd2caa06	dm,docs,peanuts	5	Xenoblade Chronicles 2 (0100E95004038000): 60 fps for 2.1.0 (#1538)
+9ef3c13d7b4e036c797cdb84f61349efbbfa6ca5	dm	6	BioShock Infinite: The Complete Edition (0100D560102C8000): profile for 1.0.1 (#1740)
+1af64f17d0779e1360c595a29abebac827948828	dm,docs,peanuts	16	Red Dead Redemption (01007820196A6000): profile for 1.0.7, RAGE RPF6 and Double Eleven pack shader readers (#1801)
+1c451f84d87901cde0211e20759151516cd9ef61	dm,docs	12	Tales of Eternia Remastered (010006E0230AC000): profile for 2.1.0 (#1748)
+d1887816453d579adb15624a1b1219d66171cbac	dm,docs	12	Borderlands 3 Ultimate Edition (01009970122E4000): profile for 1.0.3 (#1110)
+4a0132f9a14f09f15d12631c23a300f32495cf13	dm	3	Kingdom Hearts Final Mix (010090C022978001): profile of collection program 1 (#226)
+9782e0c6ea30aedef02c7017b8812404576f8278	dm	3	Kingdom Hearts II Final Mix (010090C022978003): profile of collection program 3 (#997)
+a3b587f9896c270ad6211e4a905beb0eeb46129c	dm,docs,peanuts	14	NBA 2K26 (0100CBF022E18000): profile for 1.03 and the Visual Concepts 2K archive reader (#1877)
+0899be6c853ae70f3dcf1ed8406597a77c5cb697	.github,README.md,android,dm,peanuts	26	Release list: seven games of tapionallanaire come in 0.2.0 (#2486)
+09c508ef06dd96bffb48ca713b7ff940687ad36e	.github,README.md,android,dm,peanuts	26	Release list: Brotato, Iconoclasts, Inscryption, Is This Seat Taken?, Crash Bandicoot 4, Story of Seasons: A Wonderful Life and Ori and the Blind Forest come in 0.2.0 (#2483)
+0cc99e94b1f3a63a5dbe70a14d3d434465c56ed7	dm,peanuts	6	Peanuts tests green after #2486: Kingdom Hearts states no NVN shaders, two profiles keep push_desc_qcom_old off (#2487)
+63283eb601ea8b5bd971c0196da231d82b7c932c		0	Merge pull request #2275 from davdxpx/nextendo-session
+984e48952e26e98c9600e2e5a7b0c437dd1bb3e0		0	Merge pull request #2043 from davdxpx/controller-art
+5628288296c6aa9abd6fe3c8b6dbda994f21f203	android,peanuts	2	Peanuts Online: no presence until the player can turn it off (#2492)
+202bde5ce3dcec20a4df9db9cdc82adbdd9033e3		0	Merge pull request #2044 from davdxpx/controllers-page
+f9bc87896b039946ea4db407a6d710357c688510	android,docs	2	Frame-timed input on Android: the deterministic clock step must be at least the game's frame period
+512632fed1bfc5c6e1f4667a1bf014668a444771	.github,README.md,android,dm,peanuts	35	Release list: eleven profiles already on dev come in 0.2.0 (#2491)
+a8c6ae5679004d369324120656a9df5b572840dd	android,peanuts	10	Nextendo's friends, profile and history: the data side, every write behind the player's confirm
+fe9bb4ff9b1382043b78a0d728e9290f366b7240	android,peanuts	6	Online account page: Show friends what I play, the player's own switch, on until they turn it off
+253a4b6de7203d4c523cddc5279f6c153cc280fd	android,peanuts	6	Online account page: Friends, the player's friend list on Nextendo with requests, add by friend code, favorite, remove and block
+a362c4f41f1422842e21c4e8b6ed5d10b5ce96d7	android,peanuts	7	Online account page: Play history, every game Nextendo saw the account play, newest first
+f71e26cdf64f7c86b0813fb277574896c638542b	android,peanuts	7	Online account page: a new flag asks whether Nextendo's profile shows it too
+45e4f43ae14440724e999a3b07577c686a4dd6dd	android,peanuts	3	Game page: Peanuts Online shows the friends who play the game right now
+d6bb925e4da80ecc2eab6d548af43a12f47f7373	android,peanuts	9	Friends, play history and the game page's friends: what a review found
+a883ae3bb49c624bd2179432c4d647551a8e2c55	android,peanuts	6	Show friends what I play: Disconnect and Connect keep the player's choice
+7a86f11a62a226205cd221d88376b6cd1aa5602f	android,peanuts	8	Friends, play history and the game page's friends: what the series' security review found
+23fcbf55ea3aa3ee00955521bcf9b8cc6890bd99	android,peanuts	9	Friends: Make a favorite works, a favorite has a star and comes first, and the friend's menu has its icons
+97e92ed28822c2949c7769db4e9277370d7ced31	peanuts	1	Peanuts Online's guide: friends, favorites, play history and what friends see
+37829640d113e1231cea19ae2cf80afe9f8d3188	android,peanuts	4	Show friends what I play: off until the player turns it on, and Nextendo's notice says so
+9499bccc215192944509a4ecab65e8ac72bb4938	android,peanuts	4	Friends and play history: a read or a change that breaks shows Try again, never a crash or a ring that stays
+ba73be2da22d074c4cbd170e982f55a47b2bb2d7	android,peanuts	7	Online account: Disconnect and Remove user sign out off the UI thread
+a939104af2a27ccf265df791c05e5bdd5595d9f2	android,peanuts	5	Online account: Disconnect and Remove user leave no lock file, no Show friends what I play, no friends in memory
+702e4059a96e3ecccc3c4d72c99cf230e76c0c2c	android,peanuts	2	Friends page: a change's log line holds Nextendo's status only, never its word
+61208a78ebc6579f651c1f842c5149c073a83517	android,peanuts	8	Online play: the game's end sends offline before the game's process ends, Stop included
+a016ad408d27390d8066690f1410a2c9195d6060	dm,peanuts	2	Online play: the Nextendo PID from the start lines is read in decimal
+3bca4b8ca80883c4152728ec353a91df7d4dee9e	android,peanuts	4	Online accounts: Disconnect during a sign-in refresh no longer stops the app
+5ca4d5aa99ce35ae4e9a88fe8ad74b1a9c3ad10d	android,peanuts	3	Online accounts: Show friends what I play resets only when the account is really disconnected
+5e830b1c3e3bca8df1e5e9fe7c23c4628811e1f5	android	2	Friends and the flag question: their dialogs are Sheets, as every dialog on dev
+667e6598c2b958d794805a828e0665331e300400		0	Merge pull request #2302 from davdxpx/touch-every-button
+e000c664c21c7f6639b08ceba9401b558f810cb5	android,dm,docs,wiki	13	On-screen controls: hold, slide, two buttons at once, D-pad diagonals, contact area
+24781f5b5646749909d05092f26a5bf8abcba0c8	android,dm,docs	3	On-screen controls: log the feel and the layout with the first touch
+ea7d552f995953001ddf31072158096aff8bd481	dm	1	On-screen controls: the touch log switch is read once
+d579fb7add76d5a4a40e62b355b202d305744821	android,dm,wiki	5	On-screen controls: a touch beside a button stays the game's, and only buttons made for it press together
+cb18428cba60e922b2e662f93123da732c1980ae	android,dm	5	On-screen controls: the touch log switch waits for the game's environment, and the chord tests decide on the rule
+40c8c93acc70d2c15ce430a29e51a9c0fd05d3ed	dm	1	On-screen controls: the touch log's said-flags are declared before the environment hook uses them
+160250692d02c1b5e637bc47d6d82032e3af43bb	wiki	1	Settings-Controls wiki: minus and plus in words in the touch-between-buttons line
+7c8cc816bb821b2f58f52470ed547ef8ead8a875		0	Merge pull request #2276 from davdxpx/nextendo-social
+effbc0dbc888601527c0065d97e9c044f09b405f	PEANUTS.md,android,peanuts	9	Smooth Experience: on by default (#2499)
+2ccf376a0b1267dff7b0564960a413b866785224	dm,docs	16	Add Android profile and .ttarch2 split reader for The Walking Dead: The Complete First Season (010029200B6AA000) (#1647)
+7196373f2b84ca228aa136c3f14e71634f3962b9	android,docs,peanuts,wiki	18	On-screen controller: a settings page of its own
+57f6cc12a3b46efd7156e55373c3c5d62bbd8b13	android	1	On-screen controller: the editor without a game leaves Android's bars to the launcher
+885e15685888ee57e627b3058dd5beb771016dbd	android,peanuts	4	On-screen controller page: Reset the controls, a running game keeps the page's changes, no guessed layout move-over
+0ac8d9d1266cc5fa9f1bb6643955c7c49e3bd8de	android,peanuts	2	On-screen controller: a running game re-reads the page's changes without dropping held touches
+89b1abbce6a222dfe9593cb0deca4114bd640d35	android	1	On-screen controller page: its dialogs on the dialog component, each Spacing and offset slider one group
+1984416aa0718c9eb189296129c956dac8a18b8e	android,peanuts,wiki	8	On-screen controller: a layout for each game
+492451bf2a8f173695faae0b6b932fd40aa886fd	android,peanuts,wiki	6	On-screen controller page: a tap on the preview opens the editor full screen, where the controls can be tried
+669715ca7f0c15742497593427cc64d942df8b5a	android,peanuts,wiki	11	On-screen controller: a flat, bold look and colors
+c910c99afedaf48c5b773da8850a26b2b0703046	android	2	On-screen controller: a game's layout dialogs on the dialog component
+68589b2a0092950843bd18dfff2e1d640dc74a35	android	1	On-screen controller colors: Export and Import notes in the theme's style
+121ecc30dd3e46d98ad6497bdabb8ce8adbda861	android	2	On-screen controller colors: their dialogs on the dialog component
+0cba6da3a901ce0544f759ae293fc8f902a416d3	android,dm,peanuts,wiki	8	On-screen controls: a Sticks setting, Fixed, Floating or Hidden
+e0f0145b2b476f7ba8ededdc199b4cacf3f745b3	android,dm,peanuts,wiki	11	On-screen sticks: each stick its own mode, Hidden under the thumb, Swipe for the camera
+a7260644a6ef7a7ab46fadaa8e5c7081db88e973	android	1	On-screen sticks: the stick dialog on the dialog component
+550bc5fe3d3ba484cb22ab8dd24ccaea82307a30	android	1	On-screen sticks: their own touches go through touch2 as every other touch
+fdae89b21360b8bd86fc0ddcd9cd97eb6886aeea	android,peanuts,wiki	10	On-screen controller: hide when you use a controller, after no touch, and touches beside the buttons
+9d756cb6911cab567c867c7d73fe5340916d4281	android,peanuts,wiki	10	On-screen controller: Home, Capture, buttons that press several, and buttons of your own
+fc33c31b483adadc702518001da12dd2687a5873	android	1	On-screen controller: Capture's note in the theme's style
+5a942c247c1b87976de765cd0fbf39bda54c3319	android	1	On-screen controller: the buttons-it-presses dialog on the dialog component
+56876f76744aca3bc1db16a6528502d591dec60c	android,dm,peanuts,wiki	16	On-screen controller: a game's own settings on its page
+82fdf65533f361dacb895bf1c54565f43f54897e	android,peanuts,wiki	7	On-screen controller: .pnc files, and RetroArch overlays taken over
+e35155ffe2fe1e402f0c677d5ee4aad4a5147f6a	android	1	On-screen controller: the RetroArch import's note in the theme's style
+813908eb0e15bd8cc3f162c37b21d7df04117fcd	.github,README.md,android,dm,docs,peanuts,scripts	40	DRAGON BALL FIGHTERZ: update 1.33, and the game rendered at the picture's shape with its UI laid out for it (#1521)
+fc9c8dbc73ea30c48ac0e7fec97532834623e1b4		0	Merge pull request #2303 from davdxpx/touch-feel
+0aa790a5ea0e3d3165dd8f527749b8498e01e9bb	peanuts	45	Kits: next versions for 0.2.0, in words for players
+f1fe10b61ce45559de5d1fde852b9ea3bfeebf45	peanuts	91	Kits: the versions drafted after 0.1.11 come with app 0.2.0
+d2ab66aa772602446e2245f116685c522f3749a8	peanuts	1	Build kits: first-versions.tsv names dev's profile schema
+3825bdcac612c75475808ff689713ccecb3b86c3	peanuts	70	Kits: a 0.2.0 version for the 70 kits whose profile is in the newer format
+74c7c402f7ad9c1842dfe7ea8415cda4571e2a95	peanuts	197	Kits: the digests of the 0.2.0 versions
+6e070a1204a156fed02e9ea64750db3f30684790	dm,docs	10	Monster Hunter Stories 2: Wings of Ruin (0100E21011446000): add Android bring-up profile
+d6e9c43920949604bcdbc69993d2946f3c841ff8	android,dm,docs	18	Mods: DRAGON BALL FighterZ's aspect code becomes a mod library, through four new host-table fields (touches every game) (#2515)
+3562b8492ec8d904426bef2d174c4ce9b34e27a1	dm,docs	9	host/threads: narrow save-worker wake wait to save mounts (#299)
+34e4c556cf0146b64743965b93b8370fd7fac181		0	Merge pull request #2309 from davdxpx/touch-settings-page
+ec9b56a5da613a9265a0b45a421806dfcddeb050		0	Merge pull request #2419 from davdxpx/touch-per-game
+fe8126c719837b6328e5e6ade70778ec5e346f77		0	Merge pull request #2420 from davdxpx/touch-look
+1de51a3e73f9dddef713118bc266a5f990783f25		0	Merge pull request #2421 from davdxpx/touch-sticks
+eb301f4a0490640f3119f5acb9d08114709a649e		0	Merge pull request #2422 from davdxpx/touch-hide
+f44fa9405f0010c02d7cfbf3752f44b19321ae31		0	Merge pull request #2423 from davdxpx/touch-home-capture
+be9b21250db2c20adabfbab80fcf270ae59435a1		0	Merge pull request #2426 from davdxpx/touch-game-settings
+cc5e41eed831ff9827f65489e649b46aa96fdb53		0	Merge pull request #2427 from davdxpx/touch-pnc
+3df3d445855a40bc1c4ae0b6f1bdd8ee33c23e1e	.github,README.md,android,dm,peanuts	14	Release list: Monster Hunter Stories 2: Wings of Ruin comes in 0.2.0
+71fdc318c7f2b5f12672d72d4f726d20ea32b4d8	peanuts	1	Monster Hunter Stories 2: the kit notes name the release-list pull request
+38d15ae063c245303a582b076854e5886ea38ddd	.github,AGENTS.md,CONTRIBUTING.md,dm,docs,peanuts	12	Docs: Banana Native's root AGENTS.md and CONTRIBUTING.md fold into Peanuts' guides
+6a5f3011937938a3cf1bb9e2b8af2ae8bfb51264	.github,AGENTS.md,CLAUDE.md,CONTRIBUTING.md,PEANUTS.md,README.md,android,dm,docs,peanuts,peanuts-docs,scripts,wiki	177	Docs: peanuts/docs becomes peanuts-docs, with sections; AGENTS.md and CONTRIBUTING.md at the root
+09474b39b3e137ae7ef1b0af83affaa13a7acec4	.gitattributes,.github,AGENTS.md,CONTRIBUTING.md,PEANUTS.md,android,dm,docs,peanuts,peanuts-docs,pyproject.toml,scripts,wiki	693	Docs: docs/ folds into peanuts-docs
+177d2da832fc6db8e47c40fe0b702cd0245c56e4	android,dm,peanuts,peanuts-docs,scripts,wiki	66	Docs: the wiki folds into peanuts-docs/players, one page per topic
+772760aa135bae475a3ab3d3cfcf15cedab0374b	CONTRIBUTING.md,PEANUTS.md,android,dm,peanuts,peanuts-docs,scripts	136	Docs: the docs beside the code move into peanuts-docs/development
+ee4ea5b7d290685db59fadf7d8164486191a20f3	peanuts	1	Docs: peanuts/docs/FAQ.md stays as a one-line page that links the moved FAQ
+61a1d3c99cddd4f490d4b62ec891dc54e762e4db	peanuts,peanuts-docs	4	Docs: overviews of Peanuts Local and Peanuts Online
+2f31e534f5f5792ec241be3fa71c61925ceffc88	README.md,peanuts-docs	2	Credits: "based on" Banana Native, and Mistel's .mncf library beside nx2android
+81d17048c2808b4f2d603ec6f8acd3432aa5bc0b	peanuts-docs	6	Docs: peanuts-docs/README.md, STYLE.md and the section indexes
+68317b054ba62d842cc62a05951525d51813c49b	dm,peanuts,peanuts-docs	6	Docs: CI keeps peanuts-docs in its shape
+43f360da88d4eaa2b96cbed8b2ca3c1e752c8d58	README.md,peanuts-docs	2	README: a dual-screen handheld is recommended, not needed
+4a30ba053a5ea7766b938e3b1aabdfb0d426639c	CONTRIBUTING.md,PEANUTS.md,README.md,android,dm,peanuts,peanuts-docs	44	Docs: the players' FAQ and Troubleshooting become folders, written for today's app; the app's FAQ button opens them
+7f358aace9af312e06b3ade2fdb100f2723a90a1	.github,peanuts	3	Issue forms: a game's Share log… is in its page's Help area
+ea4481f55180bd161f9808f937a9f75dedba2db2	peanuts-docs	2	Docs: the frontend guide names the Peanuts app, dev.nxnative.android.peanuts, not Banana Native's release app
+9618c823c4273416323270654f9c2d29a4ef6c7e	peanuts-docs	1	Docs: Builds says when a heat pause goes on, and that a stuck thermal report is what Go on anyway is for
+1d196823ead39cefb1421f7341977fc17aa2468a	peanuts-docs	2	Docs: two NieR screenshots no page shows are removed from peanuts-docs/images
+34886f444ea6580fd47d288c55b35e846738bbce	AGENTS.md,CONTRIBUTING.md	2	Docs: CONTRIBUTING and AGENTS give the contributor steps without naming Banana Native outside its credit
+08381d30a01482cdbaf4633f43533c8d6f224b85	dm,peanuts-docs	2	Docs: the last Banana app id and the Switch 2 table note
+585dca82f7eeefc40ba47197c0dbcb0bd09d7603	peanuts,peanuts-docs	3	Docs: Peanuts Local says who designed and built it, as Peanuts Online does
+3d3de3af3b7eef09cdbcc066385c99f215d1b3fd	android	8	Online status: say when there is no network or Nextendo isn't reachable
+8e4c57eb93bdd2918a52002a807832a8ccb3b574	android	4	Online status: a request without an answer says "not reachable" for 5 minutes, not until the next answer
+d29b2f43f5bc9f0891db319c42ff0a6531a1f519	README.md,peanuts,peanuts-docs	3	Peanuts Native 0.2.0: the version and the release badge
+2a1d463a8081b239cb1de4b514fe923a68ffdc58	README.md,android,peanuts,peanuts-docs	4	Catalog for 0.2.0: 197 games, written by games_catalog.py
+5bdd0af7b92c1d91810c658b6be0c503d6f121f0	.github	5	Issue forms for 0.2.0, written by issue_forms.py
+2b692dda53badc501d6fbad8f209dea40fdec63e	peanuts	2	Credits: a person's role beside their name
+b124f9cd68a5d21c568217bfd2b2ef5beef7bbea	peanuts	1	Credits: what came in 0.2.0
+7676e4d76ecb87b2d5335963b0c8e939d065bcd8	README.md,peanuts-docs	3	Credits for 0.2.0, written by credits.py
+bd1c82ba3cee48073f26ba5dce4ebbfc77a5f8f5	android	1	NOTICE: ASTRAL CHAIN's frame step helpers from AstralChain-Dynamic-FPS (MIT)
+d13c1fddecbf26bffec07728433d38be62a7ca45	peanuts	1	Kits: the 0.2.0 versions and digests on the release's tree
+7fc4c1dc17f08edd35d2f13d92cf789abaac3267	README.md,peanuts,peanuts-docs	4	Credits: davdxpx as Co-maintainer & release manager; contributions under 100 lines of code not listed
+46b6ab9c2edf3a3da97f3bf179b65bb7bfeaac16	README.md,peanuts,peanuts-docs	4	Credits: intermission88 and tapionallanaire as Core team & community manager
+f94f1714a273c8f742e96122732550393c89709f	README.md,peanuts,peanuts-docs	4	Credits: tapionallanaire as Core team & backend developer
+b28aaed81e64fb392c4d7fd879dbe6daa7a80ce7	peanuts	1	Update the game catalog, the games table and the issue forms
+208c53d2c7beed082fc86ce608bcd20bcf70095f		0	Peanuts Native 0.2.0 "Peanut Butter"
+bd2ee2109483edff224aca532d2e4d40b677e27f	README.md,peanuts-docs	3	README and FAQ: 0.2.0 as checked on the Thor
+2c27d56e1bdbbdf7bc0cc9fb4e8854fe7a676a13		0	Merge pull request #2536 from davdxpx/main-into-dev-0.2.0
+019fd25caf373ffc0120036971b65edfcd5b3021	README.md,peanuts,peanuts-docs	7	Credits and docs: Nextendo switched off for now
+237cb7cd3cdf848c8e91e5919cf7ce747ce98614	android,dm,peanuts	11	Park Nextendo behind -PnxNextendo, off by default
+24f42e1b109dde7fd6c86c4fa5b66fec12379739	android,dm,peanuts	8	Peanuts Online's surfaces ask whether any online provider is available

@@ -167,8 +167,8 @@ class Play(Fixture):
 import java.io.File;
 public class FullScanPlay {
  public static void main(String[] a) throws Exception { // PEANUTS: cache regression propagates checked I/O failures
-  String[] fields = new String[49]; java.util.Arrays.fill(fields, "");
-  fields[0] = "010044700DEB0000"; fields[1] = "Fixture"; fields[2] = "1"; fields[3] = a[2]; fields[48] = a[1];
+  String[] fields = new String[59]; java.util.Arrays.fill(fields, "");
+  fields[0] = "010044700DEB0000"; fields[1] = "Fixture"; fields[2] = "1"; fields[3] = a[2]; fields[58] = a[1];
   BuildConfig.NX_PROFILES = String.join("\\t", fields);
   if (a.length > 3 && a[3].equals("cache")) { FullScanCacheJvmTest.run(new File(a[0]), fields[0]); return; } // PEANUTS: actual UI/worker cache
   String result = Pack.libraryProblem(new File(a[0]), fields[0]);

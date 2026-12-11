@@ -34,6 +34,13 @@ PRELUDE = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+typedef struct { uint64_t pc, lr; } ucontext_t; // guest signal registers for this POSIX fixture
+#define PLAT_UC_PC(uc) ((uc)->pc)
+#define PLAT_UC_LR(uc) ((uc)->lr)
+static int plat_mem_read(uint64_t addr, void *dst, size_t n) { memcpy(dst, (void *)(uintptr_t)addr, n); return 0; }
+static void dm_fault_hook_register(int (*fn)(void *, int, void *)) { (void)fn; }
+typedef struct { const char *name; uint8_t *base; } module_t;
+static module_t *module_of(void *p) { (void)p; return NULL; }
 #include "nvn_obj.h"
 #include "nvn_cmdarena.h"
 #define NVN(name, ret, ...) static ret h_##name(__VA_ARGS__)
