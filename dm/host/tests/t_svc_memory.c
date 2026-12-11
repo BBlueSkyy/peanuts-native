@@ -112,6 +112,9 @@ static _Noreturn void memory_abort(void) {
     _exit(77);
 }
 enum { P = 0x1000, BAD = 0xd401, OOM = 0xd001, LIMIT = 0x10801 };
+// The pool the map limit counts against (map_limit.h): the larger of the profile's and the Switch's (DM_SWITCH_APP_POOL; the profile's in the test profile, 24 MB in
+// t_svc_memory_switchpool)
+#define T_LIMIT_POOL (DM_SWITCH_APP_POOL > DM_GAME_APP_POOL ? DM_SWITCH_APP_POOL : DM_GAME_APP_POOL)
 static uintptr_t alias, stack, heap;
 static uint64_t call(unsigned svc, uint64_t x0, uint64_t x1, uint64_t x2) {
     uint64_t r[31] = {x0, x1, x2}; svc_dispatch(svc, r, 0); return r[0];
@@ -308,7 +311,7 @@ static void concurrency(void) {
     for (unsigned i = 0; i < 40; ++i) {
         task h = {.svc=1, .b=8 * 1024 * 1024}, p = {.svc=0x2c, .a=alias, .b=8 * 1024 * 1024};
         race(&h, &p);
-        if (DM_GAME_MEM_MAP_LIMIT) assert((!h.result && p.result == LIMIT) || (h.result == LIMIT && !p.result));
+        if (DM_GAME_MEM_MAP_LIMIT && h.b + p.b + DM_GAME_MEM_USED > T_LIMIT_POOL) assert((!h.result && p.result == LIMIT) || (h.result == LIMIT && !p.result));
         else assert(!h.result && !p.result);
         assert(info(I_UsedMem) == DM_GAME_MEM_USED + g_heap_cur + (DM_GAME_MEM_MAP_LIMIT ? g_alias_mapped : 0));
         assert(!pages(0, alias, p.b) && !resize(0));
@@ -577,7 +580,7 @@ static void hook_tables(uint8_t *text) {   // main's rewriter tables: a site at 
 static void hook_run(void) {
     enum { PG = 0x4000, H = 0xFFFF8001 };
     g_hook_pack = 0;
-    assert(!info(65001) && !info(65000));                        // without a hook module: unknown, as before
+    for (uint64_t id = 65000; id <= 65001; id++) { uint64_t r[31] = {0}; r[1] = id; svc_dispatch(0x29, r, 0); assert(r[0] == 0xf001 && r[1] == id); }
     { uint64_t r[31] = {0xdead}; svc_dispatch(0x1E, r, 0); assert(!r[0] && r[1]); }   // GetSystemTick: x0 = Result 0, the tick in x1
     uintptr_t rw = (uintptr_t)g_as + 0x100000, some = 0x10000;   // free ASLR space before the alias region; a host address below every region
     g_hook_pack = 0;
@@ -591,7 +594,8 @@ static void hook_run(void) {
     uint8_t *a = (uint8_t *)(((uintptr_t)raw + 0x3fff) & ~(uintptr_t)0x3fff), *b = a + 3 * RTLD_PAGE;
     assert(raw && !mprotect(a, 3 * RTLD_PAGE + 0x18000, PROT_READ | PROT_WRITE));
     g_rtld = a; g_hook_pack = 1;
-    assert(info(65001) == H && !info(65000));
+    assert(info(65001) == H);
+    { uint64_t r[31] = {0}; r[1] = 65000; svc_dispatch(0x29, r, 0); assert(r[0] == 0xf001 && r[1] == 65000); }
     { uint64_t r[31] = {0xdead}; svc_dispatch(0x1E, r, 0); assert(r[0] && r[0] == r[1]); }   // in a hook run the tick is in x0 as well
     g_mod[0] = (module_t){.name="main", .base=b, .size=0x18000, .text_end=0x8000, .ro_off=0x8000, .data_off=0xc000, .patch_off=0x14000,
                           .key_page_off=0x10000, .key_page_size=0x4000, .build_id="00112233445566778899aabbccddeeff", .loaded=1};
@@ -676,16 +680,17 @@ static void read_mapped_race(void) {
     memset(buf, 1, sizeof buf); assert(dm_guest_read_mapped(buf, a, 8 * P) == 8);
     for (size_t i = 0; i < 8 * P; ++i) assert(buf[i] == 0);
 }
-// A reported total below the pool (hle_svc.c reported_total: low_ram_app_pool_mb, DM_APP_POOL_MB): GetInfo's totals report it, the map limit stays the pool's, so a map past
+// A reported total below the pool (hle_svc.c reported_total: DM_APP_POOL_MB): GetInfo's totals report it, the map limit stays the pool's, so a map past
 // it succeeds; a memory read whose used memory, reported as is, comes within 64 MiB of it lifts it to the pool for the session. The profile's pool is small here, so any read lifts
 static void reported_lower(void) {
+    g_rep_total = 0;   // isolate this reported-total scenario from earlier module-map probes
     const size_t half = DM_GAME_APP_POOL / 2, past = half - DM_GAME_MEM_USED + P;
-    assert(reported_total() == DM_GAME_APP_POOL);                                 // no key, no switch: the pool
+    assert(reported_total() == DM_GAME_APP_POOL);                                 // no switch: the pool
     g_rep_total = half;
     assert(!pages(1, alias, past));                                              // past the reported total: not refused
     assert(g_rep_total == half);
     uint64_t used = info(I_UsedNonSys);                                          // the read past the total: lifted
-    assert(used == half + P && g_rep_total == DM_GAME_APP_POOL);
+    assert(used == half + P && g_rep_total == DM_GAME_APP_POOL);                // to the profile's pool, also under a larger limit (map_limit_lift)
     assert(info(I_TotalMem) == DM_GAME_APP_POOL && info(I_TotalNonSys) == DM_GAME_APP_POOL && info(I_UsedMem) == used);
     assert(!pages(0, alias, g_alias_cap) && !g_alias_mapped);
 }
@@ -699,11 +704,12 @@ static void module_budget(void) {
     assert(resize(0x800000) == LIMIT);   // old total-minus-profile-floor no longer lies
     assert(!resize(info(I_TotalMem) - info(I_UsedMem)));
     assert(g_heap_cur == 0x600000 && info(I_UsedMem) == APP_POOL);
-    assert(pages(1, alias, P) == (DM_GAME_MEM_MAP_LIMIT ? LIMIT : 0));
-    if (!DM_GAME_MEM_MAP_LIMIT) assert(!pages(0, alias, P));
+    int profile_limit = g_ml && g_ml_pool == APP_POOL;
+    assert(pages(1, alias, P) == (profile_limit ? LIMIT : 0));
+    if (!profile_limit) assert(!pages(0, alias, P));
     assert(!resize(0x400000) && !pages(1, alias, 0x200000));
     assert(info(I_UsedMem) == (DM_GAME_MEM_MAP_LIMIT ? APP_POOL : APP_POOL - 0x200000));
-    assert(resize(0x600000) == (DM_GAME_MEM_MAP_LIMIT ? LIMIT : 0));
+    assert(resize(0x600000) == (profile_limit ? LIMIT : 0));
     assert(!resize(0) && !pages(0, alias, 0x200000));
     g_mod[0] = (module_t){.size=0x10000000, .file_image_len=0x100000, .patch_off=-0x2000000};
     assert(info(I_UsedMem) == DM_GAME_MEM_USED + 0xff00000);   // large bss counted once, NRO excluded
@@ -713,6 +719,25 @@ static void module_budget(void) {
     assert(info(I_UsedMem) == DM_GAME_MEM_USED);   // a profile's larger overhead is retained
 }
 // PEANUTS(upstream-candidate) end
+// A profile pool below the Switch's (map_limit.h): GetInfo reports the profile's pool, the limit is the Switch's, so a game that maps past the reported pool (Unity 2022:
+// Cult of the Lamb, Castlevania: Belmont's Curse) is not refused there, and a map past the Switch's pool still is
+static void switch_pool(void) {
+    if (T_LIMIT_POOL == DM_GAME_APP_POOL) return;
+    g_rep_total = 0;
+    assert(g_ml == ML_SWITCH && g_ml_pool == DM_SWITCH_APP_POOL);
+    assert(info(I_TotalMem) == DM_GAME_APP_POOL);                                // the game is told the profile's pool
+    // a heap sized as total - used (Pokémon Brilliant Diamond, Fire Emblem Engage): used memory reaches the reported total, which stays the profile's pool
+    assert(!resize(DM_GAME_APP_POOL - DM_GAME_MEM_USED) && info(I_UsedMem) == DM_GAME_APP_POOL);
+    assert(info(I_TotalMem) == DM_GAME_APP_POOL && info(I_TotalNonSys) == DM_GAME_APP_POOL);   // (0.1.11 before the fix: lifted to the Switch's pool here)
+    assert(resize(DM_GAME_APP_POOL + 2 * 1024 * 1024) == 0xD001);               // SetHeapSize refuses past the profile's pool, as before
+    assert(!resize(0) && g_rep_total == DM_GAME_APP_POOL);
+    size_t past = DM_GAME_APP_POOL - DM_GAME_MEM_USED + 4 * P;                  // 16 KB past it
+    assert(!pages(1, alias, past));                                              // not refused (before 0.1.11: LIMIT here)
+    assert(pages(1, alias + past, DM_SWITCH_APP_POOL - DM_GAME_APP_POOL) == LIMIT);   // past the Switch's pool: refused
+    assert(info(I_TotalMem) == DM_SWITCH_APP_POOL);                              // used past the reported total: lifted to the limit's pool
+    assert(!pages(0, alias, g_alias_cap) && !g_alias_mapped);
+    g_rep_total = 0;
+}
 int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "--heap-audit")) {
         mem_init(); heap = (uintptr_t)g_heap; alias = (uintptr_t)g_alias; stack = (uintptr_t)g_stack;
@@ -779,7 +804,7 @@ int main(int argc, char **argv) {
     lazy_commit(); alias_lifecycle(); ownership(); module_sources(); module_back_patch(); failures(); release_fallback(); concurrency(); fragmented_queries(); partial_unmap();
     guest_helper(); read_mapped_race(); hook_run();   // PEANUTS: hook_run
     if (!DM_GAME_MEM_MAP_LIMIT) metadata_limit();
-    else reported_lower();
+    else { reported_lower(); switch_pool(); }
 #ifdef TEST_REAL_DIRTY
     dirty_integration();
 #endif

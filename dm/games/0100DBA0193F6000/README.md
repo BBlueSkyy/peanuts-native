@@ -116,7 +116,7 @@ required. The user reports successful preparation and launch on Android.
 
 ## Found on this game
 
-- [UnityFS resource streams inflated during shader extraction](../../../docs/reference/shaders.md#unityfs-resource-streams-inflated-during-shader-extraction).
+- [UnityFS resource streams inflated during shader extraction](../../../peanuts-docs/reference/shaders.md#unityfs-resource-streams-inflated-during-shader-extraction).
 
 ## Open
 

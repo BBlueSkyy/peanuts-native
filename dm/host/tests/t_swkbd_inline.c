@@ -158,6 +158,13 @@ int main(void) {
     reset(); unset_words(kb); calc(kb); calc(kb); CHECK(released == 1);
     set_text(kb, seed); finalize(kb); init(kb, NULL); set_changed(kb, changed); set_enter(kb, enter);
     reset(); appear(kb, arg); calc(kb); CHECK(first.length == 0); calc(kb); finalize(kb);
+    // The official optional delay must not consume GRID's opening acknowledgement.
+    init(kb, NULL); set_changed(kb, changed); set_enter(kb, enter); reset();
+    setenv("DM_SWKBD_INLINE_DELAY", "3", 1);
+    appear(kb, arg); CHECK(calc(kb) == 3); CHECK(changes == 1 && enters == 0 && boxes == 0);
+    CHECK(calc(kb) == 3); CHECK(changes == 1 && boxes == 0);
+    CHECK(calc(kb) == 1); CHECK(changes == 2 && enters == 1 && boxes == 1);
+    unsetenv("DM_SWKBD_INLINE_DELAY"); finalize(kb);
     printf("inline keyboard: %d/%d checks passed\n", checks - failures, checks);
     return failures != 0;
 }

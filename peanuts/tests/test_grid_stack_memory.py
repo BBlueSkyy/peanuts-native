@@ -107,6 +107,7 @@ class GridStackMemory(unittest.TestCase):
             (host / 'tests').mkdir(parents=True)
             (host / 'plat').mkdir()
             for name in ('dm.h', 'hle.h', 'hle_svc.c', 'hle_guestthread.c', 'hle_hooks.c',
+                         'guest_layout.h', 'map_limit.h',
                          'plat/plat.h', 'plat/plat_guestmap.h', 'tests/memory_posix.h',
                          'tests/t_svc_memory.c'):
                 shutil.copyfile(HOST / name, host / name)

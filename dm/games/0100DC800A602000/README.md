@@ -10,6 +10,20 @@ Experimental Android profile; update racing validated by the owner. Source refer
 
 The official `shader_split.py` generated all four tables from the provided cache and specifications files and main NSOs. The union has disjoint keys; the later build is source-tagged. These are survey tables, not full-ROMFS coverage. `shader_scan full` builds a private profile from the installed version and all available RomFS files, without restricting the Vulkan library to the survey. Both builds declare zero system resource. The original layout followed the update survey; the corrected stack/heap layout and base startup diagnosis are documented below. Recovered update logs load 822 shaders / 918 modules in a 3.5 MB Vulkan library and report a 3.13 GB heap within a 3.25 GB heap region. These are historical mapping figures, not process RSS or a new memory benchmark. The owner previously reported working base gameplay. A later base startup failure and its matching ExeFS are now available; the diagnosed address-space limit explains why previous starts did not establish that the old layout was sufficient.
 
+## Integration with consolidated 0.2.0 (2026-12-11)
+
+Status: the owner confirms base v0 gameplay and both Docked/Handheld transition directions work after `45c5ea77`. The update 1.10.1_70328 still turns fully black, including the HUD, after a mode change. The latest supplied trace summary reports 822 shaders / 918 modules, no newly missing shader, no failed pipelines, and a drop from 61 draws / 39 render passes per frame to zero after NVN window reinitialization. Its resource-lifetime or command-generation cause remains open. This integration neither claims to solve it nor disables mode switching.
+
+The branch incorporates consolidated main `1cd746651a8e0590c1df1cbbd63aa3e629c97399`, retaining `45c5ea77` and earlier stack, keyboard, save-flow and capture-import corrections. The original virtual controls, Android 12 identity and permanent signing are inherited from that main. The multiversion survey tables and memory values are unchanged.
+
+The new official runtime capture/reuse code does not replace explicit raw NVN import: its automatic boot path still depends on `/glslc_capture/` map entries. Keep `CapturedShaderInputs` and its per-executable ownership/stamps. The duplicate `captureEnvironment` reflection wrapper is removed in favor of the existing `Upstream.gameEnv` accessor; the capture inputs and their allowlist are unchanged. Prepare now combines that invalidation with the official independent code/shader kit invalidation instead of forcing both steps for every kit change. The renderer and shader-chain files are exactly consolidated main's; no GRID-specific GPU/resource change is added.
+
+Merge resolution keeps the verified UTF-16 opening acknowledgement, initial text and visible/hidden state sequence alongside the official UTF-8 callback dispatch, optional delay and dictionary guard. The default UTF-16 path still prompts on the second Calc; the official UTF-8 path and its explicit countdown retain their timing. The launcher keeps the official column positions 47-58; the fork's presentation-lock flag moves to trailing column 59, with the prior 50-column full-scan kit format still readable. Focused JVM/native fixtures cover these boundaries.
+
+Verification: 428 focused cases pass across separate launcher/service and tool/graphics runs, with the affected keyboard harness rechecked after its Clang ABI adaptation. This includes 100 inline checks, 32 standard/UTF-8 checks in each dictionary-guard configuration, captured-input ownership, save UI, full/partial libraries, split/resume/version selection and the Vulkan ABI/window/occlusion/module-budget fixtures. All 269 profile configuration and static/runtime-equivalence checks pass; all 617 launcher Java sources compile. The Clang fixture disables only function-type checking at its erased guest/native callback boundary; other UBSan checks remain enabled. ASan/UBSan graphics checks run with LeakSanitizer disabled because this executor uses ptrace. These are host regressions, not device validation.
+
+No new phone/driver run or shader-library translation is claimed for this integration. The earlier byte-comparison results below apply to the pre-0.2.0 chain. Prepare/upgrade under the new APK must use the 0.2.0 chain; this source merge does not certify the old library as current or invent an equivalence hop. Test base and update separately on Moto G100 before considering merge. The update black-screen investigation remains pending.
+
 ## Remaining validation
 
 - Both main modules contain complete GLSL sources and import glslcCompile. The static split reports no captured runtime GLSLC outputs. NXNative records 828 stages with additional captures on the update. Android's automatic boot-capture detector still depends on known `/glslc_capture/` rows, which the shipped survey does not have. Manual capture ingestion and local translation are now covered in [the base shader follow-up](#captured-base-shaders-and-the-black-3d-scene); runtime completeness, update onboarding and reload persistence still need device coverage. Do not fabricate shader keys.
@@ -17,7 +31,7 @@ The official `shader_split.py` generated all four tables from the provided cache
 
 ## Captured base shaders and the black 3D scene
 
-Status: missing live variants confirmed and capture ingestion corrected; the rebuilt library still needs a Moto G100 gameplay check. The owner confirms the keyboard correction works and supplied a base race screenshot with the entered name, working HUD/minimap/timers and 30 FPS over a black 3D scene. Reload persistence and a separate fresh-profile update check are not established by that screenshot.
+Status: the owner subsequently confirmed base v0 gameplay and both mode-transition directions after `45c5ea77`. The investigation and library measurements below describe the pre-0.2.0 correction; the consolidated build still needs its own device check. The owner confirms the keyboard correction works and supplied a base race screenshot with the entered name, working HUD/minimap/timers and 30 FPS over a black 3D scene. Reload persistence and a separate fresh-profile update check are not established by that screenshot.
 
 The `bc7b6dcb752d` log `0100DC800A602000-20261210-181431.log` records vertex `7046c45e4c3bf628` missing at line 1768, before the first mode change at 1820. This is distinct evidence from the older mode-switch trace that stopped recording draws. Before switching, the new run still reports substantial replay draw workloads, zero failed graphics pipelines and zero draws skipped waiting for asynchronous pipelines, with no Vulkan/device-loss error. Those workload counters do not prove every draw was submitted: `VKA_BAD_MISSING` rejects a draw before pipeline binding. The screenshot demonstrates that presentation and HUD drawing continue, not that the scene targets contain valid pixels.
 
@@ -46,11 +60,11 @@ The last set covers all four keys seen in the log. The two stock-program keys `0
 
 ### Apply the capture inputs on Android
 
-The generic [captured-input correction](../../../docs/reference/shaders.md#captured-nvn-variants-supplied-to-android-prepare) reads the game's Extra environment when Prepare is explicitly started. Select **base v0 first**, retain the `DM_NVN_SHDUMP` line pointing to the exported folder (or `DM_NVN_SHDUMP_DIR` pointing to it), install the corrected APK and start Prepare. The folder must contain the `.ctl` and `.code` files, not only their ZIP. New inputs invalidate split/shaders/pack even if the old pack was ready; code, shader chain, memory profile, pacing and save data are preserved. Imported copies remain available after removing the diagnostic settings. A different executable build ignores that already associated export folder; use a separate folder when capturing the update.
+The generic [captured-input correction](../../../peanuts-docs/reference/shaders.md#captured-nvn-variants-supplied-to-android-prepare) reads the game's Extra environment when Prepare is explicitly started. Select **base v0 first**, retain the `DM_NVN_SHDUMP` line pointing to the exported folder (or `DM_NVN_SHDUMP_DIR` pointing to it), install the corrected APK and start Prepare. The folder must contain the `.ctl` and `.code` files, not only their ZIP. New inputs invalidate split/shaders/pack even if the old pack was ready; code, shader chain, memory profile, pacing and save data are preserved. Imported copies remain available after removing the diagnostic settings. A different executable build ignores that already associated export folder; use a separate folder when capturing the update.
 
 The profile's survey tables remain unchanged: the normal full scan builds a private profile for the actual dump and adds valid captures to it. Targeted/full/resumed parsing and hash validation remain the same. Captured inputs are opt-in; no investigative frame logging is enabled by default. The new helper logs only the presence of new inputs or a source belonging to another executable. No CPU/GPU/FPS gain is claimed.
 
-No system-driver or Turnip run of this correction was performed locally. After Prepare, test the base race **before** changing operation mode, then both toggle directions and the update. Until the scene is visible on Moto G100, this remains a corrected input path and validated shader build, not a device-confirmed resolution of the black scene. Texture contents, target lifetimes, synchronization and any remaining base-only composition failure remain unproven if black persists.
+No system-driver or Turnip run of this correction was performed locally. After Prepare, test the base race **before** changing operation mode, then both toggle directions and the update. The owner later confirmed the base scene and switching work after this correction; that result does not establish update switching or validate the subsequently integrated 0.2.0 renderer. Texture contents, target lifetimes, synchronization and any remaining base-only composition failure remain unproven if black persists.
 
 ## Android gameplay and optional frame cap
 
@@ -70,7 +84,7 @@ The review traced HLE notification ordering, window recreation, texture snapshot
 
 The verbose `DM_NVN_COUNT`, `DM_NVN_LOG`, `DM_NVN_FRAMES` and scripted mode changes in those logs are manually selected test settings, not defaults in this profile or the APK workflow. Clear the manual script and tracing settings for normal play; do not remove the mode-switch capability.
 
-[Technical review and verification](../../../docs/audits/grid-autosport-2026-12-10.md).
+[Technical review and verification](../../../peanuts-docs/development/audits/grid-autosport-2026-12-10.md).
 
 
 ## Base v0 startup stack exhaustion
@@ -116,7 +130,7 @@ The base log `0100DC800A602000-20261210-130049.log` reports `Initialize`, `Appea
 | Enter callback | `main+0x23ca60`: empty; typing must reach changed-string and confirmation remains in the game UI | `main+0x13aa0c4`: consumes text and length when its completion handler exists |
 | Keyboard-finished event | `Calc` call at `main+0x23cc0c`; visible states 2..5 set the latch at `+0xd8`, then state below 2 emits the finished event at `main+0x23cc80` | `Calc` call at `main+0x807c10`; visible states set the same latch at `main+0x807cac`, then state below 2 emits the finished event at `main+0x807d38` |
 
-The old host delivered only the typed string, then returned state 1 from the very first `Calc` after `Appear`. It therefore lost v0's typed name and prevented both versions' visible/hidden completion sequence. The generic [opening-response correction](../../../docs/reference/services.md#inline-keyboard-opening-response-and-visible-state) supplies the missing acknowledgement and observable state. The regression reproduces the old consumer failures without Vulkan or a filesystem. The UTF-16 payload remains 502 units followed by length at `+0x3ec` and cursor at `+0x3f8`; `kappa` produces length/cursor 5 and a terminator, and the limit remains 14 UTF-16 units. There is no simulated A press, automatic name, game patch or forced save write.
+The old host delivered only the typed string, then returned state 1 from the very first `Calc` after `Appear`. It therefore lost v0's typed name and prevented both versions' visible/hidden completion sequence. The generic [opening-response correction](../../../peanuts-docs/reference/services.md#inline-keyboard-opening-response-and-visible-state) supplies the missing acknowledgement and observable state. The regression reproduces the old consumer failures without Vulkan or a filesystem. The UTF-16 payload remains 502 units followed by length at `+0x3ec` and cursor at `+0x3f8`; `kappa` produces length/cursor 5 and a terminator, and the limit remains 14 UTF-16 units. There is no simulated A press, automatic name, game patch or forced save write.
 
 ### Reference comparison
 
@@ -140,6 +154,6 @@ On Moto G100, use a separate test user's empty save without deleting or overwrit
 
 ### Found on this game
 
-- [Thread stacks placed at random in the stack region](../../../docs/reference/memory.md#thread-stacks-placed-at-random-in-the-stack-region).
-- [Inline keyboard opening response and visible state](../../../docs/reference/services.md#inline-keyboard-opening-response-and-visible-state).
-- [Captured NVN variants supplied to Android Prepare](../../../docs/reference/shaders.md#captured-nvn-variants-supplied-to-android-prepare).
+- [Thread stacks placed at random in the stack region](../../../peanuts-docs/reference/memory.md#thread-stacks-placed-at-random-in-the-stack-region).
+- [Inline keyboard opening response and visible state](../../../peanuts-docs/reference/services.md#inline-keyboard-opening-response-and-visible-state).
+- [Captured NVN variants supplied to Android Prepare](../../../peanuts-docs/reference/shaders.md#captured-nvn-variants-supplied-to-android-prepare).

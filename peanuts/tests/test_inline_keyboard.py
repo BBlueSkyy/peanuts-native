@@ -20,6 +20,10 @@ class InlineKeyboard(unittest.TestCase):
         compiler = shutil.which('clang') or shutil.which('cc')
         if compiler is None:
             self.skipTest('C compiler unavailable')
+        # Registered HLE lookup crosses the erased guest/native ABI. Clang's
+        # function-type checker cannot model the fixture's callback casts;
+        # keep all other UBSan checks, including payload memory accesses.
+        abi_flags = ['-fno-sanitize=function'] if 'clang' in Path(compiler).name else []
         with tempfile.TemporaryDirectory() as tmp:
             host = Path(tmp)
             (host / 'plat').mkdir()
@@ -33,12 +37,12 @@ class InlineKeyboard(unittest.TestCase):
             # its ARM64 trampoline, whose stack switching has separate tests.
             source = (HOST / 'hle_swkbd.c').read_text().replace('HLE_FORCE_BIG(', 'HLE_FORCE(')
             (host / 'hle_swkbd.c').write_text(source)
-            for name in ('t_swkbd', 't_swkbd_inline'):
-                with self.subTest(native=name):
+            for name, flags in (('t_swkbd', []), ('t_swkbd', ['-DDM_GAME_IKB_WORD_GUARD=1']), ('t_swkbd_inline', [])):
+                with self.subTest(native=name, flags=flags):
                     binary = host / name
-                    build = subprocess.run([compiler, '-D_GNU_SOURCE', '-O1', '-g',
-                                            '-fsanitize=undefined', '-fno-sanitize-recover=all',
-                                            '-Wno-unused-function', '-I' + str(host),
+                    build = subprocess.run([compiler, '-D_GNU_SOURCE', '-DDM_TEST_HOOKS', '-O1', '-g',
+                                            '-fsanitize=undefined', '-fno-sanitize-recover=all', *abi_flags,
+                                            '-Wno-unused-function', *flags, '-I' + str(host),
                                             str(host / 'tests' / (name + '.c')),
                                             str(host / 'hle_swkbd.c'), '-pthread', '-o', str(binary)],
                                            capture_output=True, text=True)
