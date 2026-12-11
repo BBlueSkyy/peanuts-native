@@ -6,10 +6,12 @@ import android.app.Application;
 public final class NxApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        PathUtil.app = this;   // a picked folder on an SD card or USB drive: its mount from StorageManager (PathUtil.listedMount)
         PickedNup.install(this);
         ShaderLibs.FullScanLibrary.uiThread(android.os.Looper.getMainLooper().getThread());   // PEANUTS: never hash full-scan libraries on any Activity's main thread
         dev.peanuts.build.PartialShaderAssets.install(this);
         dev.peanuts.ui.AppScreens.install(this);   // PEANUTS: the app's pages in other processes keep the second display's page (dev.peanuts.ui.AppScreens)
         dev.peanuts.build.Kits.attach(this);   // PEANUTS: build kits: every process reads a fix release's game index (Kits.index), the packer's version check too
+        dev.peanuts.ui.SystemBars.install(this);   // landscape: the launcher's pages without Android's status and navigation bars, as a game
     }
 }

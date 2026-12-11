@@ -48,3 +48,6 @@ mem_used	0x4ca4000
 fps_target	30
 present_interval	display
 fps_limit	30
+
+# Official 0.2.0: pre-512.800 Qualcomm command-buffer reset crash.
+push_desc_qcom_old	off

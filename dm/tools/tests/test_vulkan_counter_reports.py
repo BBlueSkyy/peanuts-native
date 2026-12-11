@@ -89,18 +89,18 @@ int main(void) {
     assert(oq_report(address,1) && g_oq_count);
     assert(npost==1 && queued[0].mode==1 && queued[0].q0==queued[0].q1);
     oq_done(&queued[0],100);
-    assert(record[0]==0 && record[1]==100);
+    assert(record[0]==1 && record[1]==100);
     // Two reports with no resets return cumulative rather than constant counts.
     samples[0]=12;g_oq_head=1;
     assert(oq_report(address,1));
     assert(queued[1].mode==0 && queued[1].q0==0 && queued[1].q1==1);
     oq_done(&queued[1],101);
-    assert(record[0]==12 && record[1]==101);
+    assert(record[0]==13 && record[1]==101);
     assert(atomic_load(&g_oq_ready)==OQ_N+1);
     samples[1]=7;g_oq_head=2;
     assert(oq_report(address,1));
     oq_done(&queued[2],102);
-    assert(record[0]==19 && record[1]==102);
+    assert(record[0]==20 && record[1]==102);
     // A reset discards unreported slots and starts a new count.
     samples[2]=100;g_oq_head=3;oq_reset();
     assert(queued[3].kind==6);

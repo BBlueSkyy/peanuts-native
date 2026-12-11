@@ -1,3 +1,7 @@
 # kit notes	format 1
-version	1.0.0	2026-12-03	0.1.11	7d40a3b65497ebc59f57a4b4bdc0b795a5c334ba103c363a9efbca9e139e1f3c
-new	Builds versions 1.0.0 and 1.0.4 and 1.0.7.	BBlueSkyy
+version	1.0.0	2026-12-10	0.2.0	33e7d0cb6e7c2ea92fd2484571872d2f1128b37d0568f98f5714fa7b4e1e1360
+new	Builds version 1.0.7.	tapionallanaire	1801
+
+# Original fork notes retained as provenance alongside the official version history.
+# version	1.0.0	2026-12-03	0.1.11	7d40a3b65497ebc59f57a4b4bdc0b795a5c334ba103c363a9efbca9e139e1f3c
+# new	Builds versions 1.0.0 and 1.0.4 and 1.0.7.	BBlueSkyy

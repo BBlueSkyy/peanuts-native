@@ -14,4 +14,4 @@ Default 30 fps for first testing; the display interval permits a higher cap. Gam
 
 ## Found on this game
 
-- **Resolved in the reader.** [RPF6 compressed members accepted without their complete frame](../../../docs/reference/shaders.md#rpf6-compressed-members-accepted-without-their-complete-frame). Synthetic checks now require exact stream termination and bounded decoding. No game data, full split, shader rebuild or device gameplay was used to validate this correction; the experimental game status is unchanged.
+- **Resolved in the reader.** [RPF6 compressed members accepted without their complete frame](../../../peanuts-docs/reference/shaders.md#rpf6-compressed-members-accepted-without-their-complete-frame). Synthetic checks now require exact stream termination and bounded decoding. No game data, full split, shader rebuild or device gameplay was used to validate this correction; the experimental game status is unchanged.
