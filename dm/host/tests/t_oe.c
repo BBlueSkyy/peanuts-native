@@ -3,6 +3,12 @@
 #ifndef HLE_OE_SOURCE
 #define HLE_OE_SOURCE "../hle_oe.c"
 #endif
+#if !defined(__aarch64__)
+// The tests call the C implementations directly; only the guest stack trampolines require AArch64.
+#include "../hle.h"
+#undef HLE_FORCE_BIG
+#define HLE_FORCE_BIG HLE_FORCE
+#endif
 #include HLE_OE_SOURCE
 #include <fcntl.h>
 #include <signal.h>
@@ -68,6 +74,7 @@ static int exec_accept(void *ctx, int index, const void *param, size_t size) {
     return 1;
 }
 static int exec_asked;
+static int self_accept(int previous, const void *param, size_t size) { return exec_accept(NULL, previous, param, size); }
 static int exec_refuse(void *ctx, int index, const void *param, size_t size) { (void)ctx; (void)index; (void)param; (void)size; exec_asked++; return 0; }
 // a launcher that takes 0.3 s to refuse, and a second game thread that calls while it is asked
 static _Atomic int exec_asked_slow;
@@ -82,6 +89,20 @@ static int pop_child(const char *val, size_t cap, const void *want, size_t want_
         unsigned ok1 = h_oe_PopLaunchParam(&out, buf, cap), ok2 = h_oe_PopLaunchParam(&out2, buf, cap);
         int good = want ? ok1 == 1 && out == want_n && !memcmp(buf, want, want_n) && ok2 == 0 && out2 == 0 : ok1 == 0 && out == 0 && ok2 == 0;
         _exit(good ? 0 : 1);
+    }
+    int st; if (waitpid(p, &st, 0) != p) return 0;
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+static int hex_pop_child(size_t cap, size_t want_n) {
+    fflush(stdout); pid_t p = fork(); if (p < 0) return 0;
+    if (!p) {
+        setenv("DM_LAUNCH_PARAM_HEX", "2f0066ff", 1); setenv("DM_PREV_PROGRAM", "0", 1);
+        setenv("DM_LAUNCH_PARAM", "/nonexistent/hex-takes-precedence", 1);
+        uint8_t buf[8] = {0}; size_t n = 99;
+        const uint8_t want[] = {'/', 0, 'f', 0xff};
+        int ok = h_oe_PrevProgram() == 0 && h_oe_PopLaunchParam(&n, buf, cap) && n == want_n && !memcmp(buf, want, n);
+        ok = ok && !h_oe_PopLaunchParam(&n, buf, sizeof buf) && n == 0;
+        _exit(ok ? 0 : 1);
     }
     int st; if (waitpid(p, &st, 0) != p) return 0;
     return WIFEXITED(st) && WEXITSTATUS(st) == 0;
@@ -240,6 +261,10 @@ int main(void) {
     setenv("DM_LANG", "es-MX", 1); CHECK(h_oe_GetRegion() == 1, "es-MX is an American console");
     unsetenv("DM_LANG");
     { uint64_t v = h_oe_GetLang(); char c[9] = {0}; memcpy(c, &v, 8); CHECK(!strcmp(c, "en-US"), "no DM_LANG is en-US"); }
+    CHECK(hex_pop_child(8, 4), "binary launch parameter: exact bytes including NUL and previous index, popped once ahead of the file source");
+    CHECK(hex_pop_child(2, 2), "binary launch parameter: a short buffer gets the prefix once");
+    setenv("DM_PREV_PROGRAM", "3", 1); CHECK(h_oe_PrevProgram() == 3, "file-based multi-program start keeps the previous index");
+    unsetenv("DM_PREV_PROGRAM"); CHECK(h_oe_PrevProgram() == -1, "start from HOME has no previous program");
     // Launch parameter: DM_LAUNCH_PARAM unset, empty or "none" is no parameter; a file gives its exact bytes once
     CHECK(pop_child(NULL, 64, NULL, 0), "no DM_LAUNCH_PARAM: no launch parameter");
     CHECK(pop_child("", 64, NULL, 0) && pop_child("none", 64, NULL, 0), "empty or none DM_LAUNCH_PARAM: no launch parameter");
@@ -266,16 +291,23 @@ int main(void) {
     // ExecuteProgram: no launcher callback returns to the game (Mac, iOS); an accepting launcher gets the index and the exact bytes, then the process exits 0;
     // a refusing one returns to the game, and a later call asks it again
     { fflush(stdout); pid_t p = fork();
-      if (!p) { h_oe_ExecProgram(1, "x", 1); _exit(4); }
+      if (!p) { h_oe_ExecProgram(0, "x", 1); h_oe_ExecProgram(1, "x", 1); _exit(4); }
       int st = 0; waitpid(p, &st, 0);
       CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 4, "ExecuteProgram with no launcher callback returns to the game"); }
     { int pf[2]; CHECK(pipe(pf) == 0, "pipe for the ExecuteProgram callback");
       fflush(stdout); pid_t p = fork();
-      if (!p) { close(pf[0]); exec_pipe_fd = pf[1]; nxhost_exec_program_callback(exec_accept, NULL);
+      if (!p) { close(pf[0]); exec_pipe_fd = pf[1]; nxhost_program_callback(self_accept); nxhost_exec_program_callback(exec_accept, NULL);
                 const char arg[] = "/back"; h_oe_ExecProgram(1, arg, sizeof arg); _exit(2); }
       close(pf[1]); char got[128] = {0}; ssize_t rn = read(pf[0], got, sizeof got - 1); close(pf[0]);
       int st = 0; waitpid(p, &st, 0);
       CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0 && rn == 10 && !memcmp(got, "1:6:/back\0", 10), "accepted ExecuteProgram: the launcher gets (1, the 6 bytes), the process exits 0"); }
+    { int pf[2]; CHECK(pipe(pf) == 0, "pipe for binary self-relaunch");
+      fflush(stdout); pid_t p = fork();
+      if (!p) { close(pf[0]); exec_pipe_fd = pf[1]; nxhost_program_callback(self_accept); nxhost_exec_program_callback(exec_refuse, NULL);
+                const uint8_t arg[] = {'/', 0, 'f', 0xff}; h_oe_ExecProgram(0, arg, sizeof arg); _exit(2); }
+      close(pf[1]); char got[128] = {0}; ssize_t rn = read(pf[0], got, sizeof got); close(pf[0]);
+      int st = 0; waitpid(p, &st, 0);
+      CHECK(p > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0 && rn == 8 && !memcmp(got, "0:4:/\0f\xff", 8), "index-zero self-relaunch uses its binary callback and ends the old process"); }
     { fflush(stdout); pid_t p = fork();
       if (!p) { nxhost_exec_program_callback(exec_refuse, NULL); h_oe_ExecProgram(1, NULL, 0); h_oe_ExecProgram(2, NULL, 0); h_oe_ExecProgram(16, NULL, 0); _exit(exec_asked == 2 ? 3 : 1); }
       int st = 0; waitpid(p, &st, 0);

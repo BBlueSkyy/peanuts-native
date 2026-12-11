@@ -62,6 +62,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/main/java/dev/peanuts/online/OnlineEnv.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
+      - name: Test program launch HLE
+        run: python3 peanuts/tests/test_program_launch.py
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Cache native packer

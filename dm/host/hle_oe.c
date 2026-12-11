@@ -251,29 +251,6 @@ int dm_program_return(int index) {
     h_oe_ExecProgram(index, NULL, 0);
     return 0;
 }
-static int (*g_program_handoff)(int previous, const void *param, size_t n);
-__attribute__((visibility("default"))) void nxhost_program_callback(int (*fn)(int, const void *, size_t)) { g_program_handoff = fn; }
-HLE_FORCE("_ZN2nn2oe21TryPopLaunchParameterEPmPvm", "pop the binary parameter once", unsigned, h_oe_PopLaunchParam, size_t *out, void *buf, size_t n) {
-    pthread_once(&g_launch_once, launch_init);
-    pthread_mutex_lock(&g_launch_mu);
-    unsigned got = dm_launch_pop(&g_launch, out, buf, n);
-    pthread_mutex_unlock(&g_launch_mu);
-    return got;
-}
-HLE_FORCE("_ZN2nn2oe23GetPreviousProgramIndexEv", "previous program index, or -1 from HOME", int, h_oe_PrevProgram, void) {
-    pthread_once(&g_launch_once, launch_init); return g_launch.previous;
-}
-HLE_FORCE_BIG("_ZN2nn2oe14ExecuteProgramEiPKvm", "end this program and relaunch index zero; never returns", void, h_oe_ExecProgram, int index, const void *param, size_t n) {
-    if (index != 0 || (DM_GAME_PROGRAM_ID & 0xff) != 0)
-        die("oe::ExecuteProgram: only program-index-zero self-relaunch is available (%d)", index);
-    if (n > DM_LAUNCH_MAX || (n && !param)) die("oe::ExecuteProgram: invalid launch parameter size %zu", n);
-    if (!g_program_handoff) die("oe::ExecuteProgram: front end has no handoff callback");
-    dm_thread_native_wait(1); // This guest thread will never resume; let its peers finish host work.
-    if (!g_program_handoff(0, param, n)) die("oe::ExecuteProgram: front end refused the handoff");
-    LOG("oe::ExecuteProgram(0, %zu bytes): handoff accepted, ending the old process", n);
-    dm_host_shutdown("oe::ExecuteProgram");
-    for (;;) pause(); // Shutdown is non-returning, including a concurrent shutdown.
-}
 // PEANUTS end
 HLE_FORCE("_ZN2nn2oe16DisableRecordingEv", "video recording switch; the host has no system recording", void, h_oe_DisableRec, void) {}
 // Silence the game's sound in system video captures (through am; FINAL FANTASY RESONANCE imports both): the host records nothing
