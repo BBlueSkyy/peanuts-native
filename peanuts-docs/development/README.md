@@ -30,6 +30,7 @@ Building, testing and changing the app, its games and its kits. How a change get
 - [catalog-metadata-validation](audits/catalog-metadata-validation.md)
 - [command-memory-validation](audits/command-memory-validation.md)
 - [fork-consolidation](audits/fork-consolidation.md)
+- [GRID Autosport audit and follow-ups](audits/grid-autosport-2026-12-10.md)
 - [memory-audit-20261129](audits/memory-audit-20261129.md)
 - [stable-launcher-validation](audits/stable-launcher-validation.md)
 - [xenoverse2-bringup](audits/xenoverse2-bringup.md)

@@ -736,6 +736,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (gameOwnedAtStart) {
             env.add("DM_FPSLOCKER="); env.add("DM_FPSLOCKER_OWNED=1"); env.add("DM_FPSLOCKER_INTERVAL=0"); env.add("DM_FPS_TARGET=0"); env.add("DM_FPS_LIMIT=0");
             env.add("DM_PRESENT_INTERVAL=game"); env.add("DM_PRESENT_HZ=60"); env.add("DM_VSYNC_HZ=60"); env.add("DM_FPS_DECOUPLE=0");
+        } else if (prof != null && prof.fpsPresentLock && prof.optInPresentRate()) {
+            env.addAll(prof.fpsPresentLockEnv(fpsModeAtStart));
         } else if (prof != null && !prof.fpsPlan120.isEmpty()) {
             env.addAll(prof.fpsModeEnv(fpsModeAtStart));
         } else if (Prefs.paced(id)) {   // speed follows the measured rate: presents on the host's own tick at the display's refresh rate, no interval locking, and a frame limit (Prefs.PACE_CAPS)

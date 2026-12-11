@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -84,6 +84,10 @@ jobs:
           # Keep Constance in the consolidated APK after its update was tested on Moto G100.
           if [[ ",$games," != *",010030B01DC52000,"* ]]; then
             games="$games,010030B01DC52000"
+          fi
+          # Include GRID only in its experimental branch, not the public release catalogue.
+          if [[ "$GITHUB_REF" == "refs/heads/feat/grid-autosport-support" && ",$games," != *",0100DC800A602000,"* ]]; then
+            games="$games,0100DC800A602000"
           fi
           # BioShock derives its tables during Prepare, without a release kit.
           # Keep it in APKs whenever its source profile is present, including

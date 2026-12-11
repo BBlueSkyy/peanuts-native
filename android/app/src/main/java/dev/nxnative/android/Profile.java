@@ -37,6 +37,7 @@ final class Profile {
     String scenes = "";   // game.tsv scene_scale rows with a scene_scale_palette, then scene_arg rows (build.gradle sceneOf): "name|label|scale|mode" or "name|label|scale|arg|arguments", ';' between them; Game settings › Resolution › Advanced › 3D scene (SceneRes.presets)
     String presets = "";   // game.tsv res_preset rows with their windows' scene_output rows (build.gradle presetsOf): "id|label|window|mode|height|outW|outH|measured", ';' between them; Game settings › Resolution (ResPresets)
     boolean steps;   // game.tsv has fps_steps rows (build.gradle stepsOf): a framework of whole fixed steps a frame, which Hold 60 fps keeps at one (Prefs.steps)
+    boolean fpsPresentLock;   // opt-in: force the NVN window interval to one for display-paced caps
     boolean presentOnly;   // game.tsv fps_limit_present 1 (build.gradle presentOnlyOf): the frame limit only paces the presents, the game's own logic is not known to follow it (Prefs.presentOnly)
     boolean elapsedFrameStep; // PEANUTS: Android hooks derive game time from elapsed time.
     boolean ownedByDefault;   // PEANUTS: game.tsv fps_owned_default 1: Game owned until the player picked a rate before 0.1.8; it starts at 60 fps now (FrameRateCaps.defaultLimit)
@@ -135,7 +136,16 @@ final class Profile {
     }
     // PEANUTS: native timing modes need an engine target as well as a presentation limit.
     boolean usesFpsModeTarget() {
+        if (fpsPresentLock) return false;   // only the host limiter, never engine timing writes
         return !fpsPlan120.isEmpty() || (!fpsModes.isEmpty() && fpsLocker.isEmpty() && fpsLockerPlan.isEmpty());
+    }
+    // The launcher's explicit pacing override: only for reviewed opt-in profiles, with no engine patch.
+    List<String> fpsPresentLockEnv(int selected) {
+        if (!fpsPresentLock || !optInPresentRate()) return Collections.emptyList();
+        boolean own = selected == -2;   // Game owned, the stored cap value (also used by fpsRestart).
+        return java.util.Arrays.asList("DM_FPSLOCKER_INTERVAL=" + (own ? 0 : 1),
+                "DM_PRESENT_INTERVAL=" + (own ? "game" : "display"), "DM_PRESENT_HZ=60", "DM_VSYNC_HZ=60",
+                "DM_FPS_TARGET=0", "DM_FPS_LIMIT=" + (own ? 0 : fpsMode(selected) == 30 ? 30 : 60));
     }
     int fpsModeTarget(int selected) { return fpsMode(selected) == 120 ? 0 : fpsMode(selected) == 30 ? 30 : 60; }
     List<String> fpsModeEnv(int selected) {
@@ -567,13 +577,16 @@ final class Profile {
             p.drsFloors = c.length > 55 ? c[55] : "";   // drs_floor
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
             p.fullScanConfig = c.length > 58 ? c[58] : "";   // PEANUTS: optional trailing full-scan policy
+            p.fpsPresentLock = c.length > 59 && c[59].equals("1");
             p.shaderPartial = c.length > 57 && c[57].equals("partial");
             // Cached fork kit indexes before 0.2.0 used 49 columns. Keep their
             // scan policy when reading them; a policy is never a code flag.
-            if (c.length == 49 && (c[47].equals("partial") || !c[48].isEmpty() && !c[48].equals("1"))) {
+            if ((c.length == 49 || c.length == 50) && (c[47].equals("partial") || !c[48].isEmpty() && !c[48].equals("1"))) {
                 p.shaderPartial = c[47].equals("partial");
                 p.fullScanConfig = c[48];
                 p.code = false;
+                p.ueMalloc = "";
+                p.fpsPresentLock = c.length == 50 && c[49].equals("1");
             }
             out.add(p);
         }
