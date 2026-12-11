@@ -20,15 +20,11 @@ class InlineKeyboard(unittest.TestCase):
         compiler = shutil.which('clang') or shutil.which('cc')
         if compiler is None:
             self.skipTest('C compiler unavailable')
-        # Registered HLE lookup crosses the erased guest/native ABI. Clang's
-        # function-type checker cannot model the fixture's callback casts;
-        # keep all other UBSan checks, including payload memory accesses.
-        abi_flags = ['-fno-sanitize=function'] if 'clang' in Path(compiler).name else []
         with tempfile.TemporaryDirectory() as tmp:
             host = Path(tmp)
             (host / 'plat').mkdir()
             (host / 'tests').mkdir()
-            for name in ('hle.h', 'dm.h', 'front.h', 'tests/t_swkbd.c', 'tests/t_swkbd_inline.c'):
+            for name in ('hle.h', 'hle_swkbd.h', 'dm.h', 'front.h', 'tests/t_swkbd.c', 'tests/t_swkbd_inline.c'):
                 shutil.copyfile(HOST / name, host / name)
             (host / 'game_profile.h').write_text('')
             (host / 'plat/plat.h').write_text(
@@ -41,7 +37,8 @@ class InlineKeyboard(unittest.TestCase):
                 with self.subTest(native=name, flags=flags):
                     binary = host / name
                     build = subprocess.run([compiler, '-D_GNU_SOURCE', '-DDM_TEST_HOOKS', '-O1', '-g',
-                                            '-fsanitize=undefined', '-fno-sanitize-recover=all', *abi_flags,
+                                            '-fsanitize=undefined,function' if 'clang' in Path(compiler).name else '-fsanitize=undefined',
+                                            '-fno-sanitize-recover=all',
                                             '-Wno-unused-function', *flags, '-I' + str(host),
                                             str(host / 'tests' / (name + '.c')),
                                             str(host / 'hle_swkbd.c'), '-pthread', '-o', str(binary)],

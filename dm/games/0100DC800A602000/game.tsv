@@ -12,7 +12,7 @@ package	v655360
 shader_versions	v0 v655360
 modules	main subsdk0 subsdk1 sdk
 romfs_marker	resources/nvn_shader_cache/nvn_shader_cache
-zip_store	.bdl:.bfttf:.dat:.db:.jpk:.nfs:.png:.vis:.webm:.metallib
+zip_store	.bdl:.bfttf:.dat:.db:.jpk:.nfs:.png:.vis:.webm
 # Reserve Horizon's 2 GiB stack region; grow VA equally to preserve the 3.25 GiB heap.
 # v0's randomized 8 MiB stacks fragment the former 256 MiB region before boot completes.
 mem_reserve	0x170000000

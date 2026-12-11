@@ -1,5 +1,6 @@
 // InlineKeyboard's real registered HLE entries; only the native dialog is substituted.
 #include "../hle.h"
+#include "../hle_swkbd.h"
 #include <assert.h>
 #if defined(__APPLE__)
 #include <mach-o/getsect.h>
@@ -21,7 +22,7 @@ static void *hook(const char *name) {
 #define HOOK(member, type, suffix) type member = (type)hook("_ZN2nn5swkbd14InlineKeyboard" suffix)
 typedef void (*cb0)(void);
 // ABI checked independently against libnx's UTF-16 reply and both GRID builds.
-typedef struct { uint16_t text[502]; int32_t length, dictionary_start, dictionary_end, cursor; } reply;
+typedef ikb_str_arg reply;
 typedef void (*cb1)(const reply *);
 typedef unsigned (*init_fn)(void *, void *);
 typedef Result (*result_fn)(void *);
@@ -46,7 +47,7 @@ static void changed(const reply *r) {
     // then generates key events up to cursor. This is not a save simulation.
     if (drop_initial) { drop_initial = 0; return; }
     accepted_units = r->cursor;
-    memcpy(name, r->text, sizeof name);
+    memcpy(name, r->str, sizeof name);
 }
 static void enter(const reply *r) { enters++; decided = *r; }
 static void cancel(void) { cancels++; }
@@ -104,21 +105,21 @@ int main(void) {
     // typed text. The update consumes length at +0x3ec instead of cursor.
     appear(kb, arg); int state = calc(kb); observe(state);
     CHECK(state == 3); CHECK(boxes == 0 && enters == 0 && changes == 1);
-    CHECK(first.length == 0 && first.cursor == 0 && first.text[0] == 0);
+    CHECK(first.length == 0 && first.cursor == 0 && first.str[0] == 0);
     state = calc(kb); observe(state);
     const uint16_t kappa[] = {'k','a','p','p','a',0};
     CHECK(state == 1 && close_events == 1); CHECK(enters == 1 && changes == 2 && boxes == 1);
     CHECK(accepted_units == 5 && !memcmp(name, kappa, sizeof kappa));
-    CHECK(last.length == 5 && last.cursor == 5 && !memcmp(last.text, kappa, sizeof kappa));
-    CHECK(decided.length == 5 && !memcmp(decided.text, kappa, sizeof kappa));
-    CHECK(last.dictionary_start == 0 && last.dictionary_end == 0);
+    CHECK(last.length == 5 && last.cursor == 5 && !memcmp(last.str, kappa, sizeof kappa));
+    CHECK(decided.length == 5 && !memcmp(decided.str, kappa, sizeof kappa));
+    CHECK(last.dic_start == 0 && last.dic_end == 0);
     CHECK(calc(kb) == 1 && changes == 2 && enters == 1); CHECK(frozen == 0);
 
     // A consumer that uses length and does not drop the opening response
     // still receives exactly the same name and the visible/hidden transition.
     reset(); drop_initial = 0; appear(kb, arg); observe(calc(kb));
     CHECK(last.length == 0 && enters == 0); observe(calc(kb));
-    CHECK(last.length == 5 && !memcmp(last.text, kappa, sizeof kappa) && close_events == 1);
+    CHECK(last.length == 5 && !memcmp(last.str, kappa, sizeof kappa) && close_events == 1);
 
     // A second naming field starts empty; no stale first name is echoed.
     reset(); typed = "second"; appear(kb, arg); CHECK(calc(kb) == 3); CHECK(first.length == 0);
@@ -127,17 +128,17 @@ int main(void) {
     // An edited name reaches both the opening reply and native dialog as UTF-16/UTF-8.
     reset(); const uint16_t seed[502] = {'A',0xd83d,0xde00,0};
     set_text(kb, seed); appear(kb, arg); CHECK(calc(kb) == 3);
-    CHECK(first.length == 3 && first.cursor == 3 && !memcmp(first.text, seed, 8));
+    CHECK(first.length == 3 && first.cursor == 3 && !memcmp(first.str, seed, 8));
     typed = "B\xf0\x9f\x98\x80"; CHECK(calc(kb) == 1);
-    CHECK(!strcmp(initial, "A\xf0\x9f\x98\x80")); CHECK(last.length == 3 && last.text[1] == 0xd83d && last.text[2] == 0xde00);
-    CHECK(last.text[3] == 0 && frozen == 0);
+    CHECK(!strcmp(initial, "A\xf0\x9f\x98\x80")); CHECK(last.length == 3 && last.str[1] == 0xd83d && last.str[2] == 0xde00);
+    CHECK(last.str[3] == 0 && frozen == 0);
 
     // Limit is UTF-16 units, not UTF-8 bytes; never split a surrogate pair.
     reset(); typed = "abcdefghijklm\xf0\x9f\x98\x80";
-    appear(kb, arg); calc(kb); calc(kb); CHECK(last.length == 13 && last.cursor == 13 && last.text[13] == 0);
+    appear(kb, arg); calc(kb); calc(kb); CHECK(last.length == 13 && last.cursor == 13 && last.str[13] == 0);
     reset(); setenv("DM_KBD", "abcdefghijklmnop", 1);
     appear(kb, arg); CHECK(calc(kb) == 3); CHECK(calc(kb) == 1);
-    CHECK(last.length == 14 && last.cursor == 14 && last.text[13] == 'n' && last.text[14] == 0 && boxes == 0);
+    CHECK(last.length == 14 && last.cursor == 14 && last.str[13] == 'n' && last.str[14] == 0 && boxes == 0);
     unsetenv("DM_KBD");
 
     // Cancel cannot confirm text, and the guest clock always resumes.

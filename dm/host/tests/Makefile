@@ -311,10 +311,10 @@ $(B)/t_sa_align: t_sa_align.c ../sa_align.h | $(B)
 run: $(B)/t_ue_heap_alignment
 $(B)/t_ue_heap_alignment: t_ue_heap_alignment.c ../hle_uemalloc.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function -Wl,-dead_strip $(GINC) -o $@ t_ue_heap_alignment.c
-$(B)/t_swkbd: t_swkbd.c ../hle_swkbd.c ../hle.h ../dm.h $(GAME_H) | $(B)
+$(B)/t_swkbd: t_swkbd.c ../hle_swkbd.c ../hle_swkbd.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wno-unused-function -DDM_TEST_HOOKS -I.. $(GINC) -o $@ t_swkbd.c ../hle_swkbd.c
 run: $(B)/t_swkbd_inline
-$(B)/t_swkbd_inline: t_swkbd_inline.c ../hle_swkbd.c ../hle.h ../dm.h $(GAME_H) | $(B)
+$(B)/t_swkbd_inline: t_swkbd_inline.c ../hle_swkbd.c ../hle_swkbd.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wno-unused-function -DDM_TEST_HOOKS -I.. $(GINC) -o $@ t_swkbd_inline.c ../hle_swkbd.c
 run: $(B)/t_bigstack
 $(B)/t_bigstack: t_bigstack.c ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)

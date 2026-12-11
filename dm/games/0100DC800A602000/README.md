@@ -2,6 +2,16 @@
 
 Experimental Android profile; update racing validated by the owner. Source reference: [NXNative profile](https://github.com/seedds/nxnative/tree/main/dm/games/0100DC800A602000). Both supplied ExeFS and NPDMs were inspected by `profile_guess.py`.
 
+## Status
+
+The owner validated base v0 gameplay and both Docked/Handheld transition directions after `45c5ea77`. Consolidated 0.2.0 was integrated in `65aa6cba`; that integration has host regression coverage but no new phone result. The update's known mode-switch failure remains open. This is experimental support, not a release-readiness claim.
+
+## Tested on
+
+Historical supplied evidence: Moto G100, Snapdragon 870, Adreno 650, Android 12, Turnip 26.3.0-R1-OneUI. The base main build is `88accfc1cb2f53ea93b812481b8f054f`; the update main build is `347a44223c9537a57b3938224174e509`. No new Qualcomm system-driver or Turnip run is claimed by this source follow-up. The earlier screenshot's 30 FPS overlay is not a median/slowest-frame or elapsed-game-time measurement of both offered caps.
+
+## Builds
+
 | Build | SDK | Offline shader keys | Variation pairs |
 |---|---|---:|---:|
 | 1.4RC9 (v0) | 8.2.0 | 819 | 628 |
@@ -9,6 +19,24 @@ Experimental Android profile; update racing validated by the owner. Source refer
 | Union | — | 1641 | 1258 |
 
 The official `shader_split.py` generated all four tables from the provided cache and specifications files and main NSOs. The union has disjoint keys; the later build is source-tagged. These are survey tables, not full-ROMFS coverage. `shader_scan full` builds a private profile from the installed version and all available RomFS files, without restricting the Vulkan library to the survey. Both builds declare zero system resource. The original layout followed the update survey; the corrected stack/heap layout and base startup diagnosis are documented below. Recovered update logs load 822 shaders / 918 modules in a 3.5 MB Vulkan library and report a 3.13 GB heap within a 3.25 GB heap region. These are historical mapping figures, not process RSS or a new memory benchmark. The owner previously reported working base gameplay. A later base startup failure and its matching ExeFS are now available; the diagnosed address-space limit explains why previous starts did not establish that the old layout was sufficient.
+
+## Open
+
+- Record a reproducible `smoke.tsv` route with the actual starting save, inputs and observed frame/time threshold. Do not invent a route from the owner's gameplay confirmation.
+- Generate `shader_files.tsv` from a complete split of the matching base/update files. The shipped survey cannot prove which other files contain additional shader pairs. Keep the existing full scan until this inventory is established.
+- Measure median/slowest frame times and elapsed game time at 30 and 60 FPS, and verify fresh-profile reload on the update and Prepare under consolidated 0.2.0 on Moto G100.
+- The existing PR combines shared code and the game profile at the owner's explicit request. The upstream split-PR rule remains a review finding; it is not waived by changing a test or adding an unrelated dependency.
+- The update mode-switch black screen remains pending; this follow-up performs no graphics investigation.
+
+## Strict UBSan callback follow-up
+
+The `65aa6cba` fixture still fails when Clang's function-type sanitizer is restored. The registered UTF-16 setter is called through a function type using an independently declared anonymous reply struct; the standard fixture also passes typed callbacks through setters declared with `void *`. Equal payload sizes do not make those C function types compatible.
+
+`hle_swkbd.h` now gives production code and both fixtures the same tagged UTF-16/UTF-8 payload and callback types. The fixtures retain their byte/offset and state checks, and their setters/callbacks use the matching types. The temporary `-fno-sanitize=function` exception is removed: Clang runs `-fsanitize=undefined,function` with recovery disabled. Production callback layout and keyboard behavior remain unchanged. The native Makefile tracks the new header.
+
+Readiness cleanup removes only the unused iOS `.metallib` store hint and documents the already-consumed `shader_scan full` policy in the key reference. It does not fabricate a shader inventory, smoke route, frame-time measurement or completed phone regression. The evidence-dependent findings above remain release blockers.
+
+The readiness checker also distinguishes the reviewed branch's configured tracking ref from another PR. A local commit ahead of its own remote is no longer reported as stacked on that remote; an actual distinct branch at the same ancestor still requires its dependency declaration. Its synthetic regression checks both cases.
 
 ## Integration with consolidated 0.2.0 (2026-12-11)
 
@@ -20,7 +48,7 @@ The new official runtime capture/reuse code does not replace explicit raw NVN im
 
 Merge resolution keeps the verified UTF-16 opening acknowledgement, initial text and visible/hidden state sequence alongside the official UTF-8 callback dispatch, optional delay and dictionary guard. The default UTF-16 path still prompts on the second Calc; the official UTF-8 path and its explicit countdown retain their timing. The launcher keeps the official column positions 47-58; the fork's presentation-lock flag moves to trailing column 59, with the prior 50-column full-scan kit format still readable. Focused JVM/native fixtures cover these boundaries.
 
-Verification: 428 focused cases pass across separate launcher/service and tool/graphics runs, with the affected keyboard harness rechecked after its Clang ABI adaptation. This includes 100 inline checks, 32 standard/UTF-8 checks in each dictionary-guard configuration, captured-input ownership, save UI, full/partial libraries, split/resume/version selection and the Vulkan ABI/window/occlusion/module-budget fixtures. All 269 profile configuration and static/runtime-equivalence checks pass; all 617 launcher Java sources compile. The Clang fixture disables only function-type checking at its erased guest/native callback boundary; other UBSan checks remain enabled. ASan/UBSan graphics checks run with LeakSanitizer disabled because this executor uses ptrace. These are host regressions, not device validation.
+Verification at `65aa6cba`: 428 focused cases pass across separate launcher/service and tool/graphics runs, with the affected keyboard harness rechecked after its Clang ABI adaptation. This includes 100 inline checks, 32 standard/UTF-8 checks in each dictionary-guard configuration, captured-input ownership, save UI, full/partial libraries, split/resume/version selection and the Vulkan ABI/window/occlusion/module-budget fixtures. All 269 profile configuration and static/runtime-equivalence checks pass; all 617 launcher Java sources compile. That historical fixture disabled function-type checking at its erased guest/native callback boundary; the strict UBSan follow-up above removes that exception. ASan/UBSan graphics checks run with LeakSanitizer disabled because this executor uses ptrace. These are host regressions, not device validation.
 
 No new phone/driver run or shader-library translation is claimed for this integration. The earlier byte-comparison results below apply to the pre-0.2.0 chain. Prepare/upgrade under the new APK must use the 0.2.0 chain; this source merge does not certify the old library as current or invent an equivalence hop. Test base and update separately on Moto G100 before considering merge. The update black-screen investigation remains pending.
 

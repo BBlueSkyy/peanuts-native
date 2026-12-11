@@ -10,6 +10,7 @@
 // A game that sets isUseUtf8 = 1 after MakePreset reads the result back as a C string; UTF-16 output is supported as well per the original convention.
 // No window and DM_KBD unset: return as cancel (no popup, no hang). DM_KBD="text": no popup, return that text directly as OK (windowless testing / lockstep comparison).
 #include "hle.h"
+#include "hle_swkbd.h"
 #include <stddef.h>
 #include <unistd.h>
 #include "front.h"
@@ -213,17 +214,12 @@ HLE_FORCE_BIG("_ZN2nn5swkbd12ShowKeyboardEPNS0_6StringERKNS0_15ShowKeyboardArgE"
 // (DM_KBD, else the front end's input box) and hands it to the game's changed-string and enter callbacks, or calls its cancel callback (no callbacks, no input box, or the player cancelled).
 // No picture (GetImage reports none). Monster Hunter Rise names the hunter, the Palico and the Palamute through it; with every Appear counted as a cancel the name box stayed empty for good
 // The constructor, GetRequiredWorkBufferSize / GetImageMemoryRequirement / GetRequiredStringBufferSize and InputText::Set are pure computations and keep running in the SDK
-typedef void (*ikb_cb0)(void);
 // fin_init / released: callbacks the applet makes from Calc once Initialize / UnsetUserWordInfo have finished (Monster Hunter Rise, SDK 11); the host makes them on the next Calc
 // The arguments of the changed-string and enter callbacks, as the game reads them (Monster Hunter Rise's callbacks main+0x6fb3910 / main+0x6fb3afc): the text inline, then its length;
 // the changed-string one adds three cursor positions. AppearArg: textMaxLength at +0x20 (as libnx's SwkbdAppearArg)
-typedef struct { uint16_t str[502]; int32_t length, dic_start, dic_end, cursor; } ikb_str_arg;
 _Static_assert(offsetof(ikb_str_arg, length) == 0x3ec && offsetof(ikb_str_arg, cursor) == 0x3f8, "swkbd ChangedStringArg / DecidedEnterArg");
-typedef void (*ikb_cb1)(const ikb_str_arg *);
 // PEANUTS begin: UTF-8 inline keyboard callbacks (ChangedStringArgUtf8 / DecidedEnterArgUtf8)
-typedef struct { char str[2004]; int32_t length, dic_start, dic_end, cursor; } ikb_str_arg_u8;
 _Static_assert(offsetof(ikb_str_arg_u8, length) == 0x7d4 && offsetof(ikb_str_arg_u8, cursor) == 0x7e0, "swkbd ChangedStringArgUtf8 / DecidedEnterArgUtf8");
-typedef void (*ikb_cb1_u8)(const ikb_str_arg_u8 *);
 // PEANUTS end
 // state: what Calc returns (nn::swkbd::State as Monster Hunter Rise reads it at main+0x6fb3e6c: it finishes an entered name only when Calc returns 1 after a non-zero value):
 // 0 until initialization has finished, 1 ready / hidden, 3 shown. The hook used to return nothing, leaving w0 as whatever the host last held
