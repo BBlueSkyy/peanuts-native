@@ -5,7 +5,7 @@
 - Fork base: `d5a7e13c732da5960ed6604539c7c1948650c514` (main at the start).
 - Official release: `v0.2.0-1`, commit `24f42e1b109dde7fd6c86c4fa5b66fec12379739`.
 - Common ancestor: `663e598b3c9381410eae6ba66be1afe7dbf587ce` (0.1.11).
-- Integration branch: `integration/upstream-0.2.0`. Main and experimental refs are excluded from all writes.
+- Integration branch: `integration/upstream-0.2.0`. Main was excluded from integration writes; the owner subsequently authorized its merge after Moto G100 validation and the final checks below. Experimental refs remain excluded.
 - The upstream range contains 644 commits and changes 2,862 paths. The fork range contains 104 commits and changes 293 paths. The initial merge reported 56 unresolved paths, including documentation relocations and independent additions of the same games.
 
 The [commit inventory](upstream-0.2.0-commits.tsv) enumerates the entire official range. The [fork-path inventory](upstream-0.2.0-fork-paths.tsv) accounts for every fork path, its original Git blob, destination and resulting digest. Unmodified official changes are imported from the release, rather than reimplemented. Review of overlapping code and the regression comparison are described below. The inventories are a coverage record, not proof of gameplay on every title.
@@ -49,7 +49,7 @@ The shader chain header is generated from the merged tools. No unverified shader
 
 See the final test results appended below. The complete tool and Peanuts suites were run, with failures compared against separate checkouts of the starting main and official release. Focused preservation tests cover real production C paths and JVM consumers rather than relying only on merge success.
 
-No Android device or original game shader payload was used. Full SPIR-V translation and byte comparison of real game libraries, Android 12 installation, both GPU drivers, frame times, controls, old saves and actual DLC recognition require the owner's device. The PR remains Draft.
+No Android device or original game shader payload was used during the initial integration audit. Full SPIR-V translation and byte comparison of real game libraries, coverage of both GPU drivers and measured frame times remain outside that source audit. The owner's subsequent Moto G100 validation is recorded below.
 
 ## Device validation before merge
 
@@ -99,3 +99,17 @@ The unmodified production translation unit reproduced the CI errors locally befo
 All 17 focused tests passed without skips: the production translation-unit check, the complete OE and binary launch-state harnesses with ASan/UBSan, five integration-preservation invariants, two applet-stack checks, six save-UI wiring checks and the Vulkan loader compatibility harness. The added OE checks cover binary parameters containing NUL bytes, one-time consumption, short buffers, previous program indices, index-zero self-relaunch and nonzero multi-program dispatch with both callbacks installed. Existing file-parameter, notification, operation-mode, acceptance/refusal and concurrent-call checks remain enabled.
 
 No production behavior is rewritten in this follow-up: only the proven duplicate native block is deleted. The readiness fix, original controls, signer, API 31 identity, save paths, profiles and experimental refs remain intact. Full Android linking/packaging and real-device execution are still separate validation steps; no local APK success or Moto G100 gameplay result is claimed.
+
+## Final pre-merge review (2026-12-11)
+
+The owner reports that APK run 48822356316 works correctly on the Moto G100 with Android 12, including the fork's original virtual controls, and authorizes the merge after this review. This is the owner's device result; no driver version, individual game coverage or frame-time measurements are inferred from it.
+
+The APK job completed all compilation, readiness, native launch, launcher Java and permanent-signing steps. Its actual signer certificate SHA-256 is `482ff0be91435830db6b1b2fc68f8836326ddb18c01d0da0f3486bb8e4fe1bfc`, matching the pinned permanent signer. Min SDK 31 and `peanutsapi31` remain unchanged. The final workflow drops its temporary integration-branch trigger and uses version `0.2.0`; removing the suffix preserves version code 200000, so it does not create a downgrade from the tested APK.
+
+Review of the fork's production delta against the official release and of shipped profile/build options found no added temporary diagnostics or enabled trace settings to remove. Existing upstream logging, crash reporting and opt-in diagnostic facilities are retained. Original controls and native virtual-input sections still match the pinned starting-main hashes. No game profile, save layout, DLC implementation, permanent key or production runtime source is changed by this final cleanup.
+
+One outstanding CI fixture failure was corrected: the offscreen cube test extracted `vka_rp_end` without its new `vka_rcg_close` dependency. It now extracts the real close implementation too, records its conditional-render command, and checks that it closes inside the pass exactly once while a closed condition issues no extra command. Strict compilation and UBSan pass with real llvmpipe offscreen rendering: 12 faces at seven mip levels retain their contents across 168 passes, and cube/cube-array samples match. The production rendering code and assertions remain intact.
+
+The full-suite run also exposed a race in the unchanged official amiibo fixture (blob `01cf0016b0643229d84b4709dbc33dd00d2fb66b`): it observed a worker's new state before the worker had posted its event outside the mutex. Its existing bounded wait now observes both state and event; the exact-once notification assertions and time limits remain unchanged. No amiibo runtime code changes. Local native sanitizers use leak detection off because LeakSanitizer cannot run under this execution environment's tracing; ASan and UBSan remain active.
+
+The complete Android runtime and Xenoverse validation command blocks pass locally with JDK 17, Clang 19 and a required Vulkan driver; portable native memory/account targets pass, all 14 importer CTests pass, and all 268 source/runtime profiles validate. Full-suite results and the final head/check state are recorded in the PR at merge time. Historical broad-suite platform limitations above are not reclassified as successful runs. No experimental branch or PR is updated by this merge process.

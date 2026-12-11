@@ -7,6 +7,11 @@ static VkCommandBuffer g_cb;
 static VkImageView views[128]; static unsigned nviews;
 static struct { int n; } PC;
 static struct { int on,classic,df,sf,swrite,nci,dloop,bc_full; uint32_t bc_x0,bc_y0,bc_x1,bc_y1; vka_img *cim[8]; uint32_t clv[8],cl0[8],cnl_ci[8]; } R;
+static int g_rcg_open, condition_ends;
+// Record the extension command: the real close helper must end a condition inside its render pass.
+static void vka_rcg_cmd(VkCommandBuffer cb,uint32_t offset,int end) {
+ assert(cb==g_cb && R.on && g_rcg_open && offset==0 && end==1);condition_ends++;
+}
 static int g_zlog_pass,vka_gp_active;static uint64_t vka_n_rp,vka_n_sbar,vka_disp_cleared;
 static _Atomic VkCommandBuffer vka_disp_pend;
 static struct { PFN_vkCmdPipelineBarrier vkCmdPipelineBarrier; PFN_vkCmdEndRendering vkCmdEndRendering; PFN_vkCmdEndRenderPass vkCmdEndRenderPass; } vk;
@@ -84,9 +89,11 @@ int main(int argc,char **argv) {
   VkRenderingAttachmentInfo attachment=PRODUCTION_ATTACHMENT;
   attachment.imageView=face;attachment.clearValue.color=color(layer%6,layer/6,mip);
   VkRenderingInfo ri={.sType=VK_STRUCTURE_TYPE_RENDERING_INFO,.renderArea={{0,0},{64u>>mip,64u>>mip}},.layerCount=1,.colorAttachmentCount=1,.pColorAttachments=&attachment};
-  attachment.loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;vkCmdBeginRendering(g_cb,&ri);R.on=1;vka_rp_end();
+  attachment.loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;vkCmdBeginRendering(g_cb,&ri);R.on=1;g_rcg_open=1;vka_rp_end();
+  assert(!g_rcg_open && condition_ends==(int)(mip*12+layer+1));
   // Open again with the host's LOAD/STORE policy; no draw or clear may discard it.
   attachment.loadOp=VK_ATTACHMENT_LOAD_OP_LOAD;vkCmdBeginRendering(g_cb,&ri);R.on=1;vka_rp_end();
+  assert(condition_ends==(int)(mip*12+layer+1)); // No open condition: no extra extension command.
   VkBufferImageCopy cp={.bufferOffset=(mip*12+layer)*4,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,mip,layer,1},.imageExtent={1,1,1}};
   vkCmdCopyImageToBuffer(g_cb,gpu_image,VK_IMAGE_LAYOUT_GENERAL,rb,1,&cp);
  }

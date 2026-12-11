@@ -40,7 +40,8 @@ class Preservation(unittest.TestCase):
                          'PEANUTS_KEYSTORE_B64', 'PEANUTS_KEYSTORE_PASSWORD',
                          '482ff0be91435830db6b1b2fc68f8836326ddb18c01d0da0f3486bb8e4fe1bfc'):
             self.assertIn(required, workflow)
-        self.assertIn('-PnxVersion=0.2.0-integration', workflow)
+        self.assertIn('-PnxVersion=0.2.0 ', workflow)
+        self.assertNotIn('integration/upstream-0.2.0', workflow)
 
     def test_prepare_columns_follow_the_official_schema(self):
         gradle = (ROOT / 'android/app/build.gradle').read_text()

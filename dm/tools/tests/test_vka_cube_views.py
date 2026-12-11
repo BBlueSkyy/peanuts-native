@@ -153,13 +153,14 @@ class CubeViews(unittest.TestCase):
     def test_offscreen_render_and_sample(self):
         source = (VK / 'vka_tex.c').read_text()
         draw = (VK / 'vka_draw.c').read_text()
+        execute = (VK / 'vka_exec.c').read_text()
         fixture = REPO / 'peanuts/tests/fixtures/vulkan'
         production = '\n'.join(function(source, s) for s in (
             'static VkImageViewType view_type(', 'static int dim_view_type(', 'static int fb_view_levels(', 'static VkImageView view_of('))
         attachment = draw.split('ca[i] = (VkRenderingAttachmentInfo)', 1)[1].split(';', 1)[0]
         gpu = (fixture / 'cube_render.c').read_text()
         gpu = gpu.replace('PRODUCTION_BARRIER', function(source, 'int vka_bar_scoped(void)') + '\n' + function(source, 'void vka_barrier_stages_at('))
-        gpu = gpu.replace('PRODUCTION_PASS_END', function(draw, 'void vka_rp_end(void)'))
+        gpu = gpu.replace('PRODUCTION_PASS_END', function(execute, 'void vka_rcg_close(void)') + '\n' + function(draw, 'void vka_rp_end(void)'))
         gpu = gpu.replace('PRODUCTION_ATTACHMENT', '(VkRenderingAttachmentInfo)' + attachment)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
