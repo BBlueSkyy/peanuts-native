@@ -779,6 +779,14 @@ $(B)/t_android_psosync: t_android_psosync.c $(VKA)/vka_psosync.h | $(B)
 .PHONY: android-psosync
 android-psosync: $(B)/t_android_psosync
 	$(B)/t_android_psosync
+
+# Opt-in pipeline diagnostics: bounded records, candidate aliases, clears and strict key selection.
+run: $(B)/t_android_psotrace
+$(B)/t_android_psotrace: t_android_psotrace.c $(VKA)/vka_psotrace.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_psotrace.c
+.PHONY: android-psotrace
+android-psotrace: $(B)/t_android_psotrace
+	$(B)/t_android_psotrace
 # PEANUTS end
 # A model of the texture cache's image lifetimes under random operations (references, holds, the old image of an in-place swap, lingering, eviction, pool drops,
 # queued region writes; vka_tex.c): the sanitizer stops at the first image used or freed after it was freed. `build/t_android_imglife old` shows the fault of the

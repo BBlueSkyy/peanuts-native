@@ -19,6 +19,7 @@ static void fbl_pass_begin(void);   // PEANUTS: feedback loops (below, beside DY
 #include "vka_memu_abi.h"
 #include "vka_prepass.h"
 #include "vka_psosync.h"   // PEANUTS: which draws are not skipped while their pipeline is made in the background (draw_body)
+#include "vka_psotrace.h"
 #include "vka_tbuf.h"   // PEANUTS: how a texel buffer is read: in place, through the CPU's copy or through a copy the GPU makes (tbuf_view)
 #include "../nvn/nvn_dirty.h"   // PEANUTS: static texel buffers (tbuf_static): the CPU's writes as the dirty tracker sees them
 #include "vka_wbfollow.h"
@@ -226,6 +227,7 @@ static struct {
     int on, classic; VkRect2D area; uint32_t full_w, full_h, layers, samples; int area_cut;   // classic: begun as a VkRenderPass (DM_VK_CLASSIC_RP); area_cut: area narrowed by DM_VK_RP_AREA
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
     uint8_t c_load, c_dc; vka_img *catt[8];              // PEANUTS(upstream-candidate): loaded colour targets & image-only DONT_CARE stores
+    vka_img *trace_att[9]; uint32_t trace_lv[9], trace_nl[9]; VkAttachmentLoadOp trace_load[9]; // diagnostic attachment snapshot, including shadows and depth
     vka_img *cim[8]; uint32_t clv[8], cl0[8], cnl_ci[8]; int nci;   // the colour attachments (DM_VK_NANSCAN); PEANUTS: cnl_ci for subregion BC alias sync
     int bc_full; uint32_t bc_x0, bc_y0, bc_x1, bc_y1;   // PEANUTS: union of draw write rects in this pass for BC alias sync
     p_set_rt rt; int has_rt;                             // the targets it was opened for: a later SET_RT of the same targets keeps it open
@@ -238,6 +240,74 @@ static struct {
     struct { vka_img *im, *sh; uint32_t lv, l0, nl, bw, bh; VkBuffer zb; VkDeviceSize zo; } bc[8]; int nbc;   // block-compressed targets drawn through their shadows (bcrt_attach), copied back at the pass end   // PEANUTS: zb is the staging buffer of a depth texture drawn through a colour view (zrt_attach)
     int rsc; float rsf;                                  // PEANUTS: its targets are scaled images (DM_RES_SCALE, vka_rp_rs), and the factor (1.0 when not): viewports and scissors are scaled by it
 } R;
+// Replay-thread-only diagnostics. Bound resources are candidate dependencies,
+// not proof of a shader read. Never upload an image or change a rendering policy.
+static vkpt_state *g_psot;
+static int g_psot_done;
+static int psot_on(void) {
+    static int on = -1;
+    if (on < 0) { const char *s = getenv("DM_VK_PSO_TRACE"); on = s && !strcmp(s, "1"); }
+    if (on && !g_psot) {
+        g_psot = calloc(1, sizeof *g_psot);
+        if (!g_psot) { on = 0; VLOG("pso trace: disabled (allocation failed)"); }
+        else VLOG("pso trace: enabled; at most %u producer/resource records, %u lines; bound consumers and storage overlaps are candidates, not proven reads; no automatic repair", VKPT_CAP, VKPT_LINES);
+    }
+    return on && !g_psot_done;
+}
+static int psot_room(void) {
+    static unsigned n;
+    if (n < VKPT_LINES) { n++; return 1; }
+    if (n == VKPT_LINES) { n++; g_psot_done = 1; VLOG("pso trace: line limit reached; subsequent events omitted and tracking stopped"); }
+    return 0;
+}
+#define PSOT_LOG(...) do { if (psot_room()) VLOG("pso trace: " __VA_ARGS__); } while (0)
+#define PSOT_U(x) ((unsigned long long)(x))
+uint64_t vka_frame(void);
+static vkpt_ref psot_image(const vka_img *im) {
+    while (im && im->par) im = im->par;
+    return im ? (vkpt_ref){im->serial, (uint64_t)(uintptr_t)im->mem, im->L.size} : (vkpt_ref){0};
+}
+static int psot_output(vkpt_ref ref, uint64_t key, unsigned stage, const char *kind, int slot) {
+    int fresh; int i = vkpt_mark(g_psot, ref, key, stage, vka_frame(), vka_n_rp, &fresh);
+    if (i < 0) { if (g_psot->lost == 1) PSOT_LOG("producer record limit reached; coverage incomplete"); return 0; }
+    if (fresh) PSOT_LOG("skip-output record=%d frame=%llu pass=%llu stage=%u key=%016llx kind=%s slot=%d image=%llu addr=%#llx bytes=%llu",
+        i, PSOT_U(vka_frame()), PSOT_U(vka_n_rp), stage, PSOT_U(key), kind, slot, PSOT_U(ref.image), PSOT_U(ref.addr), PSOT_U(ref.bytes));
+    return fresh;
+}
+void vka_pso_trace_image_event(const vka_img *im, const char *operation, int whole) {
+    if (!g_psot || g_psot_done) return;
+    vkpt_ref ref = psot_image(im);
+    for (unsigned i = 0; i < g_psot->used; i++) {
+        vkpt_record *r = &g_psot->r[i]; int m = r->live ? vkpt_match(r->ref, ref) : 0;
+        unsigned bit = !strcmp(operation, "draw-recorded (coverage not inferred)") ? 8u : 4u;
+        if (!m || (!whole && (r->seen & bit))) continue;
+        r->seen |= bit;
+        PSOT_LOG("image-event record=%u frame=%llu pass=%llu operation=%s image=%llu match=%s whole=%d producer=%016llx first-frame=%llu last-event=%llu skips=%llu copies=%llu",
+            i, PSOT_U(vka_frame()), PSOT_U(vka_n_rp), operation, PSOT_U(ref.image), m == 1 ? "image" : "storage-overlap", whole,
+            PSOT_U(r->key), PSOT_U(r->first), PSOT_U(r->last), PSOT_U(r->skips), PSOT_U(r->copies));
+    }
+    // A full clear of a child mip is not a full clear of its parent.
+    vkpt_clear(g_psot, ref.image, whole && im && !im->par);
+}
+void vka_pso_trace_clear(const vka_pclear *c) {
+    if (!g_psot || !c->im) return;
+    const vka_img *im = c->im;
+    int whole = c->whole && !im->par && im->levels == 1 && !c->lv && !c->l0 && c->nl == vka_img_slices(im, 0) && c->asp == im->aspect && (c->ci < 0 || c->fmt == im->f.vk);
+    vka_pso_trace_image_event(im, "outside-clear", whole);
+}
+void vka_pso_trace_copy(const vka_img *src, const vka_img *dst) {
+    if (!g_psot || g_psot_done) return;
+    vkpt_ref a = psot_image(src), b = psot_image(dst);
+    unsigned used = g_psot->used;
+    for (unsigned i = 0; i < used; i++) {
+        vkpt_record *r = &g_psot->r[i]; if (!r->live || !vkpt_match(r->ref, a)) continue;
+        if (r->ref.image && r->ref.image == b.image) continue; // same generation is already a candidate, including other mips
+        int fresh, j = vkpt_copy_mark(g_psot, b, r->key, r->stage, vka_frame(), vka_n_rp, &fresh);
+        if (j < 0) { if (g_psot->lost == 1) PSOT_LOG("copy record limit reached; coverage incomplete"); continue; }
+        if (fresh) PSOT_LOG("candidate-copy record=%u to-record=%d frame=%llu pass=%llu source-image=%llu destination-image=%llu source-addr=%#llx destination-addr=%#llx producer=%016llx; subresource overlap and coverage not inferred",
+            i, j, PSOT_U(vka_frame()), PSOT_U(vka_n_rp), PSOT_U(a.image), PSOT_U(b.image), PSOT_U(a.addr), PSOT_U(b.addr), PSOT_U(r->key));
+    }
+}
 // Inline uniform updates (OP_UPDATE_UB) that came with a render pass open (DM_VK_UB_DEFER, default 1): Vulkan forbids vkCmdCopyBuffer inside a rendering pass, and ending the
 // pass for each update split Splatoon Raiders' 6400x6400 ink-map occlusion-query pass 150-1,550 times a frame (7 inline updates per query). While R.on is open, the updates are
 // recorded in g_gw at once (vka_tex_gw_update) and coalesced here: draws in the pass whose uniform buffers overlap UB bind a scratch shadow reconstructed by vka_tex_gw_read, a
@@ -855,6 +925,11 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     if (!R.classic) vk.vkCmdBeginRendering(g_cb, &ri);
     R.on = 1; vka_n_rp++; if (g_dyn_filter == 2) vka_dyn_invalidate();   // DM_VK_DYN_FILTER=2: the dynamic state set again at each pass (bisect)
     else if (VKA_ENV("DM_VK_DS_PASS", 1)) ds_forget();   // PEANUTS(upstream-candidate): the depth / stencil state set again in each pass (ds_forget)
+    if (psot_on()) for (int i = 0; i < 9; i++) {
+        R.trace_att[i] = s_im[i]; R.trace_lv[i] = s_lv[i]; R.trace_nl[i] = s_nl[i];
+        R.trace_load[i] = i < n ? ca[i].loadOp : i == 8 && dp ? dp->loadOp : i == 8 && sp ? sp->loadOp : VK_ATTACHMENT_LOAD_OP_LOAD;
+        if (s_im[i] && R.trace_load[i] == VK_ATTACHMENT_LOAD_OP_CLEAR) vka_pso_trace_image_event(s_im[i], "pass-load-clear (coverage not inferred)", 0);
+    }
     g_zdir = 0;
     if (dp) { g_zs.npb++; if (dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) g_zs.nlc++; for (int k = 0; k < nlate; k++) if (late[k]->asp & VK_IMAGE_ASPECT_DEPTH_BIT) g_zs.ncl++; }
     // PEANUTS: a depth or stencil clear at the pass's begin is a write of the pass (vka_dfeed_split)
@@ -880,7 +955,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
       g_zlog_pass = zl && dp && w >= (uint32_t)zmin && h >= (uint32_t)zmin;
       if (g_zlog_pass && zlog_room()) VLOG("zlog pass %llu begin %ux%ux%u depth serial %llu VkFormat %d %s, %d late clears, %d colour targets, stencil %d, %s", (unsigned long long)vka_n_rp, w, h, layers,
                                            (unsigned long long)rt->depth->serial, R.df, dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ? "CLEAR" : "LOAD", nlate, n, sp != NULL, R.classic ? "render pass" : "dynamic rendering"); }
-    for (int k = 0; k < nlate; k++) { VkClearAttachment c = {late[k]->asp, late[k]->ci >= 0 ? (uint32_t)late[k]->ci : 0, late[k]->in}; VkClearRect cr = {late[k]->rc, 0, layers}; vk.vkCmdClearAttachments(g_cb, 1, &c, 1, &cr); }
+    for (int k = 0; k < nlate; k++) { VkClearAttachment c = {late[k]->asp, late[k]->ci >= 0 ? (uint32_t)late[k]->ci : 0, late[k]->in}; VkClearRect cr = {late[k]->rc, 0, layers}; vk.vkCmdClearAttachments(g_cb, 1, &c, 1, &cr); vka_pso_trace_image_event(late[k]->im, "late-pass-clear (coverage not inferred)", 0); }
     PC.n = 0;
     return 1;
 }
@@ -958,6 +1033,7 @@ int vka_rp_clear(const p_set_rt *rt, int has_rt, const vka_dstate *d, const vka_
     vka_oq_pass_end();   // a clear adds no samples on NVN: outside any occlusion query (the next draw begins another)
     if (ci >= 0) R.bc_full = 1;   // PEANUTS: in-pass colour clear marks pass full for BC alias sync
     vk.vkCmdClearAttachments(g_cb, 1, &ca, 1, &cr);
+    vka_pso_trace_image_event(c->im, "in-pass-clear (coverage not inferred)", 0);
     if (c->asp & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) R.dwrote = 1;   // PEANUTS: (vka_dfeed_split)
     if (c->asp & VK_IMAGE_ASPECT_DEPTH_BIT) { g_zs.ncl++; if (g_zlog_pass && zlog_room()) VLOG("zlog depth clear inside pass %llu: %.6f at %d,%d %ux%u", (unsigned long long)vka_n_rp, c->in.depthStencil.depth, rc.offset.x, rc.offset.y, rc.extent.width, rc.extent.height); }
     return 1;
@@ -1426,7 +1502,7 @@ static int tex_peek_on(uint64_t key) {
 static int tex_peek_room(void) { return atomic_fetch_add(&g_tpeek_lines, 1) < VKA_LOG_LINES(400); }
 static int tex_peek_new(uint64_t h) {   // a line not logged yet (each binding, texture ID and outcome, each target and range: once a run)
     static _Atomic uint64_t seen[8192]; h |= 1;
-    for (uint32_t i = (uint32_t)(h ^ h >> 29) & 8191, n = 0; n < 8192; i = (i + 1) & 8191, n++) {
+    for (uint32_t i = (uint32_t)(h ^ h >> 29) & 8191, n = 0; n < VKPT_LINES; i = (i + 1) & 8191, n++) {
         uint64_t o = 0; if (atomic_compare_exchange_strong(&seen[i], &o, h)) return 1;
         if (o == h) return 0;
     }
@@ -2052,6 +2128,55 @@ static void walk_all(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE]) {
     if (g_prof) g_ps[0] += cntvct() - t0_;
 }
 static int walk_has_rw_img(void) { return g_wk.has_rw_img; }   // PEANUTS(upstream-candidate)
+static void psot_bindings(vka_shader *const sh[VKA_NSTAGE], int skipped) {
+    if (!psot_on()) return;
+    for (unsigned st = 0; st < VKA_NSTAGE; st++) if (sh[st]) {
+        if (g_wk.n[st] < 0) PSOT_LOG("binding walk refused frame=%llu stage=%u key=%016llx: %s; coverage incomplete", PSOT_U(vka_frame()), st, PSOT_U(sh[st]->key), g_wk.why[st]);
+        for (int j = 0; j < g_wk.n[st]; j++) {
+            const vka_res *x = &g_wk.r[st][j]; vkpt_ref ref = {0};
+            int wr = (x->flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC)) != 0;
+            if (x->what == VKA_R_BUF) ref = (vkpt_ref){0, x->addr, x->size};
+            else if (x->what == VKA_R_TEX || x->what == VKA_R_IMG || x->what == VKA_R_TBUF) vka_tex_id_trace_ref(x->tid, &ref.image, &ref.addr, &ref.bytes);
+            else if (skipped && x->what == VKA_R_GMEM_MAP) { static unsigned n; if (n++ < 16) PSOT_LOG("raw global memory frame=%llu stage=%u key=%016llx: output ranges not traced", PSOT_U(vka_frame()), st, PSOT_U(sh[st]->key)); }
+            else continue;
+            if (skipped) {
+                if (!wr) continue;
+                if (!ref.image && (!ref.addr || !ref.bytes)) { static unsigned n; if (n++ < 64) PSOT_LOG("unresolved skipped output frame=%llu stage=%u key=%016llx binding=%u tid=%d addr=%#llx bytes=%llu; coverage incomplete",
+                    PSOT_U(vka_frame()), st, PSOT_U(sh[st]->key), x->binding, x->tid, PSOT_U(ref.addr), PSOT_U(ref.bytes)); continue; }
+                if (psot_output(ref, sh[st]->key, st, "storage-binding", x->binding)) {
+                    char detail[640] = "buffer"; if (x->tid) vka_tex_id_peek(x->tid, detail, sizeof detail);
+                    PSOT_LOG("output-binding stage=%u key=%016llx binding=%u elem=%u what=%u desc=%u flags=%#x dim=%#x tid=%d %s", st, PSOT_U(sh[st]->key), x->binding, x->elem, x->what, x->desc, x->flags, x->dim, x->tid, detail);
+                }
+            } else for (unsigned i = 0; i < g_psot->used; i++) {
+                vkpt_record *r = &g_psot->r[i]; int m = vkpt_use(r, ref, vka_frame()); if (!m) continue;
+                char detail[640] = "buffer"; if (x->tid) vka_tex_id_peek(x->tid, detail, sizeof detail);
+                PSOT_LOG("candidate-use record=%u frame=%llu pass=%llu consumer=%016llx stage=%u binding=%u elem=%u flags=%#x tid=%d match=%s producer=%016llx producer-stage=%u producer-pass=%llu first-frame=%llu last-event=%llu skips=%llu copies=%llu %s",
+                    i, PSOT_U(vka_frame()), PSOT_U(vka_n_rp), PSOT_U(sh[st]->key), st, x->binding, x->elem, x->flags, x->tid, m == 1 ? "image" : "storage-overlap",
+                    PSOT_U(r->key), r->stage, PSOT_U(r->pass), PSOT_U(r->first), PSOT_U(r->last), PSOT_U(r->skips), PSOT_U(r->copies), detail);
+            }
+        }
+    }
+}
+static void psot_gfx_skip(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d, const vka_gkey *k) {
+    if (!psot_on()) return;
+    uint64_t key = sh[1] ? sh[1]->key : sh[0] ? sh[0]->key : sh[7] ? sh[7]->key : 0;
+    int fresh = 0;
+    if (!d->rast_discard) for (int i = 0; i < 9; i++) {
+        if (i < 8 && !k->att[i].mask) continue;
+        const vka_img *im = R.trace_att[i]; if (!im) continue;
+        if (psot_output(psot_image(im), key, 8, i == 8 ? "bound-depth-stencil (potential write)" : "color", i)) {
+            fresh = 1;
+            PSOT_LOG("attachment slot=%d serial=%llu format=%u size=%ux%u level=%u layers=%u load=%u mask=%#x", i, PSOT_U(im->serial), i == 8 ? (unsigned)(R.df ? R.df : R.sf) : (unsigned)R.cf[i],
+                im->w, im->h, R.trace_lv[i], R.trace_nl[i], R.trace_load[i], i == 8 ? 0u : k->att[i].mask);
+        }
+    }
+    // A shadow is copied back on pass end; retain both ends as candidates.
+    for (int i = 0; i < R.nbc; i++) if (!d->rast_discard) fresh |= psot_output(psot_image(R.bc[i].im), key, 8, "shadow-copy-destination (potential write)", i);
+    if (fresh) PSOT_LOG("skipped-draw frame=%llu pass=%llu vs=%016llx fs=%016llx gs=%016llx size=%ux%ux%u depth-test=%d depth-write=%d raster-discard=%d viewport=%g,%g,%g,%g render-area=%d,%d,%u,%u",
+        PSOT_U(vka_frame()), PSOT_U(vka_n_rp), PSOT_U(sh[0] ? sh[0]->key : 0), PSOT_U(sh[1] ? sh[1]->key : 0), PSOT_U(sh[2] ? sh[2]->key : 0), R.full_w, R.full_h, R.layers,
+        d->ds.dt, d->ds.dw, d->rast_discard, (double)d->vp[0][0], (double)d->vp[0][1], (double)d->vp[0][2], (double)d->vp[0][3], R.area.offset.x, R.area.offset.y, R.area.extent.width, R.area.extent.height);
+    psot_bindings(sh, 1);
+}
 // PEANUTS begin: cross-format compute storage image alias copy
 static void cs_img_alias_prep(const vka_shader *cs) {
     g_csa_n = 0;
@@ -3429,7 +3554,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         if (why) { p = vka_gfx_pipeline_now(sh, why, ind != 0 || mdi != 0 ? -1 : (long long)(dw ? dw->count : di->count), q.w, q.h); warm = 0; }   // (none now: refused)
     }
     // PEANUTS end
-    if (!p) { g_skipped++; if (warm) g_skip_warm++; else g_skip_dev[VKS_PIPELINE]++; return; }   // the driver refused it (logged when it was made); PEANUTS: or a background thread makes it
+    if (!p) { g_skipped++; if (warm) { g_skip_warm++; psot_gfx_skip(sh, d, &k); } else g_skip_dev[VKS_PIPELINE]++; return; }   // the driver refused it (logged when it was made); PEANUTS: or a background thread makes it
     // DM_VK_INSTANCE: a direct indexed draw of one instance with only vertex and pixel shaders, their base modules and no retyped inputs may join the open run (its
     // instanced pipeline stays bound) or start one (decided at the sets, below)
     VkBuffer i_ib = VK_NULL_HANDLE; VkDeviceSize i_io = 0; VkIndexType i_it = VK_INDEX_TYPE_UINT16;
@@ -3762,6 +3887,8 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
             inst_fast_arm(d, rt, has_rt, sc, has_sc, di, 1);
         } else { if (tfc) vka_tf_begin(g_cb); vk.vkCmdDrawIndexed(g_cb, (uint32_t)di->count, inst, 0, di->base_vertex, binst); if (tfc) vka_tf_end(g_cb); }   // PEANUTS: tfc: the transform feedback capture around it (vka_tf.c)
     }
+    psot_bindings(sh, 0); // after recording the draw, never after an early skip
+    if (g_psot && !g_psot_done) for (int i = 0; i < 9; i++) if (R.trace_att[i]) vka_pso_trace_image_event(R.trace_att[i], "draw-recorded (coverage not inferred)", 0);
     g_draws++;
     if (icand && !istart && !RUN.open) { if (inst_snap(&g_ia, p, i_ib, i_io, i_it, di, d)) g_ia.mark = vka_enc_total(); } else g_ia.valid = 0;   // a run may start from this draw
     PT(8);
@@ -4175,7 +4302,17 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
     vka_layout lay; if (!vka_layout_of(sh, 1, &lay)) SKIP("dispatch skipped: no pipeline layout");
     VkPipeline p = vka_cs_pipeline_frame(sh[5], &lay);   // (VK_NULL_HANDLE while being made in the background, DM_VK_CS_ASYNC: the dispatch skipped)
     if (vka_nan_on()) vka_tex_watch_dispatch(sh[5]->key);
-    if (!p) { g_skipped++; if (vka_pso_last_pending()) g_skip_warm++; else g_skip_dev[VKS_PIPELINE]++; return; }   // PEANUTS: g_skip_warm
+    if (!p) {
+        g_skipped++;
+        if (vka_pso_last_pending()) {
+            g_skip_warm++;
+            if (psot_on()) {
+                walk_all(d, sh); psot_bindings(sh, 1); // observational walk only: no images made or descriptors bound
+                static unsigned n; if (n++ < 64) PSOT_LOG("skipped-dispatch frame=%llu key=%016llx groups=%d,%d,%d indirect=%#llx", PSOT_U(vka_frame()), PSOT_U(sh[5]->key), dp->x, dp->y, dp->z, PSOT_U(dp->ind));
+            }
+        } else g_skip_dev[VKS_PIPELINE]++;
+        return;
+    }   // PEANUTS: g_skip_warm
     d->b.dispatch[0] = (uint32_t)dp->x; d->b.dispatch[1] = (uint32_t)dp->y; d->b.dispatch[2] = (uint32_t)dp->z; d->b.nvn2 = (uint32_t)vka_nvn2();
     VkBuffer ib = VK_NULL_HANDLE; VkDeviceSize io = 0;
     if (dp->ind && (!vka_gpu_addr(dp->ind, 12, &ib, &io) || (io & 3))) SKIPU(UNP_INDIRECT, dp->ind, /* PEANUTS: counted + virtual pool */ "indirect dispatch arguments at %#llx are not in placed guest RAM: skipped", (unsigned long long)dp->ind);
@@ -4196,7 +4333,12 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
     if (g_do_nk || g_do_all) dobj_note(sh[5]->key, g_wk.r[5], g_wk.n[5]);   // DM_VK_DISP_OBJ (g_do_nk -1: not read yet)
     p = img_retype(sh[5], &lay, p);
-    if (!p) { g_skipped++; g_skip_warm++; return; }   // PEANUTS: its retyped variant is being made in the background
+    if (!p) {
+        g_skipped++;
+        if (vka_pso_last_pending()) { g_skip_warm++; psot_bindings(sh, 1); }
+        else g_skip_dev[VKS_PIPELINE]++;
+        return;
+    }   // a retyped variant may be pending or refused; do not label a real failure as a warm skip
     {   // DM_VK_BIND_LOG=<hex key>[,…]: the binding records of those compute shaders' dispatches (the first 12 in all) (what each binding is bound to), to follow a pass's inputs and outputs
         const char *bl = getenv("DM_VK_BIND_LOG"); static _Atomic int nb; int hit = 0;
         for (const char *q = bl; q && *q && !hit;) { char *e; unsigned long long k = strtoull(q, &e, 16); if (e == q) break; hit = k == sh[5]->key; q = *e == ',' ? e + 1 : e; }
@@ -4323,6 +4465,7 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
         for (int i = 0; i < g_wk.n[5] && m < 32; i++) if (g_wk.r[5][i].what == VKA_R_IMG && g_wk.r[5][i].tid && g_wk.r[5][i].desc != VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER /* PEANUTS: no image */) ims[m++] = vka_tex_id_img(g_wk.r[5][i].tid, g_cb);
         vka_nan_dispatch(g_cb, sh[5]->key, ims, m);
     }
+    if (dp->ind || (dp->x > 0 && dp->y > 0 && dp->z > 0)) psot_bindings(sh, 0);
     g_dispatches++;
 }
 void vka_draw_stats(uint64_t *draws, uint64_t *skipped, uint64_t *dispatches, uint64_t *pipelines) {

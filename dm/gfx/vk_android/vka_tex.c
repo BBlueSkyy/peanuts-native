@@ -4886,6 +4886,20 @@ void vka_tex_id_peek(int id, char *b, size_t n) {
              v && v->set_target ? v->target : -1, v && v->set_levels ? v->base_level : 0, v && v->set_levels ? v->nlevels : 0, v && v->set_layers ? v->min_layer : 0, v && v->set_layers ? v->nlayers : 0,
              im ? "made" : m ? "refused" : "not made", (unsigned long long)ims, imm, iw, ih, il, iv, fv);
 }
+int vka_tex_id_trace_ref(int id, uint64_t *image, uint64_t *addr, uint64_t *bytes) {
+    *image = *addr = *bytes = 0;
+    pthread_mutex_lock(&g_tmu);
+    const treg_ent *e = treg_lookup(id);
+    if (id > 0 && e->t.serial) {
+        smap_ent *m = map_get(e->t.serial); vka_img *im = m ? m->im : NULL;
+        while (im && im->par) im = im->par;
+        *image = im ? im->serial : 0;
+        *addr = (uint64_t)(uintptr_t)(im ? im->mem : e->t.mem);
+        *bytes = im ? im->L.size : e->t.L.size;
+    }
+    pthread_mutex_unlock(&g_tmu);
+    return *image || (*addr && *bytes);
+}
 int vka_tex_id_target(int id) {
     pthread_mutex_lock(&g_tmu);
     const treg_ent *te = treg_lookup(id);   // PEANUTS(upstream-candidate)

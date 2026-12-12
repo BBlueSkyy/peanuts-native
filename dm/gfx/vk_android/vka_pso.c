@@ -15,6 +15,7 @@
 #include "vka_zonly.h"   // PEANUTS: DM_VK_DEPTH_ONLY_BLEND
 #include "vka_psoguard.h"   // PEANUTS: the preparing step leaves out a program a killed run ended in, and stops under a MemAvailable floor
 #include "vka_psosync.h"   // PEANUTS: the draws that are not skipped while their pipeline is made in the background (vka_gfx_pipeline_now, below)
+#include "vka_psotrace.h"
 #include "vka_ppcover.h"   // PEANUTS: the pixel-input cover pairs left out of the preparing step
 #include "vk_prewarm_seed.h"   // the profile's seed list (dm/games/<id>/vk_prewarm.bin; dm/games/game.py seed): dm_vk_prewarm_seed, dm_vk_prewarm_seed_len (0: none)
 #include "../nvn/nvn_mtl.h"
@@ -27,6 +28,13 @@
 #include <sys/resource.h>
 #include <errno.h>
 #include <time.h>
+
+// Replay-thread diagnostic selection; no title keys or default rendering policy.
+static int pso_selected(uint64_t key) {
+    static const char *keys; static int initialized;
+    if (!initialized) { keys = getenv("DM_VK_PSO_SYNC_KEYS"); initialized = 1; }
+    return vkpt_key_selected(keys, key);
+}
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 // Suspend (mtl_drain, the app going to the background): the prewarm and optimizer threads stop between pipelines until the game submits again (vka_pso_pause(0) at the next
@@ -193,6 +201,12 @@ static void sw_tf_note(vka_shader *const sh[5], const void *kb, uint32_t klen); 
 static pthread_mutex_t g_pw_start_mu = PTHREAD_MUTEX_INITIALIZER;
 
 static void pw_path(char *out, size_t n) {
+    const char *history = getenv("DM_VK_PREWARM_HISTORY");
+    if (history && !strcmp(history, "0")) {
+        if (n) out[0] = 0;
+        VLOG("prewarm history: disabled (DM_VK_PREWARM_HISTORY=0); no key/seed history loaded, recorded or saved; existing files untouched");
+        return;
+    }
     const char *pf = getenv("DM_VK_PREWARM_FILE"), *e = getenv("DM_VK_PCACHE");
     const char *t = getenv("DM_TEMP"), *home = getenv("HOME");
     if (pf && *pf) snprintf(out, n, "%s", pf);
@@ -2495,11 +2509,19 @@ VkPipeline vka_gfx_pipeline(vka_shader *const sh[VKA_NSTAGE], const vka_layout *
     size_t len = k->vin_static ? sizeof fk : offsetof(gkey_full, k.va);
     memset(&fk, 0, len);   // (the rest stays zero: vin_static is the device's, the same for every key)
     memcpy(fk.sh, sh, sizeof fk.sh); fk.layout = lay->layout; memcpy(&fk.k, k, len - offsetof(gkey_full, k));
-    if (last_g && !memcmp(&fk, &last, len)) return gval_use(last_g);
-    int made;
-    gval *g = gfx_obtain(&fk, fnv(&fk, len, 1469598103934665603ull), len, sh, lay, k, 0, &made);
-    memcpy(&last, &fk, len); last_g = g;
-    return gval_use(g);
+    gval *g = last_g;
+    if (!g || memcmp(&fk, &last, len)) {
+        int made;
+        g = gfx_obtain(&fk, fnv(&fk, len, 1469598103934665603ull), len, sh, lay, k, 0, &made);
+        memcpy(&last, &fk, len); last_g = g;
+    }
+    VkPipeline p = gval_use(g);
+    if (!p && g_last_pending) for (int st = 0; st < VKA_NSTAGE; st++) if (sh[st] && pso_selected(sh[st]->key)) {
+        p = vka_gfx_pipeline_now(sh, VKPS_SELECTED, -1, 0, 0);
+        g_last_pending = 0;
+        break;
+    }
+    return p;
 }
 // PEANUTS begin: the pipeline of the last vka_gfx_pipeline call made now, on the frame path, when that call returned none because a background thread is to make it
 // (DM_VK_PSO_ASYNC). For the draws whose result the game keeps (vka_psosync.h vkps_why, decided in vka_draw.c draw_body): skipped, they
@@ -2531,9 +2553,13 @@ VkPipeline vka_gfx_pipeline_now(vka_shader *const sh[VKA_NSTAGE], int why, long 
     uint64_t dns = now_ns() - t0;
     pthread_mutex_lock(&g_mu); int cached = g_probe_hit != hit0; pthread_mutex_unlock(&g_mu);
     int ri = why == VKPS_SMALL ? 0 : 1;
-    uint64_t nth = atomic_fetch_add(&g_sp_n[ri], 1); atomic_fetch_add(&g_sp_ns, dns);
-    if (cached) atomic_fetch_add(&g_sp_cached, 1);
-    if (waited) atomic_fetch_add(&g_sp_waited, 1);
+    static _Atomic uint64_t selected;
+    uint64_t nth = why == VKPS_SELECTED ? atomic_fetch_add(&selected, 1) : atomic_fetch_add(&g_sp_n[ri], 1);
+    if (why != VKPS_SELECTED) {
+        atomic_fetch_add(&g_sp_ns, dns);
+        if (cached) atomic_fetch_add(&g_sp_cached, 1);
+        if (waited) atomic_fetch_add(&g_sp_waited, 1);
+    }
     VkPipeline p = __atomic_load_n(&g->p, __ATOMIC_ACQUIRE);
     if (!nth) VLOG("asynchronous pipelines: a draw not skipped, its pipeline made on the frame path (%s; first of this kind): vertex %016llx pixel %016llx "
                    "geometry %016llx, %lld vertices or indices, target %ux%u, %.1f ms%s%s%s", vkps_name(why), (unsigned long long)(sh[0] ? sh[0]->key : 0),
@@ -2623,7 +2649,7 @@ static VkPipeline cs_obtain(vka_shader *cs, const vka_layout *lay, int prewarm, 
     // PEANUTS: a retyped variant too (DM_VK_CS_ASYNC_RETYPE, default 1): its dispatch is skipped while it is made (vka_draw.c img_retype answers no pipeline then, not the
     // base one, which would read the integer texels as floats). Before 2026-11-21 it was made on the frame path: Hyrule Warriors: Age of Calamity's seven heavy compute
     // shaders froze its first battle for 1.3-2.4 s each on a first launch without a seed
-    int async = frame && !prewarm && (!(umask | smask | fmask) || VKA_ENV("DM_VK_CS_ASYNC_RETYPE", 1)) && cs_async_on();   // (a variant with float images too: vka_spv_img_floatize, its job and prewarm record carry the five masks)
+    int async = frame && !prewarm && (!(umask | smask | fmask) || VKA_ENV("DM_VK_CS_ASYNC_RETYPE", 1)) && cs_async_on() && !pso_selected(cs->key);   // (a variant with float images too: vka_spv_img_floatize, its job and prewarm record carry the five masks)
     pthread_mutex_lock(&g_mu);
     gval *g = km_get(&g_cs, &k, h);
     if (g) {
