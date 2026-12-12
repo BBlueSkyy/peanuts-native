@@ -91,6 +91,10 @@ jobs:
           if [[ -f ../../dm/games/0100AD10102B2000/game.tsv && ",$games," != *",0100AD10102B2000,"* ]]; then
             games="$games,0100AD10102B2000"
           fi
+          # Include Samurai Jack in test APKs whenever its source profile is present.
+          if [[ -f ../../dm/games/01006C600E46E000/game.tsv && ",$games," != *",01006C600E46E000,"* ]]; then
+            games="$games,01006C600E46E000"
+          fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.2.0 -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key
         env:
