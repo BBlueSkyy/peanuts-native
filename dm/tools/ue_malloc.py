@@ -32,6 +32,29 @@ def adrp_page(w, pc):
     return (pc & ~0xFFF) + imm
 def is_adrp(w, rd=None): return (w & 0x9F000000) == 0x90000000 and (rd is None or w & 31 == rd)
 
+def factory_store(img, start, at):
+    """A vtable store into a call's result, not the constructor's incoming object.
+
+    Prove the narrow allocation-factory form: movz w0, size; bl; at most two
+    instructions setting up the vtable; str xV, [x0]. Cutting callers of this
+    function would also remove the allocation and destroy its returned pointer.
+    """
+    word = lambda a: struct.unpack_from('<I', img, a)[0]
+    # at is the add which finishes the vtable's address, after its adrp.
+    d = word(at) & 31
+    if at + 4 >= len(img) or word(at + 4) != 0xF9000000 | d: return False
+    for call in range(max(start + 4, at - 12), at, 4):
+        if word(call) >> 26 != 0x25: continue
+        # A nonzero immediate size cannot be the incoming object pointer.
+        size = word(call - 4)
+        if size & 0xFFE0001F != 0x52800000 or not (size >> 5 & 0xFFFF): continue
+        # Between the call and the store, only the vtable setup (and optional
+        # zeroing of a SIMD register) may run; x0 remains the call's result.
+        setup = [word(p) for p in range(call + 4, at, 4)]
+        if setup and is_adrp(setup[-1], d) and all(w & 0xBFF8FC00 == 0x2F00E400 for w in setup[:-1]):
+            return True
+    return False
+
 def find(img, text_end, ro_off, data_off):
     """(call site, vtable, the getter's slot, reason) when the chain holds; (None, None, None, why not) otherwise, with why starting '[RED] ' when the allocator is there but cannot
     be replaced (its pools would take the address space)"""
@@ -96,6 +119,8 @@ def find(img, text_end, ro_off, data_off):
         if not any((word(q) & 0xFFFFFC1F) == 0xF9000000 | d for q in range(a + 4, min(text_end, a + 48), 4)): continue   # str xD, [xM]
         start = max((t for t in list(bl) + list(b) + list(dtors) if t <= a), default=None)
         if start is None or any(word(q) == RET for q in range(start, a, 4)): return None, None, None, f'[RED] FMallocBinned3 vtable at {vt:#x}: no function start for its store at {a:#x}'
+        if start not in dtors and factory_store(img, start, a):
+            return None, vt, slot, 'FMallocBinned3 constructor is inlined in an allocation factory; native allocator retained (no constructor call to cut)'
         if start not in dtors: ctors.add(start)
     if len(ctors) != 1: return None, None, None, f'[RED] FMallocBinned3 vtable at {vt:#x}: {len(ctors)} constructors (' + ', '.join(f'{x:#x}' for x in sorted(ctors)) + ')'
     c = ctors.pop()

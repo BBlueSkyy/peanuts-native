@@ -86,6 +86,28 @@ class FindTest(unittest.TestCase):
         self.assertIsNone(calls)
         self.assertTrue(why.startswith('[RED] ') , why)
 
+    def test_inlined_allocation_factory_is_not_a_constructor_call(self):
+        for simd in (False, True):
+            with self.subTest(simd=simd):
+                img = image(calls=3)
+                # The factory allocates its object. Its incoming x0 is not the
+                # object the host may replace, and callers need its return value.
+                alloc = 0x3000
+                setup = [0x52800200, bl(CTOR + 4, alloc)]  # mov w0, #16; bl alloc
+                if simd: setup.append(0x6f00e400)  # movi v0.2d, #0
+                setup += store_vt(CTOR + 4 * len(setup))
+                put(img, CTOR, *setup)
+                calls, _, _, why = find(img)
+                self.assertIsNone(calls)
+                self.assertIn('allocation factory', why)
+
+    def test_call_on_incoming_object_keeps_constructor_detection(self):
+        img = image()
+        # A call with the incoming object is not proof of an allocation factory.
+        put(img, CTOR, bl(CTOR, 0x3000), *store_vt(CTOR + 4))
+        calls, vt, slot, why = find(img)
+        self.assertEqual((calls, vt, slot), ((CALLER + 4,), VT, 19), why)
+
 
 if __name__ == '__main__':
     unittest.main()
