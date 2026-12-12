@@ -230,10 +230,13 @@ def base_findings(base, head, body=None):
             fix.append(('base', f'{behind} and it conflicts with {base}: rebase onto {base}'))
         else: warn.append(('base', f'{behind}, no conflict: rebase onto {base} before opening'))
     head_c = git('rev-parse', head).strip()
+    # A local revision ahead of its own upstream is not stacked on another PR.
+    # Exclude only configured tracking refs; distinct branches remain checked.
+    own_tracking = set(git('for-each-ref', '--points-at', head_c, '--format=%(upstream:short)', 'refs/heads').splitlines())
     stacked = {}
     for l in git('for-each-ref', '--merged', head, '--no-merged', base, '--format=%(objectname) %(refname:short)', 'refs/heads', 'refs/remotes', 'refs/pull').splitlines():
         sha, name = l.split(' ', 1)
-        if sha != head_c and not is_dev_line(name): stacked.setdefault(sha, []).append(name)   # the dev line is the base, not another PR
+        if sha != head_c and name not in own_tracking and not is_dev_line(name): stacked.setdefault(sha, []).append(name)   # the dev line is the base, not another PR
     has_dep = body is not None and DEPENDS_ON.search(body) is not None
     for sha, names in stacked.items():
         if has_dep:

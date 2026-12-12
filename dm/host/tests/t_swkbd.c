@@ -1,6 +1,7 @@
 // swkbd unit test (takes seconds): lay out a ShowKeyboardArg by hand following the SDK layout, have swkbd_show write back the String, and all expected bytes are computed by hand.
 // Build and run: cd dm/host/tests && clang -O1 -I.. -o /tmp/t_swkbd t_swkbd.c ../hle_swkbd.c && /tmp/t_swkbd
 #include "../hle.h"
+#include "../hle_swkbd.h"
 #include <stdio.h>
 
 Result swkbd_show(void *out, const void *arg, int (*input)(const char *, const char *, const char *, const char *, int, char *, int));
@@ -12,9 +13,9 @@ void *swkbd_ikb_hook(const char *name);
 static int g_ikb_rel, g_ikb_u16, g_ikb_u8, g_ikb_u8_len, g_ikb_u8_cur;
 static char g_ikb_u8_str[64];
 static void ikb_on_rel(void) { g_ikb_rel++; }
-static void ikb_on_u16(const void *a) { (void)a; g_ikb_u16++; }
-static void ikb_on_u8(const void *a) {
-    const uint8_t *b = a; g_ikb_u8++;
+static void ikb_on_u16(const ikb_str_arg *a) { (void)a; g_ikb_u16++; }
+static void ikb_on_u8(const ikb_str_arg_u8 *a) {
+    const uint8_t *b = (const uint8_t *)a; g_ikb_u8++;
     snprintf(g_ikb_u8_str, sizeof g_ikb_u8_str, "%s", (const char *)b);
     memcpy(&g_ikb_u8_len, b + 0x7d4, 4); memcpy(&g_ikb_u8_cur, b + 0x7e0, 4);
 }
@@ -75,6 +76,8 @@ static int bytes_eq(const uint8_t *want, size_t n) {   // the first n bytes equa
 
 void dm_applet_enter(const char *name) { (void)name; }   // hle_oe.c: ShowKeyboard holds the game out of focus; swkbd_show, tested here, does not
 void dm_applet_leave(void) {}
+// These cases call swkbd_show directly, never its registered BIG trampoline.
+void dm_bigstack_enter(void) { abort(); }
 void guest_clock_freeze_for(int reason, int on) { (void)reason; (void)on; }   // the real implementation is in hle_os.c; the unit test does not care about the clock
 int main(void) {
     unsetenv("DM_KBD");
@@ -188,10 +191,10 @@ int main(void) {
     {
         void (*ikb_appear)(void *, const void *) = swkbd_ikb_hook("Appear");
         int (*ikb_calc)(void *) = swkbd_ikb_hook("Calc");
-        void (*ikb_set_enter)(void *, void *) = swkbd_ikb_hook("SetEnter");
-        void (*ikb_set_enter_u8)(void *, void *) = swkbd_ikb_hook("SetEnterU8");
+        void (*ikb_set_enter)(void *, ikb_cb1) = swkbd_ikb_hook("SetEnter");
+        void (*ikb_set_enter_u8)(void *, ikb_cb1_u8) = swkbd_ikb_hook("SetEnterU8");
         void (*ikb_set_u8_mode)(void *, unsigned) = swkbd_ikb_hook("SetUtf8Mode");
-        void (*ikb_set_rel)(void *, void *) = swkbd_ikb_hook("SetReleased");
+        void (*ikb_set_rel)(void *, ikb_cb0) = swkbd_ikb_hook("SetReleased");
         Result (*ikb_set_words)(void *, const void *) = swkbd_ikb_hook("SetWords");
         Result (*ikb_unset_words)(void *) = swkbd_ikb_hook("UnsetWords");
 
@@ -199,8 +202,8 @@ int main(void) {
         char kb1[16] = {0}, appear_arg[0x40] = {0};
         int32_t max10 = 10; memcpy(appear_arg + 0x20, &max10, 4);
         g_ikb_u16 = g_ikb_u8 = g_ikb_u8_len = g_ikb_u8_cur = 0; g_ikb_u8_str[0] = 0;
-        ikb_set_enter(kb1, (void *)ikb_on_u16);
-        ikb_set_enter_u8(kb1, (void *)ikb_on_u8);
+        ikb_set_enter(kb1, ikb_on_u16);
+        ikb_set_enter_u8(kb1, ikb_on_u8);
         ikb_set_u8_mode(kb1, 1);
         setenv("DM_KBD", "Caf\xC3\xA9", 1);
         ikb_appear(kb1, appear_arg);
@@ -212,7 +215,7 @@ int main(void) {
         printf("16 InlineKeyboard DM_SWKBD_INLINE_DELAY counts down Calc ticks before prompting\n");
         char kb2[16] = {0};
         g_ikb_u8 = 0;
-        ikb_set_enter_u8(kb2, (void *)ikb_on_u8);
+        ikb_set_enter_u8(kb2, ikb_on_u8);
         ikb_set_u8_mode(kb2, 1);
         setenv("DM_KBD", "Delay", 1);
         setenv("DM_SWKBD_INLINE_DELAY", "3", 1);
@@ -228,7 +231,7 @@ int main(void) {
         const void *dummy_words = kb3; int32_t cnt = 2;
         memcpy(words_nonempty + 0x08, &dummy_words, 8); memcpy(words_nonempty + 0x10, &cnt, 4);
         g_ikb_rel = 0;
-        ikb_set_rel(kb3, (void *)ikb_on_rel);
+        ikb_set_rel(kb3, ikb_on_rel);
         ikb_unset_words(kb3); ikb_calc(kb3);
         int rel_unset_without_words = g_ikb_rel;
         g_ikb_rel = 0;

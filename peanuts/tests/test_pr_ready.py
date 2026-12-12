@@ -85,6 +85,22 @@ class PrReady(unittest.TestCase):
         self.assertIn('nothing to fix', out)
         self.assertIn('scope:', out)   # every-game code is a warning, not a failure
 
+    def test_own_tracking_branch_is_not_a_stacked_pr(self):
+        self.git('remote', 'add', 'origin', str(self.repo))
+        self.write('a.txt', 'first revision\n'); self.commit('first revision')
+        self.git('update-ref', 'refs/remotes/origin/pr', 'HEAD')
+        self.git('config', 'branch.pr.remote', 'origin')
+        self.git('config', 'branch.pr.merge', 'refs/heads/pr')
+        self.write('a.txt', 'second revision\n'); self.commit('second revision')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('built on origin/pr', must)
+        # A distinct branch at that same ancestor is still a real dependency.
+        self.git('branch', 'other', 'origin/pr')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 1, out)
+        self.assertIn('built on other', must)
+
     def test_base_behind_stacked_and_merges(self):
         self.write('a.txt', 'other pr\n'); self.commit('another PR')
         self.git('branch', 'other')

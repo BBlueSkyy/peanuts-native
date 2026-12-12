@@ -2,11 +2,11 @@
 
 ## Status
 
-Experimental Android profile for base 1.0.0 and update 1.0.3. No device boot or gameplay has been verified. The supplied official-splitter union has 45,468 unique keys: 40,340 pixel, 4,142 vertex, 914 compute and 72 geometry shaders. All five supplied shader tables are preserved byte for byte, including 4,142 vertex/pixel cover pairs and the header-only supplemental pair table. No game code, shader payload, library or pack is committed.
+Experimental Android profile for base 1.0.0 and update 1.0.3. The owner reports that the game is substantially functional on Moto G100. This report does not identify which version or driver was used; per-version logs and measurements remain open. The supplied official-splitter union has 45,468 unique keys: 40,340 pixel, 4,142 vertex, 914 compute and 72 geometry shaders. All five supplied shader tables are preserved byte for byte, including 4,142 vertex/pixel cover pairs and the header-only supplemental pair table. No game code, shader payload, library or pack is committed.
 
 ## Tested on
 
-Linux host checks only. Moto G100 (Snapdragon 870, 12 GB, Android 12) is the intended device, not a tested configuration. No Qualcomm or Turnip driver run, frame time, memory peak or gameplay claim is available. Android API 31, permanent signing and the fork's original virtual controls are retained. The Android test APK workflow includes this profile and accepts pushes on `feat/samurai-jack-support`.
+Host checks and owner-reported gameplay on Moto G100 (Snapdragon 870, 12 GB, Android 12). No exact tested game version, GPU driver, frame time or memory peak was supplied with that report. Android API 31, permanent signing and the fork's original virtual controls are retained. The Android test APK workflow includes this profile and accepts pushes on `feat/samurai-jack-support`.
 
 ## Builds
 
@@ -42,11 +42,13 @@ The available extracted shader subset translated successfully with the unchanged
 
 Every generated module passed `spirv-val --target-env vulkan1.3`. These subset counts do not establish complete per-version coverage of the 45,468-key union. No shader-chain or translator file was changed.
 
-The full Python tools suite ran 2,197 tests, compared with 2,184 at merge-base `1cd74665`: both have the same one failure, six errors and 336 skips, with no new failing test. The shared pre-existing issues concern the host NSP helper, macOS-only regression imports, SPIRV-Cross metadata, a Vulkan AST test's missing `Any`, the historical Vulkan upgrade path and the Xcode check. The resumed focused run passes 87 tests with one skipped, covering the changed PAK/Oodle and allocator code, table integrity, multiversion Prepare, JVM profile installation and original-controls preservation. Memory SVC and dirty-tracking checks also pass. All 269 profiles and generated runtime profiles validate. A resumed sanitizer run is blocked by LeakSanitizer under this sandbox's ptrace restrictions, reproduced on the untouched merge-base too; no sanitizer was disabled. The memory SVC and dirty-tracking checks without that restriction pass again with the recovered Clang toolchain. The mechanical PR-readiness check still reports the combined shared-tool/profile scope and the missing measured smoke route; neither is concealed or waived by a fake route.
+The full Python tools suite ran 2,197 tests, compared with 2,184 at merge-base `1cd74665`: both have the same one failure, six errors and 336 skips, with no new failing test. The shared pre-existing issues concern the host NSP helper, macOS-only regression imports, SPIRV-Cross metadata, a Vulkan AST test's missing `Any`, the historical Vulkan upgrade path and the Xcode check. The resumed focused run passes 87 tests with one skipped, covering the changed PAK/Oodle and allocator code, table integrity, multiversion Prepare, JVM profile installation and original-controls preservation. Memory SVC and dirty-tracking checks also pass. All 269 profiles and generated runtime profiles validate. A resumed sanitizer run is blocked by LeakSanitizer under this sandbox's ptrace restrictions, reproduced on the untouched merge-base too; no sanitizer was disabled. The mechanical PR-readiness check still reports the combined shared-tool/profile scope and the missing measured smoke route; neither is concealed or waived by a fake route.
+
+The final integration incorporates main `2ee03b1d`, including the merged GRID Autosport fixes. Only workflow and profile-key documentation conflicts required resolution; shared runtime and launcher files retain main's exact contents. No temporary Samurai Jack instrumentation was found; the allocator diagnostic explains the retained allocation factory and remains intentional. Prior rewrite and SPIR-V evidence is reused; no extraction or translation was repeated. Essential integration checks pass: 32 focused tests, including full-scan Prepare, captured inputs, shader pairs, profile tables, allocator/PAK readers and control/signing preservation; both game profiles and all 270 generated runtime profiles validate.
 
 ## Open
 
-- Complete Prepare, boot, save and gameplay checks independently for base and update on Moto G100, with the exact driver, full logs, memory peak and frame times.
+- Document the owner-reported gameplay with exact version, driver and logs; validate the final integrated build independently for base and update, including saves, memory peak and frame times.
 - Record a real input route before adding smoke.tsv; no scripted route or device measurements are invented.
 - Translate and validate every shader in each complete installed dump. The earlier extracted global cache/archive subset does not include all inline material shaders from the complete PAKs.
 - Confirm the rewritten modules' runtime memory charge and the native allocator behavior on each installed version.
