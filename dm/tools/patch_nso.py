@@ -255,6 +255,7 @@ if UE_CALLS:
         cuts.append((call_off, bytes(IMG[call_off:call_off + 4]).hex(), struct.pack('<I', NOP).hex(), f'{ue_why}: the constructor call at {call_off:#x} → nop, gate OBS_UE_MALLOC on it (ue_malloc.py)'))
         struct.pack_into('<I', IMG, call_off, NOP)
     print(f'{NAME}: {ue_why}')
+elif UE_VT is not None: print(f'{NAME}: {ue_why}')
 elif ue_why.startswith('[RED] '): print(f'[RED] {NAME}: {ue_why[6:]}: Unreal\'s own allocator runs')
 
 # ---- Unreal Engine 3's GMalloc setup (main: ue3_gmalloc_sites finds it by its own code, without a build ID; rule ue3_gmalloc) ----

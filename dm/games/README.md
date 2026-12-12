@@ -61,6 +61,7 @@ One row per profile; the notes are each profile's `README.md`.
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
 | [BioShock Remastered](0100AD10102B2000/README.md) | `0100AD10102B2000` | 1.0.2 | 9 | Unreal Engine 3 | NVN <!-- PEANUTS: Moto G100 gameplay and saving reported; 60 FPS experimental --> |
+| [Samurai Jack: Battle Through Time](01006C600E46E000/README.md) | `01006C600E46E000` | 1.0.0 / 1.0.3 | 7.3.0 / 8.3.3 | Unreal Engine 4 | Experimental Android profile; full Prepare |
 | [Constance](010030B01DC52000/README.md) | `010030B01DC52000` | 1.0.3 / 1.1.2.18259 | 20.5.27 | Unity 6000.0.61f1 IL2CPP | NVN |
 | [Assassin's Creed: The Rebel Collection](010044700DEB0000/README.md) | `010044700DEB0000` | 1.0.0 (base) | 8.2.0 | Anvil/Scimitar | NVN <!-- PEANUTS: experimental profile; Android unverified --> |
 | [Outlast 2](0100DE70085E8000/README.md) | `0100DE70085E8000` | 1.0.0 (base) | 4.4.1 | Unreal Engine 3 | NVN <!-- PEANUTS: experimental, device untested --> |
@@ -353,6 +354,7 @@ One row per profile; the notes are each profile's `README.md`.
 | `nro_build <ver> <NRO name>=<build ID>…` | The build IDs of the NROs a version's game loads (from its RomFS, or decoded by `main` at run time), for the per-build rows of the profile's `patches.py` that name them (the rewriter keys an NRO's rewrite by its own build ID). Not part of the `build` row: the launcher's dump check and the NSP script look for every `build` module in the ExeFS. Mario Tennis Fever: `nro0`'s size gate |
 | `package` | The version the profile's tables, prewarm list and notes were made on. The NSP script packs the newest version in the folder (`-p` / `PACKAGE` picks another) |
 | `shader_versions` | Versions whose union the shader tables are (base game first). A registered version is built from the profile as it is only when all of them are in the folder; otherwise from a derived profile, with tables from the packed version alone |
+| `shader_scan` | `full` selects complete installed-version scanning and the existing Android full-scan publication checks (`shader_split.py`, `full_scan.py`, `build.gradle`). Prepare derives local tables instead of requiring every key in a bundled multiversion union. |
 | `modules` | Code modules rewritten and loaded, in load order. `rtld` is replaced by the host |
 | `romfs_marker` | A path that must exist in the RomFS; empty checks the directory itself for a program without a data section (ANIMAL WELL) |
 | `romfs_check <path> <line> <expected>` | A RomFS file line that tells this version's patched RomFS from another version's data, where `romfs_marker` cannot (a file every version has). `<line>` counts from 1; `<expected>` is the line's text, or `main`: the line is the start (16 hex digits or more) of the build ID of the `main` the RomFS is for. Rows may repeat. The Android launcher checks them before Prepare and on the game's card (`RomfsCheck.java`), for folders and `.nup` files in any layout. Donkey Kong Bananza: `System/RegionLangMask.txt 4 main` |
