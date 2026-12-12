@@ -21,9 +21,30 @@ void dm_gfx_suspend(int on) { (void)on; }
 void dm_host_shutdown(const char *why) { (void)why; _exit(0); } // PEANUTS: the lifecycle is tested separately
 // The notification event (hle_thread.c binds a kernel event): the unit test only tracks whether it is signalled
 static int ev_bound, ev_sig, defres_sig;   // defres_sig: signals of any other event (the default display resolution change event)
-void hle_bind_system_event(void *g, int autoclear) { (void)autoclear; if (g == g_mq_ev) ev_bound = 1; }
-void hle_signal_system_event(void *g) { if (g == g_mq_ev) ev_sig = 1; else defres_sig++; }
+static struct { void *ev; int mode, pending; } defres_event[4];
+static int defres_count;
+void hle_bind_system_event(void *g, int autoclear) {
+    if (g == g_mq_ev) { ev_bound = 1; return; }
+    for (int i = 0; i < defres_count; i++) if (defres_event[i].ev == g) return;
+    if (defres_count == 4) abort();
+    defres_event[defres_count].ev = g;
+    defres_event[defres_count++].mode = autoclear;
+}
+void hle_signal_system_event(void *g) {
+    if (g == g_mq_ev) { ev_sig = 1; return; }
+    defres_sig++;
+    for (int i = 0; i < defres_count; i++) if (defres_event[i].ev == g) defres_event[i].pending = 1;
+}
 void hle_clear_system_event(void *g) { (void)g; ev_sig = 0; }
+// SDK SystemEvent contract: ManualClear=0 remains set; AutoClear=1 consumes a successful wait.
+static int defres_trywait(void *g) {
+    for (int i = 0; i < defres_count; i++) if (defres_event[i].ev == g) {
+        int ready = defres_event[i].pending;
+        if (ready && defres_event[i].mode == 1) defres_event[i].pending = 0;
+        return ready;
+    }
+    return 0;
+}
 static int checks, fails;
 #define CHECK(c, s) do { checks++; int ok = !!(c); fails += !ok; printf("%s %s\n", ok ? "✓" : "✗", s); } while (0)
 static void reset(void) { g_mqh = g_mqn = 0; g_focus = 1; g_seen = 1; g_applets = 0; g_opmode = 1; g_ntf_opmode = g_ntf_perfmode = g_ntf_gfxscale = 0; g_gfx_scale = 3; g_focus_mode = -1; }
@@ -235,11 +256,25 @@ int main(void) {
     CHECK(pop_is(30) && pop_is(31) && pop_is(300) && empty() && h_oe_GfxScale() == 0, "following the mode: a mode change alone changes the scale too, so 300 as well");
     nxhost_graphics_mode_set(0, 1);
     CHECK(pop_is(30) && pop_is(31) && empty() && h_oe_GfxScale() == 0, "a fixed scale equal to the one the mode gave: the mode messages only");
-    { uint8_t ev[0x80]; defres_sig = 0; h_oe_DefResEv(ev); h_oe_DefResEv(ev);
+    { uint8_t ev[0x80], other[0x80]; defres_sig = 0; h_oe_DefResEv(ev); h_oe_DefResEv(ev);
+      CHECK(defres_count == 1 && defres_event[0].mode == 1, "display resolution event uses SDK AutoClear, even when requested twice");
+      CHECK(!defres_trywait(ev), "display resolution event starts unsignalled");
       nxhost_graphics_mode_set(0, 1); CHECK(defres_sig == 0, "default display resolution change event: not signalled without a mode change");
       nxhost_graphics_mode_set(0, 0); CHECK(defres_sig == 1, "default display resolution change event: signalled once on a mode change (asked for twice, kept once)");
+      CHECK(defres_trywait(ev), "undocking delivers one resolution change");
+      int repeats = 0; for (int i = 0; i < 1848; i++) repeats += defres_trywait(ev);
+      CHECK(repeats == 0, "one resolution change is not redelivered on the next 1848 game updates");
+      h_oe_DefResEv(other);
+      nxhost_graphics_mode_set(0, 1);
+      CHECK(defres_sig == 3 && defres_trywait(ev) && defres_trywait(other), "docking signals both independently registered events");
+      CHECK(!defres_trywait(ev) && !defres_trywait(other), "each observer consumes its own resolution change once");
+      nxhost_graphics_mode_set(0, 1);
+      CHECK(defres_sig == 3 && !defres_trywait(ev) && !defres_trywait(other), "unchanged mode does not retrigger a consumed event");
+      nxhost_graphics_mode_set(0, 0);
+      CHECK(defres_sig == 5 && defres_trywait(ev) && defres_trywait(other), "another undock delivers a fresh event to both observers");
+      CHECK(!defres_trywait(ev) && !defres_trywait(other), "the reverse transition is also consumed once");
       while (h_oe_TryPopMsg(&(uint32_t){0})) {}
-      g_defres_n = 0; }
+      g_defres_n = 0; defres_count = 0; }
     // DM_LANG: the console's codes as they are, BCP-47 style tags mapped to them (fr-FR fell back to Japanese when it went to the game as typed), others en-US
     static const char *const lang_in[][2] = {
         {"ja", "ja"}, {"en-US", "en-US"}, {"en-GB", "en-GB"}, {"fr", "fr"}, {"fr-CA", "fr-CA"}, {"de", "de"}, {"it", "it"}, {"es", "es"}, {"es-419", "es-419"}, {"nl", "nl"},

@@ -4,7 +4,7 @@ Experimental Android profile; update racing validated by the owner. Source refer
 
 ## Status
 
-The owner validated base v0 gameplay and both Docked/Handheld transition directions after `45c5ea77`. Consolidated 0.2.0 was integrated in `65aa6cba`; that integration has host regression coverage but no new phone result. The update's known mode-switch failure remains open. This is experimental support, not a release-readiness claim.
+The owner validated the consolidated 0.2.0 integration (`65aa6cba`, strict UBSan follow-up `4c01bc22`) on Moto G100: the earlier functional fixes still work and base v0 works. The update's mode-switch failure persists. The resolution-event correction below fixes a reproduced HLE contract violation; its effect on the black screen still needs device validation. This is experimental support, not a release-readiness claim.
 
 ## Tested on
 
@@ -26,7 +26,23 @@ The official `shader_split.py` generated all four tables from the provided cache
 - Generate `shader_files.tsv` from a complete split of the matching base/update files. The shipped survey cannot prove which other files contain additional shader pairs. Keep the existing full scan until this inventory is established.
 - Measure median/slowest frame times and elapsed game time at 30 and 60 FPS, and verify fresh-profile reload on the update and Prepare under consolidated 0.2.0 on Moto G100.
 - The existing PR combines shared code and the game profile at the owner's explicit request. The upstream split-PR rule remains a review finding; it is not waived by changing a test or adding an unrelated dependency.
-- The update mode-switch black screen remains pending; this follow-up performs no graphics investigation.
+- Retest both mode-switch directions in the update and the working base after the resolution-event correction below. The supplied captures predate this correction; do not claim the visual failure is fixed yet.
+
+## Resolution-event investigation (2026-12-12)
+
+The supplied `grid-mode.tsv` contains frames 0–4264 from `4c01bc22`; the matching `0100DC800A602000-20261212-082417.log` confirms `DM_VK_RC_LOG=20000` and NVN call counting were active. Across the whole capture, 149,519 NVN draw calls match 149,519 replay draws in total. Individual frame counts can differ because recording and replay cross frame boundaries. The final draw calls and replay draws occur in frame 2416; all 1,848 subsequent frames contain neither. Neither render-enable API is called, and the matching log contains no conditional-enable, predicate or skipped-block diagnostic. This evidence rules out conditional suppression as the explanation for this capture, including reuse of a conditional block from before the change.
+
+Frame 2415 has 206 draw calls / replay draws; frame 2416 has 43; frame 2417 has zero. Frame 2418 recreates the NVN window, three textures and a pool. The draw stop therefore precedes that recreation in the frame ledger. Three submissions and six BeginRecording/EndRecording calls per frame continue, carrying clears, copies, barriers and timestamp reports. Program binding stops. This is loss of draw generation upstream of the Vulkan draw path, not a stopped submission queue.
+
+The matching log records Handheld → Docked, notifications 30 then 31, a new 1920×1080 window and the docked performance configuration. It contains no focus change or new error after the transition. SGSR was already enabled before the failure; the earlier pool-eviction message is absent at this transition. Neither observation proves an alternative cause. This capture uses the owner's 60 FPS setting; the earlier 30 FPS capture is a different run.
+
+One HLE incompatibility is proved independently of the visual symptom: `GetDefaultDisplayResolutionChangeEvent` bound its event with `EventClearMode_ManualClear` (0). Both supplied SDK versions attach it with `EventClearMode_AutoClear` (1), consistent with the [libnx API contract](https://switchbrew.github.io/libnx/applet_8h_source.html). The host's `hle_bind_system_event` forwards that mode to the SDK unchanged. With manual clear, a successful TryWait does not consume the signal; the HLE resolution getter does not clear it either.
+
+In the update, the notification-update path at main+0xbc0f80 polls the event, sets a pending-resolution flag, queries the current dimensions and dispatches the resolution-change event even when the dimensions have not changed. The base also polls and forwards resolution changes, through a different update path; its working behavior does not validate the host's event mode. Repeated invalidation is a supported explanation for interrupted rendering, but the captures do not directly trace those internal invalidations or prove this is the only cause of the black screen.
+
+The shared HLE correction changes only this event to AutoClear. It does not reset renderer state, alter notification order, force an operation mode, disable conditional rendering, change pools, or add a game-specific patch. The native regression records the clear mode passed to the SDK and models its consumption contract: one undock must yield one successful wait followed by 1,848 unsuccessful polls; docking and another undock must independently notify both registered observers once, with no event for an unchanged mode. Before the fix, five assertions fail; after it, all 151 `t_oe` checks pass with ASan/UBSan. The fixture models SDK wait semantics; it does not run the game or a GPU.
+
+Additional focused regression run: 31 passed, 11 skipped (eight SPIRV-Tools-dependent cases and three JDK-dependent cases). This covers production HLE compilation/program launch, Vulkan library ABI/window/query paths and save-source checks. It does not replace device testing. No shader-chain, capture-import, Prepare, keyboard/save implementation, controls, Android API 31 or signing configuration changes accompany the correction. Keep the PR Draft and retest both versions before claiming the screen issue resolved.
 
 ## Strict UBSan callback follow-up
 
