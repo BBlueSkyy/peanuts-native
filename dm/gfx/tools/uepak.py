@@ -179,10 +179,10 @@ def magic_back(f):
     """(how far from the end the footer's magic is, the pak version): a legacy footer is the last 0x2d bytes (magic 0x2c from the end); version 11's magic is 0xc8 from the end in
     Octopath Traveler 0 (UE5) and 0xcc in Unreal Engine 4.27 (DRAGON QUEST VII Reimagined: five whole 32-byte compression method names after the SHA-1)"""
     size = f.seek(0, 2)
-    for back, foot in ((0x2c, 0x2d), (0xc8, 0xc8 + 21), (0xcc, 0xcc + 21), (0xcd, 0xcd + 21)):   # PEANUTS: 0xcd, version 9
+    for back, foot in ((0x2c, 0x2d), (0xac, 0xac + 21), (0xc8, 0xc8 + 21), (0xcc, 0xcc + 21), (0xcd, 0xcd + 21)):   # PEANUTS: 0xcd, version 9
         if size < foot: continue   # shorter than this footer
         f.seek(-back, 2); m, ver = struct.unpack('<II', f.read(8))
-        if m == PAK_MAGIC: return back, ver
+        if m == PAK_MAGIC and (back != 0xac or ver == 8): return back, ver
     raise ValueError('no pak footer')
 
 def pak_version(f):
@@ -201,7 +201,7 @@ def footer(f):
         f.seek(-(back + 21), 2); ft = f.read(back + 21); k = 21
         ioff, isz = struct.unpack_from('<QQ', ft, k + 8)
         n0 = k + 44 + (ver == 9)   # PEANUTS: version 9's frozen flag (ft[k + 44]) comes before the names
-        enc, methods = ft[k - 1], [ft[n0 + 32 * i:n0 + 32 + 32 * i].rstrip(b'\0').decode('latin1') for i in range(5)]
+        enc, methods = ft[k - 1], [ft[n0 + 32 * i:n0 + 32 + 32 * i].rstrip(b'\0').decode('latin1') for i in range(4 if ver == 8 and back == 0xac else 5)]
     if ioff + isz > f.seek(0, 2): raise ValueError(f'the index ({isz:#x} bytes at {ioff:#x}) runs past the end of the pak')
     return enc, ioff, isz, methods, ver
 
@@ -335,6 +335,8 @@ class Pak:
     def __init__(self, path, key=None):
         self.path, self.key = path, key; self.f = open(path, 'rb')
         enc, ioff, isz, self.methods, self.version = footer(self.f)
+        # V8A: four compression names and an 8-bit compression index.
+        self.v8a = self.version == 8 and len(self.methods) == 4
         if enc and not key: raise ValueError(f'{path}: the index is encrypted and no key was given')
         r = R(self.read_at(ioff, isz, enc), what=f'{path}: the index')
         self.deleted = set()   # PEANUTS(upstream-candidate): deletion records of a version 11 patch pak, kept apart from the entries (DELETED)
@@ -354,9 +356,9 @@ class Pak:
         if self.version in LEGACY:   # one FPakEntry per file, kept as parsed
             self.files = {}
             for _ in range(self.count):
-                name = r.fstr(); off, size, raw, meth = r.take('<qqqi'); r.raw(20)
+                name = r.fstr(); off, size, raw = r.take('<qqq'); meth = r.take('<B' if self.v8a else '<i'); r.raw(20)
                 blocks = [r.take('<qq') for _ in range(r.take('<i'))] if meth else []
-                e, bsz = r.take('<BI'); head = 53 + (4 + 16 * len(blocks) if meth else 0)
+                e, bsz = r.take('<BI'); head = (50 if self.v8a else 53) + (4 + 16 * len(blocks) if meth else 0)
                 if self.version < 5: blocks = [(s - off, t - s) for s, t in blocks]
                 else: blocks = [(s, t - s) for s, t in blocks]
                 self.files[name] = dict(off=off, raw=raw, size=size, method=(LEGACY_METHODS.get(meth, f'flags {meth}') if self.version < 8 else self.methods[meth - 1] if 0 < meth <= len(self.methods) else f'method {meth}') if meth else '', encrypted=e, block_size=bsz, blocks=blocks or [(head, size)])
@@ -959,6 +961,27 @@ def sage_record(s):
     return bytes(s[:c - 4]).rstrip(b'\0').rsplit(b'\0', 1)[-1].decode('latin1'), s[k:k + nctl], s[c:c + ncode]
 
 OODLE_BLOCK = re.compile(b'\x8c[\x06\x0a\x0b\x0c]')   # the first bytes of a stream: Kraken, Mermaid, Selkie, Leviathan
+# Validate the framing of a speculative Oodle candidate before calling a decoder.
+def oodle_probe_framing(d, row):
+    at, n, raw, _ = row
+    if n < 2:
+        return False  # even the stream header cannot fit
+    # Only reject structurally impossible streams of the known Kraken-family
+    # formats. Leave other codecs and special quantum forms to the decoder.
+    if d[at:at + 2] not in (b'\x8c\x06', b'\x8c\x0a', b'\x8c\x0c'):
+        return True
+    # Each 256 KiB output block needs its own 2-byte stream header and
+    # a 3-byte quantum header, plus at least a byte of data / memset value.
+    if n < 6 * ((raw + 0x3ffff) // 0x40000):
+        return False
+    q = int.from_bytes(d[at + 2:at + 5], 'big') & 0x3ffff
+    if q == 0x3ffff:
+        return True  # special quantum: the actual decoder validates it
+    first = 6 + q  # 2-byte stream header + 3-byte quantum + q+1 bytes
+    if raw <= 0x40000:
+        return n == first
+    return n >= first + 6 * ((raw - 1) // 0x40000)
+
 def shader_map_entries(d, proved=None):
     """The entries of the FShaderMapResourceCode tables in a cooked package or global shader cache whose shaders Oodle compressed: a count, that many 20-byte hashes, the count again, then
     that many {i32 length, code, i32 raw size, u8 frequency}. A table is found by a first entry's stream and held by its two counts and by the walk over all its entries, as a stream's two first bytes
@@ -979,7 +1002,7 @@ def shader_map_entries(d, proved=None):
             raw, f = int.from_bytes(d[q:q + 4], 'little'), d[q + 4]
             if not n <= raw <= 1 << 28 or f > 15: break
             rows.append((p + 4, n, raw, f)); p = q + 5
-        if len(rows) == count and (proved is None or proved(rows[0])): out += rows; end = p
+        if len(rows) == count and oodle_probe_framing(d, rows[0]) and (proved is None or proved(rows[0])): out += rows; end = p
     return out
 
 if __name__ == '__main__':
