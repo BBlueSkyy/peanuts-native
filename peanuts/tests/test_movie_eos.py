@@ -34,7 +34,7 @@ static inline void vst2q_u8(uint8_t *p, uint8x16x2_t v) {
             subprocess.run(['python3', str(ROOT / 'dm/games/game.py'), 'header',
                             '010015100B514000', str(tmp / 'game_profile.h')], check=True)
             binary = tmp / 'movie_eos'
-            subprocess.run(['cc', '-std=gnu11', '-O1', '-g', '-Wall',
+            build = subprocess.run(['cc', '-std=gnu11', '-O1', '-g', '-Wall',
                             '-Wno-unused-function', '-Wno-unused-variable',
                             '-Wno-format', '-Wno-tautological-compare', '-Wno-unknown-pragmas',
                             '-Wno-misleading-indentation', '-D_GNU_SOURCE',

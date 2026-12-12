@@ -2,16 +2,19 @@
 readiness.tsv: well-formed rows (required / degraded, a number or version as the minimum, a title), each naming a fact that the host's nxhost_vk_readiness
 (dm/gfx/vk_android/vka_readiness.c) or the launcher (ram_gib, android.sdk) reports, so a typo cannot turn into a check that always fails. The rows go through the same
 conversion as build.gradle's reqsOf into Readiness.parseReqs. Skipped without a JDK (the table checks run anyway)."""
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / 'android/app/src/main/java/dev/nxnative/android'
 TEST = REPO / 'android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java'
+ONLINE_ENV = REPO / 'android/app/src/main/java/dev/peanuts/online/OnlineEnv.java'   # PEANUTS
 PROBE = REPO / 'dm/gfx/vk_android/vka_readiness.c'
 FIXTURE = REPO / 'android/app/src/jvmtest/honor-pnm-n49.readiness.txt'   # the tested phone's facts on its own driver (nxhost_vk_readiness, 2026-11-03)
 VK_HEADER = REPO / 'dm/third_party/vulkan-headers/include/vulkan/vulkan_core.h'
@@ -80,12 +83,28 @@ class Tables(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
+class WorkflowReadinessJvm(unittest.TestCase):
+    def test_workflow_steps(self):
+        # Execute the CI commands too: the Python harness's source list can hide a missing workflow dependency.
+        for name in ('android-apk.yml', 'android-validation.yml'):
+            with self.subTest(workflow=name), tempfile.TemporaryDirectory() as tmp:
+                workflow = (REPO / '.github/workflows' / name).read_text(encoding='utf-8')
+                step = re.search(r'^      - name: Test readiness\n        run: \|\n((?:          .*\n)+)', workflow, re.M)
+                self.assertIsNotNone(step, 'missing executable Test readiness step')
+                env = dict(os.environ, RUNNER_TEMP=tmp, CLASSPATH=tmp)
+                result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', textwrap.dedent(step.group(1))],
+                                        cwd=REPO, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertRegex(result.stdout, r'^ok \d+')
+
+
+@unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
 class ReadinessJvm(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.classes = Path(cls.tmp.name) / 'classes'
-        subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', str(cls.classes), str(SRC / 'Readiness.java'), str(TEST)], check=True, capture_output=True, text=True)
+        subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', str(cls.classes), str(SRC / 'Readiness.java'), str(ONLINE_ENV), str(TEST)], check=True, capture_output=True, text=True)   # PEANUTS: OnlineEnv (gameEnv leaves online play's keys out)
 
     @classmethod
     def tearDownClass(cls):

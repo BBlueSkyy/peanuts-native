@@ -10,6 +10,7 @@
 #include "../dm.h"
 #ifdef DM_TEST_MEMORY_POSIX
 #include <errno.h>
+int dm_program_return(int index) { (void)index; return 0; }
 #include <sys/mman.h>
 #include <sys/uio.h>
 #include <unistd.h>

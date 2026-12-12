@@ -76,6 +76,14 @@ class PartialLibrary(unittest.TestCase):
     def tearDownClass(cls): cls.tmp.cleanup()
 
     def test_partial_and_full_scan_schema_columns_are_independent(self):
+        cells = [ID, 'Test', '1', '0123456789ab'] + [''] * 55
+        cells[57], cells[58] = 'partial', 'a' * 64
+        run = subprocess.run(['java', '-Dprofiles=' + '\t'.join(cells), '-cp', str(self.classes),
+                              'dev.nxnative.android.PartialShaderLibraryJvmTest', 'schema', ID], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(run.stdout.strip(), 'partial|' + 'a' * 64)
+
+    def test_legacy_cached_fork_profile_keeps_both_scan_fields(self):
         cells = [ID, 'Test', '1', '0123456789ab'] + [''] * 45
         cells[47], cells[48] = 'partial', 'a' * 64
         run = subprocess.run(['java', '-Dprofiles=' + '\t'.join(cells), '-cp', str(self.classes),
@@ -97,7 +105,7 @@ class PartialLibrary(unittest.TestCase):
         self.lib = self.work / 'pack' / 'shaders' / ('v-' + VK) / 'dmsh_vk.lib'; library(self.lib, [A, B, C], self.actual)
 
     def java(self, command='validate', partial_flag=True, expected=None, args=None):
-        cells = [ID, 'Test', '1', expected or self.expected, '0 main=0123456789abcdef0123456789abcdef'] + [''] * 42 + ['partial' if partial_flag else '']
+        cells = [ID, 'Test', '1', expected or self.expected, '0 main=0123456789abcdef0123456789abcdef'] + [''] * 52 + ['partial' if partial_flag else '']
         r = subprocess.run(['java', '-Dprofiles=' + '\t'.join(cells), '-cp', str(self.classes), 'dev.nxnative.android.PartialShaderLibraryJvmTest', command,
                             *(args or list(map(str, [self.baseline, self.full, self.lib, ID, expected or self.expected, CHAIN, VK, ABI])))], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

@@ -16,7 +16,7 @@ The NSP script's provisional profile as it was made. There is no game-specific h
 
 | Setting | Where | Why |
 |---|---|---|
-| The shaders of its Bundle 2 files, version 2 | `shader_split.py` `bnd2_resources` | the model and material shaders are whole GLSLC outputs in zlib resources of Criterion's Bundle 2 version 2, whose resources have three blocks and 0x40-byte entries ([GLSLC outputs in Criterion's Bundle 2 resources](../../../docs/reference/shaders.md#glslc-outputs-in-criterions-bundle-2-resources)) |
+| The shaders of its Bundle 2 files, version 2 | `shader_split.py` `bnd2_resources` | the model and material shaders are whole GLSLC outputs in zlib resources of Criterion's Bundle 2 version 2, whose resources have three blocks and 0x40-byte entries ([GLSLC outputs in Criterion's Bundle 2 resources](../../../peanuts-docs/reference/shaders.md#glslc-outputs-in-criterions-bundle-2-resources)) |
 | `modules main subsdk0 sdk` | [`game.tsv`](game.tsv) | `main` imports both |
 | `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | `profile_guess.py`'s hardware pool: the game sets a 3.14 GB heap in the 3.25 GB heap region |
 | `sys_resource 0x0` | `game.tsv` | the NPDM declares no system resource, so no virtual address memory |
@@ -64,7 +64,7 @@ From a new save:
 
 General changes first needed here; each applies to every game:
 
-- [GLSLC outputs in Criterion's Bundle 2 resources](../../../docs/reference/shaders.md#glslc-outputs-in-criterions-bundle-2-resources): the version 2 layout (`shader_split.py`)
+- [GLSLC outputs in Criterion's Bundle 2 resources](../../../peanuts-docs/reference/shaders.md#glslc-outputs-in-criterions-bundle-2-resources): the version 2 layout (`shader_split.py`)
 
 ## Peanuts Android experiment
 
