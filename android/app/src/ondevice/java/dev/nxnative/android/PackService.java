@@ -1536,6 +1536,12 @@ public final class PackService extends Service {
         PackEngine.setenv("DMSH_VK_WORKER", pyLib == null ? "" : "/system/bin/linker64 " + new File(PackNative.repo().getParentFile(), "python/bin/nxpack_worker").getPath());   // PEANUTS
         PackEngine.setenv("DMSH_VK_WORKERS", String.valueOf(pyLib == null ? 1 : shaderWorkers));   // PEANUTS
         PackEngine.setenv("PN_HOLD_FILE", holdFile().getPath());   // PEANUTS: the heat pause holds the tool where it is (hold, #803)
+        // Each job owns its capture inputs. Clear the previous job's process
+        // environment before applying this job and the user's explicit overrides.
+        PackEngine.setenv("DM_NVN_SHDUMP_DIR", "");
+        PackEngine.setenv("DM_GLSLC_CAPTURE", "");
+        for (java.util.Map.Entry<String, String> input : dev.peanuts.build.CapturedShaderInputs.environment(od).entrySet())
+            PackEngine.setenv(input.getKey(), input.getValue());
         // Tests: ondevice/env.txt, KEY=VALUE lines, overrides any of the above for the tools (e.g. DMSH_VK_XLATE_J=6 to compare the translator's threads)
         File envFile = new File(od, "env.txt");
         if (envFile.isFile()) for (String l : Files.readAllLines(envFile.toPath(), StandardCharsets.UTF_8)) {

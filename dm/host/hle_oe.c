@@ -357,7 +357,7 @@ HLE_FORCE("_ZN2nn2oe27GetDefaultDisplayResolutionEPiS1_", "default display resol
 }
 HLE_FORCE_BIG("_ZN2nn2oe38GetDefaultDisplayResolutionChangeEventEPNS_2os11SystemEventE", "default display resolution change event: signalled when the operation mode changes",   // PEANUTS: on the big host stack, as it logs (Resident Evil 4 crashed going to Home: the log line ran a game thread off its stack)
           void, h_oe_DefResEv, void *ev) {
-    hle_bind_system_event(ev, 0);
+    hle_bind_system_event(ev, 1);   // SDK AutoClear: one mode change is consumed by one successful wait, not reported again on every game update
     int n = atomic_load(&g_defres_n);
     for (int i = 0; i < n; i++) if (g_defres_ev[i] == ev) return;
     if (n < DEFRES_EV) { g_defres_ev[n] = ev; atomic_store(&g_defres_n, n + 1); }
