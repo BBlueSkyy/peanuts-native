@@ -6,7 +6,7 @@ Experimental Android profile for base 1.0.0 and update 1.0.3. No device boot or 
 
 ## Tested on
 
-Linux host checks only. Moto G100 (Snapdragon 870, 12 GB, Android 12) is the intended device, not a tested configuration. No Qualcomm or Turnip driver run, frame time, memory peak or gameplay claim is available. Android API 31, permanent signing and the fork's original virtual controls are retained.
+Linux host checks only. Moto G100 (Snapdragon 870, 12 GB, Android 12) is the intended device, not a tested configuration. No Qualcomm or Turnip driver run, frame time, memory peak or gameplay claim is available. Android API 31, permanent signing and the fork's original virtual controls are retained. The Android test APK workflow includes this profile and accepts pushes on `feat/samurai-jack-support`.
 
 ## Builds
 

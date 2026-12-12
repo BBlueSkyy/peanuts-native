@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/samurai-jack-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
