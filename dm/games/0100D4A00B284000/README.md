@@ -2,11 +2,11 @@
 
 ## Status
 
-Experimental Android bring-up for update 2.0.15 (v1114112) only. Not tested on a real device. The base game and this exact update are mandatory; DLC is optional. Base v0 is an input to importing the patched game, not a supported runtime version. No multiversion profile, FPS patch or driver override is supplied.
+Experimental Android profile for update 2.0.15 (v1114112) only. The owner validated Prepare and gameplay on Moto G100. Asynchronous pipeline compilation produced black terrain at approximately 21-27 FPS; disabling it restored terrain rendering in the tested area, with approximately 29 FPS reported. The base game and this exact update remain mandatory; DLC is optional. Base v0 is an import input, not a supported runtime version. This is not whole-game or cross-driver validation.
 
 ## Tested on
 
-Host verification only, on Linux x86-64. Target device: Moto G100, Snapdragon 870 / Adreno 650, Android 12. Neither the system driver nor Turnip has been tested with this profile. Boot, graphics, saves, movies, frame times, crashes and memory peak remain unmeasured. Android API 31, permanent APK signing and the fork's original virtual controls are retained.
+The attached `0100D4A00B284000-20261212-172230.log` identifies commit `dc55f349547d`, main build `2b70b1a7b478fca344ab397c5f5eb121`, Moto G100 / Adreno 650, Android SDK 31 and Turnip v26.3.0-R1-OneUI (Vulkan 1.3.354). It covers approximately 269 seconds and 8,079 frames. The owner subsequently reports correct terrain with `DM_VK_PSO_ASYNC=0`; that second test has no attached runtime log, frame-time series or independent driver report. The Qualcomm system driver, other areas, saves and movies remain unverified. Android API 31, permanent APK signing and the fork's original virtual controls are retained.
 
 ## Builds
 
@@ -30,6 +30,18 @@ The committed tables are generated metadata from the supplied global cache only,
 
 All 1,533 keys translated using unchanged shader chain `077302b21a05` and Vulkan chain `05ab4fd9e776`. All 1,857 generated modules passed `spirv-val --target-env vulkan1.3`: 1,533 base, 267 uint, 8 uint_mixed and 49 shuffle_lds variants. No shader payload, compiled library, game executable, asset or key is committed or attached to the PR.
 
+## Asynchronous pipelines
+
+The first device Prepare produced a local library with 36,319 shaders and 41,681 modules, inputs `ba87fcbe6683`, on the unchanged chains above. This is the runtime library's reported coverage, not a claim that the global-cache survey covers all material permutations.
+
+At frame 7,800 the log reports 588 graphics and 8 compute pipelines, zero creation failures, and 3,478 graphics draws skipped while pipelines compiled asynchronously. All 73 survey programs prepared successfully. Messages saying a program is not in the prewarm list or its shader parts are not cached are cache misses, not missing shaders. Skipped draws stop increasing between frames 7,500 and 7,800, which does not reconstruct earlier skipped work whose result the game retained.
+
+The existing `vka_psosync.h` rule waits for small targets (64x64, or 128x128 per layer for layered targets), storage writes and rasterizer-discard draws. Other graphics work may be skipped until its pipeline is ready. `vka_pso.c` also permits skipped asynchronous compute dispatches. Disabling PSO async turns off that worker path as well, so the A/B does not isolate one Landscape shader, weightmap, target or graphics-versus-compute pass. It establishes that asynchronous execution is unsafe in the tested scene. The log lacks the render-target lifetime and resource dependency capture needed to broaden the shared rule safely.
+
+Use the existing per-game recommendation `recommend any pso_async=off`. Without an explicit override, `Prefs.psoAsync` resolves it to false and `GameActivity` emits `DM_VK_PSO_ASYNC=0`. Other games retain their existing recommendations and defaults. Manual settings and explicit environment overrides still take precedence; existing installs with Background pipelines explicitly on must switch it off or use Back to recommended. No global renderer, shader translation, descriptors, texture formats or synchronization code is changed.
+
+The separate D24 copy warning is a real unsupported-copy path in the original log, but the owner obtained correct terrain by changing async alone. It is not treated as proof of a Landscape translation or weightmap defect, and is not modified in this change. No extraction, shader split, shader translation or executable rewrite is repeated.
+
 ## Memory
 
 The original update NPDM declares 80 MiB system resource and a 39-bit address space. Use the existing Unreal bring-up layout: 64 GiB alias reservation, 256 MiB module/front area, 256 MiB stacks and 128 MiB initial heap. This reserves virtual space; it does not commit 64 GiB of RAM. The physical application pool remains 3,285 MiB. Leave mem_used unset so the host charges actual loaded images and BSS. The layout is provisional until a device heap check. No speculative performance switch is enabled for Adreno 650.
@@ -40,7 +52,8 @@ Essential regressions cover synthetic PAK v11 global and material members stored
 
 ## Open
 
-- Run Prepare against the complete effective PAK and translate all inline materials; global-cache validation cannot establish their coverage. If host-side reproduction is needed, the additional source is exactly `RomFS/ShooterGame/Content/Paks/ShooterGame-Switch.pak` from base plus update v1114112. It is needed to replay every entry and material read, not to repeat the completed name survey. Keep it outside the repository.
-- Boot and test gameplay, saves and .bk2 movies on Moto G100; provide the resulting game log with exact driver version.
-- Measure heap requests, loaded-image charge, resident memory peak and frame times before changing runtime/performance defaults.
-- Record an actual gameplay smoke route; no fabricated smoke.tsv or device evidence is supplied. This remains a draft until those checks are available.
+- Validate the next APK's default on Moto G100 and other gameplay areas; retain Background pipelines off. A cold pipeline cache may cause compilation stalls, which are preferable to discarded work in this profile.
+- Identify the specific retained graphics/compute output using an existing render-pass/resource capture before attempting a shared asynchronous-pipeline fix. The per-game recommendation is the owner-authorized fallback, not a claim that the shared skip policy is fixed.
+- Validate saves, .bk2 movies and the Qualcomm system driver. Measure memory peak and frame times before performance tuning.
+- Preserve the local 36,319-shader library. Do not rebuild shaders for this settings change. The full PAK is needed only if a later issue requires host-side material reproduction; its exact path is `RomFS/ShooterGame/Content/Paks/ShooterGame-Switch.pak` from base plus update v1114112, kept outside the repository.
+- Record an actual gameplay smoke route; no fabricated smoke.tsv or broader device evidence is supplied. This remains a draft until the remaining checks are available.

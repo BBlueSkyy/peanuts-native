@@ -16,3 +16,5 @@ mem_reserve	0x1028000000
 mem_alias	0x1000000000
 mem_stack	0x10000000
 app_pool	0xCD500000
+# Moto G100 A/B: asynchronous pipeline skips leave black terrain; synchronous rendering restores it. README.md, Asynchronous pipelines
+recommend	any	pso_async=off
