@@ -140,6 +140,9 @@ def scene_args(g):
 def header(g):
     """the host's game_profile.h: the profile constants the host uses, as macros"""
     q = lambda s: '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    required = g.get('require_base_update', '')
+    if required and (len(g.values('require_base_update')) != 1 or not re.fullmatch(r'v[1-9][0-9]*', required) or set(g.builds()) != {required} or g.get('package') != required):
+        sys.exit(f'{g.id}: require_base_update requires exactly one build, matching package: {required}')
     mods = g.words('modules')
     vers = ', '.join('{' + q(b['main']) + ', ' + q(b['display']) + '}' for b in g.builds().values() if 'main' in b)
     pi = g.get('present_interval', 'game')   # present interval: game = as the game sets it (as on the Switch), display = one frame per display tick

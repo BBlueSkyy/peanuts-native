@@ -81,6 +81,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [AI: THE SOMNIUM FILES](010089B00D09C000/README.md) | `010089B00D09C000` | 1.0.1 | 6.4.2 | Unity 2017.4.17f1 IL2CPP | NVN |
 | [AO Tennis 2](010047000E9AA000/README.md) | `010047000E9AA000` | 1.7.0 | 8.3.0 | Big Ant Studios' engine | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [ASTLIBRA Revision](0100F8D01A06E000/README.md) | `0100F8D01A06E000` | 1.1.0 | 16.2.0 | KEIZO's own engine | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [ARK: Survival Evolved - Ultimate Survivor Edition](0100D4A00B284000/README.md) | `0100D4A00B284000` | 2.0.15 only (experimental; base required) | 18.3.7 | Unreal Engine 4.27 / FMallocBinned3 | NVN |
 | [ASTRAL CHAIN](01007300020FA000/README.md) | `01007300020FA000` | 1.0.1 | 6.4.0 | PlatinumGames' engine | NVN |
 | [AI: THE SOMNIUM FILES - nirvanA Initiative](0100713016CCC000/README.md) | `0100713016CCC000` | 1.0.2 | 13.3.5 | Unity 2020.3.30f1 IL2CPP | NVN |
 | [ANIMAL WELL](010020D01AD24000/README.md) | `010020D01AD24000` | 1.0.10 | 20.5.7 | its own (not named) | NVN |
@@ -355,6 +356,7 @@ One row per profile; the notes are each profile's `README.md`.
 | `nro_build <ver> <NRO name>=<build ID>…` | The build IDs of the NROs a version's game loads (from its RomFS, or decoded by `main` at run time), for the per-build rows of the profile's `patches.py` that name them (the rewriter keys an NRO's rewrite by its own build ID). Not part of the `build` row: the launcher's dump check and the NSP script look for every `build` module in the ExeFS. Mario Tennis Fever: `nro0`'s size gate |
 | `package` | The version the profile's tables, prewarm list and notes were made on. The NSP script packs the newest version in the folder (`-p` / `PACKAGE` picks another) |
 | `shader_versions` | Versions whose union the shader tables are (base game first). A registered version is built from the profile as it is only when all of them are in the folder; otherwise from a derived profile, with tables from the packed version alone |
+| `require_base_update` | Exact update package (for example `v1114112`); requires both base and that update, exactly one matching `build` and `package`. Android Prepare, resumed jobs and Play refuse other builds even with Build anyway. DLC remains optional. |
 | `shader_scan full` | Fork Android Prepare policy. `android/app/build.gradle` reads it through `fullScanConfigOf`; `dm/peanuts/reuse/full_scan.py` supplies its identity. Prepare scans the installed version into private tables instead of restricting it to the shipped survey. This does not certify a complete `shader_files.tsv` inventory or runtime shader coverage. |
 | `modules` | Code modules rewritten and loaded, in load order. `rtld` is replaced by the host |
 | `romfs_marker` | A path that must exist in the RomFS; empty checks the directory itself for a program without a data section (ANIMAL WELL) |

@@ -720,12 +720,13 @@ public final class GameSheet {
         explain(up, () -> {
             if (probing != null) { show(start("update", "update", "Update", "Reading the update you picked: its version decides what the build makes, so Build waits "
                     + "for it.", probing.getName()), keys(yKey(), new String[] {"B", "Back"})); return; }
-            String text = (chosenUpdate == null ? (title.updates.isEmpty() ? "No update was found for this game. The base builds on its own." : "No update goes in, as you chose. Choose has the ones found.")
+            String text = (!title.requiredBaseUpdate.isEmpty() ? "The base game and exact update " + title.requiredBaseUpdate + " are required. DLC is optional."
+                    : chosenUpdate == null ? (title.updates.isEmpty() ? "No update was found for this game. The base builds on its own." : "No update goes in, as you chose. Choose has the ones found.")
                     : updateGone ? chosenUpdate.file.getName() + " is no longer where the app found it. Pick it again."
                     : (newest != null && chosenUpdate.version == newest.version ? "The newest update found in your folders." : "The update you picked."))
                     + (again ? " The game's .nup holds " + (inside(title) == 0 ? "no update" : "update " + versionWords(inside(title))) + " now: " + upLine + "." : "") + (title.supportedBuilds.isEmpty() ? ""
                     : " This app version builds " + supportedShortText() + "." + (vs == LibraryScanner.VersionState.SUPPORTED_OTHER ? " Its first build is slower: it looks at every shader."
-                    : vs == LibraryScanner.VersionState.UNSUPPORTED ? " " + (out ? "Choose" : "Choose another") + " has the others found and No update, or Build anyway below tries this one." : ""));
+                    : vs == LibraryScanner.VersionState.UNSUPPORTED && title.requiredBaseUpdate.isEmpty() ? " " + (out ? "Choose" : "Choose another") + " has the others found and No update, or Build anyway below tries this one." : ""));
             show(start("update", "update", "Update " + upValue, text, chosenUpdate == null ? null : chosenUpdate.file.getName()), keys(building ? null : new String[] {"A", chosenUpdate == null ? "Choose" : "Choose another"},
                     yKey(), new String[] {"B", "Back"}));
         });
@@ -1126,7 +1127,7 @@ public final class GameSheet {
     // ---- The quiet ways, each with its reason ----
 
     private void quiet(boolean building, boolean nupBase) {
-        boolean unsupported = chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED && !fileGone();
+        boolean unsupported = title.requiredBaseUpdate.isEmpty() && chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED && !fileGone();
         boolean any = unsupported && !building && probing == null || nupBase || PackImportUi.offered(title);
         if (!any) return;
         section("More ways");
@@ -1421,6 +1422,8 @@ public final class GameSheet {
      */
     private void startBuild() {
         if (title == null || probing != null) return;   // probing: the picked update is still being read, and its version decides the request
+        String requirement = requiredUpdateProblem(title, chosenUpdate);
+        if (requirement != null) { Toasts.makeText(a, requirement, Toast.LENGTH_LONG).show(); return; }
         if (chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED) {
             PUi.confirmDanger(a, "Build anyway?", "Version " + versionText(chosenUpdate != null ? chosenUpdate.version : LibraryScanner.baseVersion(title))
                             + " is untested. This app version supports " + supportedShortText() + ". The build goes on without that check, so the game may not start, "
@@ -1430,6 +1433,7 @@ public final class GameSheet {
     }
 
     private void doStartBuild(boolean anyway) {
+        if (!title.requiredBaseUpdate.isEmpty()) anyway = false;
         View anchor = box != null ? box : a.getWindow().getDecorView();
         Library lib = Library.now();
         if (lib == null) return;
@@ -1598,10 +1602,18 @@ public final class GameSheet {
      * profile's builds. The same rule as {@link #chosenVersionState}, from the stored choices.
      */
     static boolean wouldAsk(Activity a, LibraryScanner.Title t) {
+        if (!t.requiredBaseUpdate.isEmpty()) return false;
         if (t.supportedBuilds.isEmpty()) return false;
         LibraryScanner.Source chosen = storedUpdate(a, t);
         long have = chosen != null ? chosen.version : LibraryScanner.baseVersion(t);
         return !t.supportedBuilds.containsKey(have);
+    }
+
+    static String requiredUpdateProblem(LibraryScanner.Title t, LibraryScanner.Source update) {
+        if (t.requiredBaseUpdate.isEmpty()) return null;
+        long have = update != null ? update.version : LibraryScanner.baseVersion(t);
+        if (t.requiredBaseUpdate.equals("v" + have)) return null;
+        return "Requires the base game and update " + t.requiredBaseUpdate + ". Choose that update before building. DLC is optional.";
     }
 
     private static String versionText(long v) { return v == 0 ? "v0" : (v & 0xFFFF) == 0 ? "v" + (v >> 16) : "v" + v; }

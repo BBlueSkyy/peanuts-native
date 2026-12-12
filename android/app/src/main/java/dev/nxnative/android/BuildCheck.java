@@ -181,6 +181,13 @@ final class BuildCheck {
      * (not only the first that differs), so detail lists all of them: "main: pack e25c90c1c1366388, game a1dd7480bca7b6e8 (update/458752/exefs/main)"
      */
     static Result build(Pack p, File game) {
+        Profile policy = Profile.of(p.titleId);
+        if (policy != null && !policy.requiredBaseUpdate.isEmpty()) {
+            DumpLayout.Found required = DumpLayout.find(game, false);
+            if (required.error != null || !p.version.equals(String.valueOf(required.version)))
+                return new Result(Kind.UNSUPPORTED, required.error != null ? required.error
+                        : "Prepare again with the required base game and update.", "Required: " + policy.requiredBaseUpdate);
+        }
         Map<String, String> want = builds(p);
         if (want.isEmpty()) return OK;   // a pack from before the build rows: nothing to compare
         String name = p.name.isEmpty() ? p.titleId : p.name;
