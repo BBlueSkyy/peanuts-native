@@ -61,6 +61,7 @@ One row per profile; the notes are each profile's `README.md`.
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
 | [BioShock Remastered](0100AD10102B2000/README.md) | `0100AD10102B2000` | 1.0.2 | 9 | Unreal Engine 3 | NVN <!-- PEANUTS: Moto G100 gameplay and saving reported; 60 FPS experimental --> |
+| [DOOM (2016)](0100416004C00000/README.md) | `0100416004C00000` | 1.4.1 only (experimental) | 6.4.0 | id Tech 6 | NVN; full Prepare; Android untested |
 | [Gas Guzzlers Extreme](0100366013DA8000/README.md) | `0100366013DA8000` | 1.8.0.210801 / 1.8.0.210919 | Not recorded | Not identified | NVN; full Prepare |
 | [Samurai Jack: Battle Through Time](01006C600E46E000/README.md) | `01006C600E46E000` | 1.0.0 / 1.0.3 | 7.3.0 / 8.3.3 | Unreal Engine 4 | Experimental Android profile; full Prepare |
 | [Constance](010030B01DC52000/README.md) | `010030B01DC52000` | 1.0.3 / 1.1.2.18259 | 20.5.27 | Unity 6000.0.61f1 IL2CPP | NVN |

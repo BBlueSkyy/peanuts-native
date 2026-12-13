@@ -204,7 +204,7 @@ SWITCH_BINDING = [
     ('present_snap', '', {'what': "present snapshots by default (the Apple launchers' Frame buffering)", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
      'why': "the default of a player setting (the Apple launcher's DM_PRESENT_SNAP, Frame buffering: up to one frame more display latency for a game that may run a frame ahead): a trade-off, not a fault of the host, so no default serves every game; the Metal hosts only (nvn_mtl.m mtl_snap_on), the Vulkan replay does not read it"}),
     ('pso_protect_outputs', '', {'what': 'preserve MRT, depth/stencil and first attachment-frame draws while graphics pipelines compile asynchronously', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
-     'why': 'generic structural policy in vka_draw.c; ARK owner validated commit 29bbe85511d6 on Moto G100 with both async paths enabled; other profiles remain opted out',
+     'why': 'generic structural policy in vka_draw.c; ARK owner validated commit 29bbe85511d6 on Moto G100 with both async paths enabled; DOOM experimental opt-in awaits device validation; other profiles remain opted out',
      'blocked': 'cross-game device validation required before enabling globally'}),
     ('pso_mtl4', '', {'what': "MTL4Compiler pipelines on iOS by default, and the offline pipeline archive and pulling libraries in the game's IPA", 'now': 'game', 'goal': 'game', 'purpose': 'shaders',
      'why': "the default of a player setting (the Apple launcher's DM_PSO_MTL4, Metal 4 pipelines: a pipeline archive kept, more memory; about 850 MB more for Breath of the Wild with the prebuild) and what build_ipa.sh packs into that game's app: a per-game memory and app-size choice on an iPhone, already the default on the Mac; the Vulkan replay does not read it"}),
