@@ -235,6 +235,59 @@ class StorageWriteTracking(unittest.TestCase):
             words[:5] = [0x07230203, 0x10300, 0, 256, 0]
             self.assertEqual(self.scan(words)[0], 0)
 
+    def test_descriptor_writer_call_signatures_including_inc_files(self):
+        cc = shutil.which('cc') or shutil.which('clang')
+        if not cc:
+            self.skipTest('C compiler unavailable')
+        draw = (VKA / 'vka_draw.c').read_text()
+        prelude = r"""
+#include <stdint.h>
+#include <stddef.h>
+#define VKA_NSTAGE 8
+#define VK_PIPELINE_BIND_POINT_GRAPHICS 0
+#define VK_PIPELINE_BIND_POINT_COMPUTE 1
+typedef int VkPipelineBindPoint;
+typedef struct { int unused; } vka_shader;
+typedef struct { int unused; } vka_res;
+typedef struct { int unused; } vka_layout;
+typedef struct { int unused; } c0_at;
+typedef struct { struct { uint32_t dispatch[3]; } b; } vka_dstate;
+typedef struct { uint64_t ind; } p_dispatch;
+static struct { vka_res *r[8]; int pool[8]; } g_wk;
+"""
+        definitions, probes, seen = [], [], set()
+        for name in ('stage_writes', 'bind_sets'):
+            signature = re.search(r'^static int ' + name + r'\([^{}]+\) \{', draw, re.M).group()
+            definitions.append(signature + ' return 0; }')
+            calls = []
+            for path in sorted(VKA.iterdir()):
+                if path.suffix not in ('.c', '.h', '.inc'):
+                    continue
+                text = path.read_text()
+                for match in re.finditer(r'\b' + name + r'\s*\(', text):
+                    prefix = text[text.rfind('\n', 0, match.start()) + 1:match.start()]
+                    if re.search(r'\bstatic int\s+$', prefix):
+                        continue
+                    start = text.index('(', match.start()); end = start + 1; depth = 1
+                    while depth:
+                        depth += (text[end] == '(') - (text[end] == ')'); end += 1
+                    calls.append('(void)' + text[match.start():end] + ';')
+                    seen.add(path.name)
+            self.assertGreaterEqual(len(calls), 2)
+            c0 = 'c0_at *c0 = NULL;' if name == 'stage_writes' else 'c0_at c0 = {0};'
+            probes.append('void probe_' + name + '(void) { vka_dstate *d = NULL; '
+                          'vka_shader *s = NULL, *cs = NULL, *sh[8] = {0}; vka_res *r = NULL; '
+                          'vka_layout lay = {0}; p_dispatch *dp = NULL; int st = 0, n = 0, pool = 0; '
+                          'const uint32_t *groups = NULL; ' + c0 + '\n' + '\n'.join(calls) + '\n}')
+        self.assertIn('vka_memu_draw.inc', seen)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'callers.c'
+            path.write_text(prelude + '\n'.join(definitions + probes))
+            result = subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', '-Werror',
+                                     '-Wno-unused-parameter', '-Wno-unused-variable',
+                                     '-fsyntax-only', str(path)], text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_native_image_layout_assertion(self):
         cc = shutil.which('cc') or shutil.which('clang')
         if not cc:
