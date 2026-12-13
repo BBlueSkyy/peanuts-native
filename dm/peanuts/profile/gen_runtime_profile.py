@@ -60,8 +60,9 @@ SCALAR = {
     'AUDIO_CLOCK_OWN': ('audio_clock_own', 'int'),   # PEANUTS: peanuts.c peanuts_tick, the audio follower (game.tsv audio_clock own)
     'DEPTH_MODE': ('depth_mode', 'int'),   # PEANUTS: vka_pso.c pcl_open (game.tsv depth_mode: 0 not set, 1 gl, 2 zero)
     'MEM_FILEBACK': ('mem_fileback', 'int'),   # vka_mem.c fb_kinds (game.tsv mem_fileback)
-    'SB_UNBOUNDED_OFF': ('sb_unbounded_off', 'int'),   # vka_draw.c: sb_unbounded off selects declared buffer sizes
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
+    'PSO_PROTECT_OUTPUTS': ('pso_protect_outputs', 'int'),   # vka_draw.c producer_on (profile opt-in)
+    'SB_UNBOUNDED_OFF': ('sb_unbounded_off', 'int'),   # vka_draw.c: sb_unbounded off selects declared buffer sizes
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (hle_nvn.c nvn_api)
@@ -106,6 +107,7 @@ LAYOUT = [
     ('depth_mode', 'u32'),   # PEANUTS
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
+    ('pso_protect_outputs', 'u32'),
     ('sb_unbounded_off', 'u32'),
 ]
 

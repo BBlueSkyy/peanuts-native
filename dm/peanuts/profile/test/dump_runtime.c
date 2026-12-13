@@ -72,8 +72,9 @@ int main(int argc, char **argv) {
     printf("audio_clock_own=%d\n", (int)p->audio_clock_own);
     printf("depth_mode=%d\n", (int)p->depth_mode);
     printf("mem_fileback=%d\n", (int)p->mem_fileback);
-    printf("sb_unbounded_off=%d\n", (int)p->sb_unbounded_off);
     printf("pool_giveback_async=%d\n", (int)p->pool_giveback_async);
+    printf("pso_protect_outputs=%d\n", (int)p->pso_protect_outputs);
+    printf("sb_unbounded_off=%d\n", (int)p->sb_unbounded_off);
 // END GENERATED: scalar-dump
     for (int i = 0; i < (int)p->nmod; i++) printf("modules[%d]=%s\n", i, p->modules[i]);
     for (int i = 0; i < (int)p->ndisplay_versions; i++) printf("display_versions[%d]=%s,%s\n", i, p->display_versions[i].build, p->display_versions[i].ver);
