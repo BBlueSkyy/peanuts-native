@@ -47,21 +47,27 @@ final class PackFind {
      * picked, app: the picked pack folder and the app's packs/&lt;id&gt; (null: none). root: the storage volume's root (volumeRoot), never searched above
      */
     static List<File> candidates(File picked, File app, File game, String id, File root) {
+        return candidates(picked, app, game, id, root, false);
+    }
+
+    // Experimental builds never discover stable legacy packs automatically.
+    static List<File> candidates(File picked, File app, File game, String id, File root, boolean experimental) {
+        String work = id + (experimental ? "-experimental-work" : "-work");
         Set<File> c = new LinkedHashSet<>();
         if (picked != null) c.add(picked.getAbsoluteFile());
         if (app != null) c.add(app.getAbsoluteFile());
         game = game.getAbsoluteFile();
-        File old = Pack.find(game, id);   // the places of before (beside and inside the game) keep their place in the order
+        File old = experimental ? null : Pack.find(game, id);   // legacy paths are stable-only
         if (old != null) c.add(old.getAbsoluteFile());
         if (game.isDirectory()) {
-            c.add(new File(game, "android-pack"));
-            addWork(c, new File(game, id + "-work"));
+            if (!experimental) c.add(new File(game, "android-pack"));
+            addWork(c, new File(game, work));
         }
         File dir = game.isDirectory() ? game : game.getParentFile();
         File top = root == null ? null : root.getAbsoluteFile();
         for (int level = 0; dir != null && level <= LEVELS; level++) {
-            addWork(c, new File(dir, id + "-work"));
-            c.add(new File(dir, "android-pack"));
+            addWork(c, new File(dir, work));
+            if (!experimental) c.add(new File(dir, "android-pack"));
             if (dir.equals(top)) break;
             dir = dir.getParentFile();
         }

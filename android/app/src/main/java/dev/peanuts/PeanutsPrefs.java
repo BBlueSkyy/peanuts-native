@@ -164,7 +164,8 @@ public final class PeanutsPrefs {
 
     public static File buildGameDir(String root, String titleId) {
         if (root == null || root.isEmpty() || !validTitleId(titleId)) return null;
-        return new File(root, titleId.toUpperCase(Locale.ROOT));
+        File channelRoot = "dev.nxnative.android.peanutsexperimental".equals(dev.nxnative.android.BuildConfig.APPLICATION_ID) ? new File(root, "Peanuts-Experimental") : new File(root);
+        return new File(channelRoot, titleId.toUpperCase(Locale.ROOT));
     }
 
     public static List<File> buildGameDirs(Context c, String titleId) {

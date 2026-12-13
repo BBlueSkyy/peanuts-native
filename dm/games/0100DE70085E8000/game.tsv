@@ -1,0 +1,27 @@
+# PEANUTS: experimental Outlast 2 v1.0.0; device validation pending.
+title_id	0100DE70085E8000
+program_id	0100DE70085E8000
+name	Outlast 2
+ipa	Outlast2.ipa
+app_category	public.app-category.games
+
+# Original ARM64 ExeFS; physics NROs are collected by registration hash.
+build	v0	1.0.0	main=f18acda7a11cb2875beda73d69d915a1	subsdk0=d367871ea581edfb44fe7f9b934487de	sdk=9f834fc45b7849a9472b28f7167698f1
+package	v0
+shader_versions	v0
+modules	main subsdk0 sdk
+romfs_marker	OLGame/CookedSwitch/Startup.xxx
+zip_store	.bin:.xxx:.tfc:.wem:.bnk:.mp4:.metallib
+
+# NPDM system resource = 16 MiB; main never imports SetHeapSize.
+# SDK 4.4.1 reserves a 1 GiB alias node area and aligns large VAM ranges to 1 GiB.
+# Leave a full application pool plus alignment and guards in the remaining range.
+mem_reserve	0x168000000
+mem_alias	0x140000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+
+shader_groups	/OLGame/=olgame
+shader_note	Outlast 2 UE3 inline LZ4 shaders (partial sample; full scan during Prepare)
+shader_coverage	partial

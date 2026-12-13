@@ -36,6 +36,10 @@ jobs:
           cache-dependency-path: .github/requirements/lint.txt
       - name: Install the packages the tools import
         run: python -m pip install -r .github/requirements/lint.txt
+      - name: Install the movie decoder test dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvpx-dev
       - name: Tests (peanuts/tests)
         run: |
           fail=0

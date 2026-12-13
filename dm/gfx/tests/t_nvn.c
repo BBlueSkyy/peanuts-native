@@ -290,6 +290,39 @@ int main(void) {
     NVNcommandBuffer cb; P(nvnCommandBufferInitialize)(&cb, &dev);
     NVNmemoryPoolBuilder cpb; P(nvnMemoryPoolBuilderSetDefaults)(&cpb); P(nvnMemoryPoolBuilderSetStorage)(&cpb, g_cmdmem, sizeof g_cmdmem);
     P(nvnMemoryPoolInitialize)(&g_cmdpool, &cpb);
+    // SDK 4's control-only initial descriptor state must not call into a command
+    // allocator that the engine has not constructed yet.
+    {
+        NVNcommandBuffer c4;
+        NVNtexturePool tp;
+        NVNsamplerPool sp;
+        uint8_t ctl[128];
+        int old_calls = g_cb_calls;
+        size_t old_off = g_cmdoff;
+        P(nvnCommandBufferInitialize)(&c4, &dev);
+        P(nvnCommandBufferSetMemoryCallback)(&c4, mem_cb);
+        P(nvnCommandBufferAddControlMemory)(&c4, ctl, sizeof ctl);
+        P(nvnCommandBufferBeginRecording)(&c4);
+        EXPECT("SDK 5 does not defer pool state", 0, cmd_defer_initial_pool(CB(&c4), OP_SET_TEX_POOL, (const dpool_t *)&tp, 5));
+        EXPECT("SDK 4 defers initial texture pool", 1, cmd_defer_initial_pool(CB(&c4), OP_SET_TEX_POOL, (const dpool_t *)&tp, 4));
+        EXPECT("SDK 4 defers initial sampler pool", 1, cmd_defer_initial_pool(CB(&c4), OP_SET_SAMP_POOL, (const dpool_t *)&sp, 4));
+        EXPECT("no callback during initial pool state", old_calls, g_cb_calls);
+        P(nvnCommandBufferSetScissor)(&c4, 1, 2, 3, 4);
+        NVNcommandHandle h4 = P(nvnCommandBufferEndRecording)(&c4);
+        EXPECT("callback after the state prefix", old_calls + 1, g_cb_calls);
+        const uint8_t *r4 = (const uint8_t *)(uintptr_t)h4;
+        EXPECT("initial texture pool opcode", OP_SET_TEX_POOL, ((const op_hdr *)r4)->op);
+        EXPECT("initial texture pool pointer", (uintptr_t)&tp, (uintptr_t)((const p_set_pool *)(r4 + 8))->pool);
+        EXPECT("initial sampler pool opcode", OP_SET_SAMP_POOL, ((const op_hdr *)(r4 + 16))->op);
+        EXPECT("initial sampler pool pointer", (uintptr_t)&sp, (uintptr_t)((const p_set_pool *)(r4 + 24))->pool);
+        EXPECT("state prefix precedes scissor", OP_SCISSOR, ((const op_hdr *)(r4 + 32))->op);
+        EXPECT("end follows all three records", OP_END, ((const op_hdr *)(r4 + 56))->op);
+        EXPECT("initial prefix included in used bytes", 64, P(nvnCommandBufferGetCommandMemoryUsed)(&c4));
+        EXPECT("pending state drained", 0, CB(&c4)->initial_pool_count);
+        P(nvnCommandBufferFinalize)(&c4);
+        g_cb_calls = old_calls;
+        g_cmdoff = old_off;
+    }
     P(nvnCommandBufferSetMemoryCallback)(&cb, mem_cb); P(nvnCommandBufferSetMemoryCallbackData)(&cb, NULL);
     NVNeventBuilder eb; NVNevent ev; P(nvnEventBuilderSetDefaults)(&eb); P(nvnEventBuilderSetStorage)(&eb, &pool, 0x1000);
     P(nvnEventInitialize)(&ev, &eb);
