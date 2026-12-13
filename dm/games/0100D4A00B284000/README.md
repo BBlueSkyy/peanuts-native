@@ -54,6 +54,14 @@ The refinement retains every protection rule. A bounded replay look-ahead queues
 
 A foreground takeover now remains pending until its compilation finishes, preventing the optimizer/prefetch idle check from treating that compile as absent. Long-frame kept-result accounting includes output protection, which the old counter omitted. Local tests check these scheduling/recording invariants; reduced stuttering is not yet measured on the phone. The final APK restores ordinary enabled async/prefetch defaults without manual diagnostic variables. Existing explicit user overrides remain effective.
 
+### Selective storage-buffer range default
+
+The owner validated commit `620a6bd9a284` on Moto G100, reporting smoother gameplay with the terrain correction preserved. The owner then observed additional performance improvement with `DM_VK_SB_UNBOUNDED=0` and explicitly requested that default for ARK. No quantified FPS/frame-time comparison, new capture or broad visual coverage accompanied this observation.
+
+The profile now selects `sb_unbounded off`, using the same reusable profile mechanism as Team Sonic Racing's PR #24. It changes the default at the existing descriptor-range decision; explicit environment overrides still win. Only ARK opts in on this branch. Other game profiles keep their previous behavior. Critical-output protection, graphics/compute async, pipeline anticipation, launcher completion, the exact mandatory update and existing packs remain unchanged.
+
+This is a selective performance/compatibility exception, not a generic storage-buffer fix. Declared ranges can restrict legitimate accesses beyond the declared size (reads can become zero, writes can be discarded); there is no proof that every ARK shader avoids those accesses. Tests cover actual descriptor selection, explicit overrides, zero-size full-range behavior, device limits, virtual-pool windows and unplaced buffers, and compare generic/per-title profile fields. They do not replace gameplay checks of terrain, shadows, particles and streaming. Retire this exception only when a core solution preserves legitimate larger accesses and matches the validated bounded-mode frame times with broader graphical regression coverage. No shader extraction, translation or new Prepare is required.
+
 ## Memory
 
 The original update NPDM declares 80 MiB system resource and a 39-bit address space. Use the existing Unreal bring-up layout: 64 GiB alias reservation, 256 MiB module/front area, 256 MiB stacks and 128 MiB initial heap. This reserves virtual space; it does not commit 64 GiB of RAM. The physical application pool remains 3,285 MiB. Leave mem_used unset so the host charges actual loaded images and BSS. The layout is provisional until a device heap check. No speculative performance switch is enabled for Adreno 650.

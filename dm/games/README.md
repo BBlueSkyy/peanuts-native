@@ -472,6 +472,10 @@ One row per profile; the notes are each profile's `README.md`.
 | `shader_groups`, `shader_note` | `shader_split.py` source groups and the map header note (Engage: `engine` for `data.unity3d` and `Resources/`, `assets` for the Addressables bundles). PEANUTS: the note of a game that draws through the Vulkan or OpenGL layer says "no NVN shaders" (Hades, Balatro), and `scripts/pack_android.py` reads those words: a split that finds no shader stops the pack unless the note has them or the profile has a `vk_capture.tsv` or `gl_capture.tsv` (`no_nvn_shaders`) |
 | `capture_keys` | PEANUTS: Android only. The buttons the build's run-time shader capture boot presses, in the host's `DM_KEYS` form (`8:A*45/3` = A every 3 s from 8 s on, 45 times). That boot starts on an empty save: a game that then waits for a button before it compiles its shaders gets none without it (Crash Team Racing Nitro-Fueled: Language Select). Button steps only; absent means no input. |
 
+### Storage-buffer ranges (Android)
+
+`sb_unbounded on|off` selects the default of `DM_VK_SB_UNBOUNDED`. Omitted means on, preserving the official full placed-buffer range. `off` uses declared sizes; a zero declared size still uses the placed range. An explicit environment value wins. Use only after title/device validation: buffers intentionally accessed beyond their declared sizes may need the official behavior. This host default does not change pack or shader inputs.
+
 ### Conservative graphics outputs (Android)
 
 `pso_protect_outputs on|off` selects the host default for preserving critical graphics outputs while pipelines compile asynchronously. Omitted means off. The implementation is generic; opt in only after device validation. `DM_VK_PSO_PROTECT_OUTPUTS` explicitly overrides it. This host setting does not alter the pack or shader chain. See [output protection](../../peanuts-docs/reference/rendering.md#conservative-output-protection).

@@ -110,6 +110,7 @@ typedef struct {
     uint32_t mem_fileback;   // game.tsv mem_fileback on (vka_mem.c fb_kinds)
     uint32_t pool_giveback_async;   // game.tsv pool_giveback async (vka_mem.c giveback_async)
     uint32_t pso_protect_outputs;
+    uint32_t sb_unbounded_off;
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

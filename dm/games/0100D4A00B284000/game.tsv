@@ -18,3 +18,5 @@ mem_stack	0x10000000
 app_pool	0xCD500000
 # Validated on Moto G100: preserve critical outputs while both pipeline workers remain enabled.
 pso_protect_outputs	on
+# Owner reports additional performance improvement on Moto G100 with declared SSBO ranges (README.md).
+sb_unbounded	off
