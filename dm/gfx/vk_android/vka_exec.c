@@ -16,6 +16,7 @@
 #include "vka_skipwarn.h"
 #include "vka_warmnote.h"   // PEANUTS
 #include "vka_rcgpu.h"   // PEANUTS: DM_VK_RC_GPU
+#include "vka_oq_dead.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -151,7 +152,7 @@ void mtl_set_frame(uint64_t f) {
         if (f0) VLOG("replay up to frame %llu: per frame %.0f draws, %.0f render passes, %.0f clears / copies (%.0f in a pass), %.0f barriers (%.0f full, %.0f scoped), %.0f inline uniform updates, %.1f submissions (%.1f parts); recording %.2f ms a frame (%.2f us a draw)",   // PEANUTS: report both full and scoped barriers
                      (unsigned long long)f, (g_stat_draws - d0) / n, (vka_n_rp - rp0) / n, (g_stat_ops - o0) / n, (g_n_pclear - pc0) / n, (vka_n_bar + vka_n_sbar - b0 - sb0) / n, (vka_n_bar - b0) / n, (vka_n_sbar - sb0) / n, (g_n_ub - ub0) / n, (g_n_sub - s0) / n, (g_n_sub - s0 + g_n_chunks - ch0) / n, (g_rec_ns - r0) / n / 1e6,
                      g_stat_draws > d0 ? (g_rec_ns - r0) / 1e3 / (double)(g_stat_draws - d0) : 0.0);
-        { char pb[600]; void vka_draw_prof(char *b, size_t n, double draws); vka_draw_prof(pb, sizeof pb, (double)(g_stat_draws - d0)); if (pb[0]) VLOG("draw path per draw (us): %s", pb);
+        { char pb[800]; void vka_draw_prof(char *b, size_t n, double draws); vka_draw_prof(pb, sizeof pb, (double)(g_stat_draws - d0)); if (pb[0]) VLOG("draw path per draw (us): %s", pb);
           vka_enc_stats(pb, sizeof pb, n); if (pb[0]) VLOG("%s", pb);
           vka_floor_stats(pb, sizeof pb); if (pb[0]) VLOG("%s", pb);
           vka_rp_bar_stats(pb, sizeof pb, n); if (pb[0]) VLOG("%s", pb);
@@ -227,6 +228,10 @@ enum { OQ_N = 16384, OQ_RB = 256 };   // queries in the ring; results read at a 
 static struct { VkQueryPool pool; int precise; PFN_vkResetQueryPool hreset; PFN_vkGetQueryPoolResults get; } OQ;   // PEANUTS: begin and end through vk (the encoder's query opcodes, #263)
 static int g_oq = -1;                           // 1 counted; 0 the constant 1 (DM_VK_OCCLUSION=0, no device, no host query reset or no pool); -1 not decided yet
 static int g_oq_count, g_oq_fresh, g_oq_open;   // counting began at a reset or first report; a new baseline since the last report; a query is active in the open pass
+static int g_oq_dead;   // the next samples reset is proven to precede every possible report
+static uint64_t g_oqs_dead;
+int vka_oq_dead_epoch(void) { return g_oq == 1 && g_oq_count && g_oq_dead; }
+void vka_oq_dead_note(void) { g_oqs_dead++; }
 static uint32_t g_oq_lost;                      // draws of the segment that count 1 sample each (no query, or skipped by the replay)
 static uint64_t g_oq_head, g_oq_seg0;           // the next query's sequence number; the segment's first
 static _Atomic uint64_t g_oq_ready;             // queries below it are reset and may begin (the completion thread moves it on)
@@ -356,7 +361,7 @@ static void oq_flush(void) {
     }
 }
 static void oq_stats(char *b, size_t n, double frames) {   // every 300 frames with the replay statistics (no line while the game resets and reports none)
-    static uint64_t r0, p0, c0, q0, f0, s0, u0, z0, y0;
+    static uint64_t r0, p0, c0, q0, f0, s0, u0, z0, y0, d0;
     uint64_t un = atomic_load(&g_oqs_unav), ze = atomic_load(&g_oqs_zero);
     b[0] = 0;
     if (frames > 0 && (g_oqs_reset != r0 || g_oqs_rep != p0)) {
@@ -364,11 +369,12 @@ static void oq_stats(char *b, size_t n, double frames) {   // every 300 frames w
                                 (g_oqs_reset - r0) / frames, (g_oqs_rep - p0) / frames);
         else snprintf(b, n, "occlusion queries per frame (counted, %s): %.1f samples-passed resets, %.1f reports (%.1f written 1: without the GPU; %.1f counted read 0 samples), "
                       "%.1f queries begun, %.1f draws counted 1 without a query (%.1f with the ring full, %.1f skipped by the replay), %.1f results not available after their fence (counted 1); "
-                      "queries in flight up to %llu of %d; %.1f passes out of tile memory for a query (DM_VK_OQ_SYSMEM)",
+                      "queries in flight up to %llu of %d; %.1f passes out of tile memory for a query (DM_VK_OQ_SYSMEM); %.1f no-output draws elided in proven unread epochs (DM_VK_OQ_DEAD)",
                       OQ.precise ? "precise" : "not precise", (g_oqs_reset - r0) / frames, (g_oqs_rep - p0) / frames, (g_oqs_const - c0) / frames, (ze - z0) / frames, (g_oqs_q - q0) / frames,
-                      (g_oqs_full - f0 + g_oqs_skip - s0) / frames, (g_oqs_full - f0) / frames, (g_oqs_skip - s0) / frames, (un - u0) / frames, (unsigned long long)g_oqs_fly, OQ_N, (g_oqs_sys - y0) / frames);
+                      (g_oqs_full - f0 + g_oqs_skip - s0) / frames, (g_oqs_full - f0) / frames, (g_oqs_skip - s0) / frames, (un - u0) / frames, (unsigned long long)g_oqs_fly, OQ_N, (g_oqs_sys - y0) / frames, (g_oqs_dead - d0) / frames);
     }
     r0 = g_oqs_reset; p0 = g_oqs_rep; c0 = g_oqs_const; q0 = g_oqs_q; f0 = g_oqs_full; s0 = g_oqs_skip; u0 = un; z0 = ze; y0 = g_oqs_sys; g_oqs_fly = 0;
+    d0 = g_oqs_dead;
 }
 uint64_t guest_ns(void);
 // Counter timestamps by segment (the default for every game, nvn_gpu_ts.h; the profile's gpu_timestamps forces either way, DM_NVN_GPU_TS=segment / submission wins), as nvn_mtl.m's: a timestamp report also writes a GPU
@@ -2069,7 +2075,13 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
             else if (rcg_on()) rcg_cond(rc);   // PEANUTS: DM_VK_RC_GPU
             else { uint64_t x, y; int known = rc_known(rc->addr, &x) && rc_known(rc->addr + 16, &y); S.rc_skip = known && (rc->mode ? x == y : x != y); }
             break; }
-        case OP_RESET_COUNTER: { uint64_t t; memcpy(&t, a, 8); if (t == NVN_COUNTER_TYPE_SAMPLES_PASSED) oq_reset(); break; }
+        case OP_RESET_COUNTER: { uint64_t t; memcpy(&t, a, 8);
+            g_oq_dead = 0;
+            if (t == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
+                oq_reset();
+                if (VKA_ENV("DM_VK_OQ_DEAD", 0)) g_oq_dead = vka_oq_overwritten(p + h.size, 32768);
+            }
+            break; }
         case OP_CLEAR_BUF: mdx_write(); if (g_cb) { const p_clear_buf *cb = a; vka_rw_pre(g_cb); buf_fill(cb->addr, cb->size, cb->value); vka_barrier(g_cb); vka_rw_point(g_cb, 'f', 0, cb->value, cb->addr); } break;
         case OP_COPY_B2B: mdx_write(); if (g_cb) { uint64_t s_, d, n; memcpy(&s_, a, 8); memcpy(&d, (const uint8_t *)a + 8, 8); memcpy(&n, (const uint8_t *)a + 16, 8); vka_rw_pre(g_cb); buf_copy(s_, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'c', 0, s_, d); } break;
         case OP_UPDATE_UB: mdx_write(); g_n_ub++; if (g_cb) { uint64_t d, n; memcpy(&d, a, 8); memcpy(&n, (const uint8_t *)a + 8, 8); if (!n) break; /* PEANUTS */ if (!vka_rp_ub_defer(d, n, (const uint8_t *)a + 16)) { vka_rp_end(); vka_ub_flush(); vka_disp_settle(g_cb); /* PEANUTS: flush outside-pass UBs and settle dispatches before fallback */ vka_rw_pre(g_cb); buf_update((const uint8_t *)a + 16, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'u', 0, n, d); } } break;

@@ -27,3 +27,7 @@ shader_note	DOOM shaders
 
 # Keep atlas/depth producers while both pipeline compilers remain asynchronous (README.md).
 pso_protect_outputs	on
+
+option	DM_VK_OQ_DEAD	Reduce unused visibility work	Avoids work whose visibility result is proven unused, preserving visible surfaces and shadows. Restart the game to apply.	restart
+# Performance review / Desm0nt comparison in README.md: bounded unread-epoch proof.
+recommend	any	option.DM_VK_OQ_DEAD=on

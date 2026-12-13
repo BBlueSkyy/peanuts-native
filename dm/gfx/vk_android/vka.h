@@ -797,6 +797,8 @@ void vka_oq_draw(void);          // vka_exec.c Occlusion queries: a draw about t
 void vka_oq_pass_end(void);      // the open pass ends, or a clear is recorded inside it: its query ends
 int vka_oq_will_begin(void);     // PEANUTS: the next vka_oq_draw begins a query (DM_VK_OQ_SYSMEM, vka_oqsys.h)
 void vka_oq_sysmem_note(void);   // PEANUTS: a pass was announced as a feedback loop for its query (counted with the occlusion query statistics)
+int vka_oq_dead_epoch(void);     // next reset is proven to overwrite this samples counter unread
+void vka_oq_dead_note(void);     // no-output draw eliminated in that proven epoch
 int vka_is_ndve_key(uint64_t k);
 
 // ---------- Present (vka_present.c) ----------
