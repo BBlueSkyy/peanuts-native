@@ -33,3 +33,7 @@ sys_resource	0x0
 # ---- Shader split ----
 shader_groups	/data/=data
 shader_note	Team Sonic Racing shaders (provisional profile)
+
+# ---- Vulkan compatibility ----
+# Owner-validated 30 fps with declared SSBO sizes; upstream #2442 regresses this title (README.md, Android performance exception).
+sb_unbounded	off
