@@ -567,6 +567,10 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** [Legends: Arceus](../../dm/games/01001F5010DFA000/README.md#android-community-fps-timing-corrections) uses a relocated elapsed-time clock; [Brilliant Diamond](../../dm/games/0100000011D90000/README.md#android-community-fps-timing-corrections) and [Shining Pearl](../../dm/games/010018E011D92000/README.md#android-community-fps-timing-corrections) use checked water/NPC/AI corrections with explicit first-update initialization and bounded residual phase after stalls. Actual hardwareFPS and broad physics correctness remain separate coverage claims.
 - **Check:** portable evaluator/JVM checks cover integer writes and cap bounds. Actual ARM64 fixtures exercise clock registers and timing, water phase through stalls, NPC/player paths and AI thresholds; short Turnip game runs validate integration. Device coverage reports identify the driver and bounded route.
 
+<!-- PEANUTS begin: one additional exact-build use of the existing loader. -->
+- **Also found on:** [Bulletstorm 1.0.0](../../dm/games/01003DD00D658000/README.md#optional-30-and-60-fps): Kirby567fan's single interval-2-to-1 instruction is installed through the checked loader, with 30/60 choices and a 30 FPS default. Original ARM64 clock tests retain measured elapsed time at both rates and during slower frames; the decoder EOS correction is preserved. No pack rewrite or shader rebuild. New-mode device/gameplay validation is pending.
+<!-- PEANUTS end -->
+
 ### Reviewed dynamic timing plans on Android
 
 - **Symptom:** (PEANUTS, Android) raising a frame cap speeds up frame-counted UI, camera movement or gameplay, or a whole-vsync step cannot represent 120 fps.

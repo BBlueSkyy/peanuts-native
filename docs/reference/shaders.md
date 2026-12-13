@@ -590,6 +590,35 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Reader:** `uepak.py` `inline_shaders` tells such a pak from one with archives by its directory index (cooked packages and no `.ushaderbytecode`; an encrypted index is taken for one with archives), and `shader_split.py` `ue_legacy_jobs` reads it file by file, Zlib and LZ4 blocks decoded in Python (`Pak.read`), so no host runs. `ue_inline_shaders` finds each LZ4 block by its first literals, the record's `LSLG`, with the token and literal length bytes in front of it, and takes it when it decodes to exactly the raw size after the block.
 - **Found on:** [OCTOPATH TRAVELER II](../../dm/games/0100A3501946E000/README.md): 13,980 unique shaders (1,910 vertex, 11,346 pixel, 694 compute, 30 geometry) from the 3.3 GB pak in 13 s.
 
+<!-- PEANUTS begin: upstream-candidate UE3 LZ4 packages and partial-map preparation. -->
+<!-- PEANUTS begin: actual full-scan shader inputs for partial profiles -->
+### Full-scan shader library rejected by a partial profile
+
+- **Symptom:** on-device Prepare finishes, but Play reports `Shaders missing` / a library built from other shader tables. The actual and expected `inputs` identifiers differ.
+- **Cause:** `shader_coverage=partial` deliberately replaces the sample tables with the full scan's tables before translation and packing. That changes `dmsh_chain.inputs`, correctly. The launcher still compared that result against only the APK sample's digest. The runtime reader does not equate profile digests: it checks the game, format, versions/ABI and structural ranges, and looks shaders up by key.
+- **Fix:** carry the coverage flag as an optional trailing launcher-profile field. `PartialShaderLibrary` recomputes the original input-digest formula, binds the full metadata to the library header/stamp, requires the APK's sample keys/stages, unchanged shader options/static answer tables, every discovered key/stage in the actual library, current chains/ABI and checked table/blob ranges. Separate APK baseline assets allow the check without starting Python. Full-coverage profiles retain the exact-digest rule. New partial packs retain their full input metadata beside the library; PackService uses the same check before recording them done.
+- **Recovery:** older completed jobs retain `ondevice/shader-profile/<title ID>`. Only a job of the same pack, title and version is a candidate. A successful validation copies its metadata beside the existing library without rewriting its bytes or input stamp. Missing/corrupt metadata or incompatible libraries remain rejected; no digest is relabelled and no rebuild is automatically started. Bounded, serialized validation reads metadata and library records without loading SPIR-V blobs; successful in-process verdicts are keyed by file identities, lengths and modification times, and are invalidated on change.
+- **Check:** `peanuts/tests/test_partial_shader_library.py`: real launcher classes, all 180 profile digests cross-checked against Python, synthetic extra shaders, missing/stage-corrupt entries, malformed headers/ranges, ABI/version/title mismatches, stamps, metadata recovery, cache invalidation and the unchanged C runtime reader under ASan/UBSan. All 362 production Java sources compile, including the actual `PackService.java`; API 31 source/JVM checks pass. Gradle 8.14.3 executes the actual asset Sync task in an isolated offline fixture: seven Bulletstorm baseline files match byte for byte, full profiles add none, and changing to a complete-only selection removes stale assets. The whole Android Gradle script parses. A full local AGP/NDK APK build was not run; the fork workflow repeats the targeted tests before its single APK build.
+- **Found on:** [Bulletstorm](../../dm/games/01003DD00D658000/README.md#found-on-this-game), Moto G100 / Android 12: user reports full preparation without MemoryError, generated inputs `3a8ac2c78b62` versus APK sample `910e7cc21ab3`. The sample digest is reproduced from this tree; the device's full metadata/library was not supplied for local inspection. Post-fix device launch remains untested.
+<!-- PEANUTS end -->
+
+### UE3 fully compressed LZ4 packages and LSLG caches
+
+- **Symptom:** the UE3 split finds no shaders in a global cache or fails to recognize a package whose first chunk starts at offset zero.
+- **Cause:** UE3 packages may compress the whole serialized package, not just chunks after its summary; LZ4 blocks and zero alignment padding differ from Batman's Oodle streams. Older caches serialize length-prefixed LSLG records, with a length word between code and control.
+- **Fix:** `shader_split.py` recognizes the whole-package chunk header, validates chunk and block totals, decodes stored/zlib/LZ4/recognized Oodle blocks and reuses `uepak.lslg` for the serialized pair. The file scanner spools blocks and serializes package scans across workers. Invalid or truncated records fail. `shader_coverage partial` prevents a sample map from restricting Prepare to the sample's files; `partial_profile.py` builds the full scan with its actual tables and input stamp.
+- **Found on:** [Bulletstorm: Duke of Switch Edition](../../dm/games/01003DD00D658000/README.md) (12,884 sample records, 11,305 unique keys; all translate and validate, device untested).
+- **Check:** `peanuts/tests/test_ue3_legacy_shaders.py`, `test_partial_shader_profile.py`, and `dm/gfx/tests/test_ue3_cache.py` (Batman regressions).
+
+### Shared shader archives in five-slot Unreal version 8 paks
+
+- **Symptom:** shared shader archives in an Unreal version 8 pak are left out of the split.
+- **Cause:** this pak form has five compression-method slots and an older shared shader archive layout.
+- **Fix:** the generic pak/archive reader handles the older layout; this is inherited from the Android 12 branch, not a Bulletstorm change.
+- **Found on:** [Oceanhorn 2: Knights of the Lost Realm](../../dm/games/01006CB010840000/README.md).
+- **Check:** `dm/tools/tests/test_peanuts_ue_v1.py`.
+<!-- PEANUTS end -->
+
 ### Unreal Engine 3 shader caches (Oodle packages)
 
 - **Symptom:** `the shader split found no shaders in main or the RomFS`; the survey lists the RomFS as cooked packages (`.xxx`) and `.usm` movies only.

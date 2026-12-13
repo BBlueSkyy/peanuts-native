@@ -10,13 +10,20 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include "../peanuts/peanuts_watch.h"   // PEANUTS: opt-in build guard and bounded wall-clock probe sampling
+// PEANUTS begin: module lookup for optional diagnostic readers, without a loader dependency in standalone thread harnesses.
+module_t *pn_diag_module(const char *name) {
+    for (int i = 0; i < g_nmod; i++) if (!strcmp(name, g_mod[i].name)) return &g_mod[i];
+    return NULL;
+}
+// PEANUTS end
 void crash_set_trap_hook(int (*fn)(ucontext_t *uc));
 #if !PLAT_IOS
 // Syntax module:offset[@x0 offset]. Put a brk at the guest address; on hit print x0..x3 (and the readable strings they point to) and a backtrace, then execute the original instruction from a trampoline slot and jump back.
 // The trampoline borrows x16: place probes only at function entries or at points where x16 is dead; the original instruction must not be PC-relative (adr/adrp/b/bl/ldr literal/cbz...).
 #define MAX_PROBE 64
 typedef void (*probe_fn)(ucontext_t *uc);
-static struct { uint64_t at; uint32_t *slot; unsigned hits, seen; char name[40]; long dump, dpost; probe_fn fn; int freg; long foff; uint64_t fval; int hreg; int once; } g_probe[MAX_PROBE];   // once: removed after its callback's first hit   // dpost: @*xN+off+dpost
+static struct { uint64_t at; uint32_t *slot; _Atomic unsigned hits, seen; char name[40]; long dump, dpost; probe_fn fn; int freg; long foff; uint64_t fval; int hreg; int once; } g_probe[MAX_PROBE];   // PEANUTS: counts are also read by the diagnostic dump; once: removed after callback; dpost: @*xN+off+dpost
 
 // !xN: treat xN as a sead::ExpHeap and print its free and used blocks (block size at block +0x18, alignment pad at +0x12). Settings (docs/agents/05-debugging.md):
 // DM_PROBE_HEAP=<name>,<start>,<size>,<free list>,<used list> layout by sead version (hex; node offset at list +0x14), default SMBW 0,28,30,b0,c8 (no name), BotW 28,38,40,e0,f8;
@@ -73,6 +80,8 @@ static void probe_heapwalk(uint64_t h) {
 static int g_nprobe;
 static uint64_t g_probe_frame_first, g_probe_frame_last = UINT64_MAX;
 static unsigned g_probe_limit, g_probe_every;   // DM_PROBE_LIMIT printed hits per probe; DM_PROBE_EVERY=N every hit counts, every N-th prints (#N is then the true hit count: rates; nxnative d0182aa2)
+static uint64_t g_probe_interval_ns; static pn_probe_rate_t g_probe_rate[MAX_PROBE];   // PEANUTS: off by default, independent per-site counters
+static int g_probe_ring_on; static pn_probe_ring_t g_probe_ring[MAX_PROBE];   // PEANUTS: four bounded records per site, no signal-handler I/O for unprinted hits
 uint64_t dm_guest_frame(void);
 static void probe_str(uint64_t p) {
     char buf[80]; size_t got = sizeof buf - 1;
@@ -113,6 +122,16 @@ static int probe_hit(ucontext_t *uc) {   // Registered by probe_install with the
             }
             return 1; }
         uint64_t frame = dm_guest_frame();
+        // PEANUTS begin: entry and return records keep the thread, SP, object arguments and result even between sampled log lines.
+        if (g_probe_ring_on && frame >= g_probe_frame_first && frame <= g_probe_frame_last) {
+            uint32_t thr_cur_handle(void);
+            uint64_t v[PN_PROBE_WORDS] = {now_ns(), thr_cur_handle(), PLAT_UC_SP(uc), PLAT_UC_FP(uc), PLAT_UC_LR(uc),
+                PLAT_UC_X(uc, 0), PLAT_UC_X(uc, 1), PLAT_UC_X(uc, 2), PLAT_UC_X(uc, 3), PLAT_UC_X(uc, 19), PLAT_UC_X(uc, 20), frame};
+            pn_probe_record(&g_probe_ring[i], v);
+        }
+        // PEANUTS end
+        // PEANUTS: count each eligible hit, print at most one per site per interval; no waiting or scheduling from a probe.
+        if (g_probe_interval_ns && frame >= g_probe_frame_first && frame <= g_probe_frame_last && !pn_probe_sample(&g_probe_rate[i], now_ns(), g_probe_interval_ns)) { PLAT_UC_PC(uc) = (uint64_t)g_probe[i].slot; return 1; }
         if (g_probe_every && frame >= g_probe_frame_first && frame <= g_probe_frame_last && ++g_probe[i].seen % g_probe_every) { PLAT_UC_PC(uc) = (uint64_t)g_probe[i].slot; return 1; }
         if (frame < g_probe_frame_first || frame > g_probe_frame_last || (g_probe_limit && g_probe[i].hits >= g_probe_limit)) {
             PLAT_UC_PC(uc) = (uint64_t)g_probe[i].slot; return 1;
@@ -128,7 +147,7 @@ static int probe_hit(ucontext_t *uc) {   // Registered by probe_install with the
         }
         probe_dump_once();
         flockfile(stderr);   // One block per hit when threads hit at once
-        { extern uint64_t g_t0_ns; uint64_t now_ns(void); uint32_t thr_cur_handle(void); ++g_probe[i].hits; fprintf(stderr, "[dm] PROBE %s #%u [%.4fs] F=%llu T=%x", g_probe[i].name, g_probe_every ? g_probe[i].seen : g_probe[i].hits, (now_ns() - g_t0_ns) / 1e9, (unsigned long long)frame, thr_cur_handle()); }
+        { extern uint64_t g_t0_ns; uint64_t now_ns(void); uint32_t thr_cur_handle(void); ++g_probe[i].hits; fprintf(stderr, "[dm] PROBE %s #%u [%.4fs] F=%llu T=%x", g_probe[i].name, g_probe_interval_ns ? atomic_load_explicit(&g_probe_rate[i].seen, memory_order_relaxed) : g_probe_every ? g_probe[i].seen : g_probe[i].hits, (now_ns() - g_t0_ns) / 1e9, (unsigned long long)frame, thr_cur_handle()); }   // PEANUTS: true hit count in sampled mode
         for (int r = 0; r < 8; r++) { uint64_t v = PLAT_UC_X(uc, r); fprintf(stderr, " x%d=%#llx", r, v); probe_str(v); }
         for (int r = 19; r < 24; r++) fprintf(stderr, " x%d=%#llx", r, PLAT_UC_X(uc, r));
         if (getenv("DM_PROBE_ALL")) for (int r = 8; r < 19; r++) fprintf(stderr, " x%d=%#llx", r, PLAT_UC_X(uc, r));   // also print x8–x18
@@ -716,6 +735,13 @@ void probe_install(void) {
     drs_install();
 #endif
 #if !PLAT_IOS
+    // PEANUTS begin: fixed guest offsets are diagnostic input, never applied to a different module build.
+    int diag_allowed = !getenv("DM_DIAG_BUILD") || pn_diag_build_ok();   // PEANUTS: keep unrelated built-in probes initialized on mismatch
+    if (!diag_allowed) LOG("DM_PROBE refused: DM_DIAG_BUILD mismatched");
+    const char *interval = getenv("DM_PROBE_INTERVAL_MS");
+    if (interval) { unsigned long n = strtoul(interval, NULL, 10); if (n > 60000) n = 60000; g_probe_interval_ns = n * 1000000ull; }
+    g_probe_ring_on = getenv("DM_PROBE_RING") && !strcmp(getenv("DM_PROBE_RING"), "1");   // PEANUTS: start-time option, bounded memory only
+    // PEANUTS end
     crash_set_trap_hook(probe_hit);
     const char *frames = getenv("DM_PROBE_FRAMES");
     if (frames) {
@@ -726,7 +752,7 @@ void probe_install(void) {
     if (every) g_probe_every = (unsigned)strtoul(every, NULL, 10);
     const char *limit = getenv("DM_PROBE_LIMIT");
     if (limit) g_probe_limit = (unsigned)strtoul(limit, NULL, 10);
-    const char *e = getenv("DM_PROBE");
+    const char *e = diag_allowed ? getenv("DM_PROBE") : NULL;   // PEANUTS: guard only user-supplied fixed offsets
     if (e) {
         char spec[512]; strlcpy(spec, e, sizeof spec);
         for (char *t = strtok(spec, ","); t; t = strtok(NULL, ",")) {
@@ -764,3 +790,22 @@ void probe_install(void) {
     devtools_start();
 #endif
 }
+
+// PEANUTS begin: watch output shares the probe's names, timestamps and thread IDs; counters survive the print limit.
+void probe_dump_stats(void) {
+#if !PLAT_IOS
+    if (!g_probe_interval_ns && !g_probe_ring_on) return;
+    fprintf(stderr, "[dm] probe counts t=%.6f\n", (now_ns() - g_t0_ns) / 1e9);
+    int n = __atomic_load_n(&g_nprobe, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < n; i++) {
+        fprintf(stderr, "[dm] probe count %s hits=%u sampled-prints=%u ring-dropped=%llu\n", g_probe[i].name, atomic_load_explicit(&g_probe_rate[i].seen, memory_order_relaxed), g_probe[i].hits, (unsigned long long)atomic_load_explicit(&g_probe_ring[i].dropped, memory_order_relaxed));
+        if (g_probe_ring_on) for (unsigned k = 0; k < 4; k++) {
+            uint64_t seq, v[PN_PROBE_WORDS]; if (!pn_probe_record_read(&g_probe_ring[i].slot[k], &seq, v)) continue;
+            fprintf(stderr, "[dm] probe recent %s seq=%llu t=%.6f T=%llx F=%llu SP=%#llx FP=%#llx LR=%#llx x0=%#llx x1=%#llx x2=%#llx x3=%#llx x19=%#llx x20=%#llx\n",
+                g_probe[i].name, (unsigned long long)seq, (v[0] - g_t0_ns) / 1e9, (unsigned long long)v[1], (unsigned long long)v[11],
+                (unsigned long long)v[2], (unsigned long long)v[3], (unsigned long long)v[4], (unsigned long long)v[5], (unsigned long long)v[6], (unsigned long long)v[7], (unsigned long long)v[8], (unsigned long long)v[9], (unsigned long long)v[10]);
+        }
+    }
+#endif
+}
+// PEANUTS end

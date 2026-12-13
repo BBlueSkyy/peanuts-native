@@ -2929,33 +2929,146 @@ def trinity_shaders(path, rel, packs, out):
     return ('unreadable', first, lost) if lost else None
 
 UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3 has a positive file version after it (u16, Batman: Arkham Knight 0x360), Unreal Engine 4 a negative legacy version (i32)
-def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000
+# PEANUTS begin: upstream-candidate UE3 whole-package compression and legacy LSLG records.
+def ue3_full_package(head):
+    """A UE3 package compressed from offset zero, with the standard 128 KiB blocks."""
+    return len(head) >= 16 and head[:4] == UE3_TAG and struct.unpack_from('<I', head, 4)[0] == 0x20000
+
+
+def ue3_package(head):
+    return ue3_full_package(head) or (head[:4] == UE3_TAG and len(head) >= 6 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000)
+
+
+def ue3_block(blk, raw_size, label):
+    """Stored, zlib, LZ4, or Oodle block; accept decoded data only at its declared size."""
+    if len(blk) == raw_size:
+        return blk
+    if blk[:1] == b'\x78':
+        try:
+            z = zlib.decompressobj()
+            raw = z.decompress(blk, raw_size + 1)
+            if z.eof and not z.unused_data and len(raw) == raw_size:
+                return raw
+        except zlib.error:
+            pass
+    if not uepak.OODLE_BLOCK.match(blk):
+        import lz4.block
+        try:
+            raw = lz4.block.decompress(blk, uncompressed_size=raw_size)
+            if len(raw) == raw_size:
+                return raw
+        except lz4.block.LZ4BlockError:
+            pass
+    if not uepak.OODLE_BLOCK.match(blk):
+        red(f'{label}: invalid or unsupported UE3 compressed block')
+    raw = oodle(blk, raw_size)
+    if len(raw) != raw_size:
+        red(f'{label}: decoded block length differs from the declared size')
+    return raw
+
+
+def ue3_blocks(d, label):
+    """Yield checked UE3 blocks; never allocate the declared whole-package size."""
+    i = 0 if ue3_full_package(d) else d.find(UE3_TAG, 4)
+    if i < 0:
+        yield d[:]
+        return
+    if i:
+        yield d[:i]
+    while i < len(d):
+        if d[i:i + 4] != UE3_TAG:
+            if not any(memoryview(d)[i:]):
+                break
+            red(f'{label}: no compressed chunk at {i:#x}')
+        bs, cs, us = field(d, '<III', i + 4, label)
+        if not 0 < bs <= 0x1000000 or not us or not cs:
+            red(f'{label}: invalid chunk sizes at {i:#x}')
+        nb = (us + bs - 1) // bs
+        o = i + 16 + 8 * nb
+        if o > len(d) or cs > len(d) - o:
+            red(f'{label}: chunk at {i:#x} exceeds the file')
+        end = o + cs
+        raw_total = 0
+        for k in range(nb):
+            c, u = field(d, '<II', i + 16 + 8 * k, label)
+            if not c or u != min(bs, us - raw_total) or c > end - o:
+                red(f'{label}: invalid block {k} at {i:#x}')
+            yield ue3_block(d[o:o + c], u, label)
+            raw_total += u
+            o += c
+        if o != end or raw_total != us:
+            red(f'{label}: chunk totals do not match at {i:#x}')
+        i = end
+
 
 def ue3_body(d, label):
-    """An Unreal Engine 3 package with its compressed chunks decoded: the summary, then chunks, each {tag, u32 block size, u32 compressed and raw size of the chunk, then per block a u32
-    compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; a block stored whole has its two sizes equal). Zlib blocks are inflated here,
-    the others go to the game's own decoder (oodle). A package without chunks is returned as it is"""
-    i = d.find(UE3_TAG, 4)
-    if i < 0: return d
-    out = [d[:i]]
-    while i < len(d):
-        if d[i:i + 4] != UE3_TAG or i + 16 > len(d): red(f'{label}: no compressed chunk at {i:#x} (the chunks do not run to the end of the package)')
-        bs, cs, us = struct.unpack_from('<III', d, i + 4)
-        if not bs: red(f'{label}: chunk at {i:#x} has block size 0')
-        nb = (us + bs - 1) // bs; o = i + 16 + 8 * nb
-        for k in range(nb):
-            c, u = struct.unpack_from('<II', d, i + 16 + 8 * k)
-            blk = span(d, o, c, f'{label} chunk at {i:#x} block {k}')
-            out.append(blk if c == u else zlib.decompress(blk) if blk[:1] == b'\x78' else oodle(blk, u)); o += c
-        i = o
-    return b''.join(out)
+    """In-memory adapter for callers with small packages (the file scanner spools)."""
+    return b''.join(ue3_blocks(d, label))
 
-def ue3_shaders(d, label):
+
+def ue3_file_shaders(path, label, found):
+    """Spool decoded blocks to disk, scan one mapped package, retain only unique shaders."""
+    import tempfile
+    import contextlib
+    import mmap as host_mmap
+    from romfs import mmap
+    # One UE3 package at a time across the split pool, including decoded mappings.
+    with contextlib.ExitStack() as stack:
+        if LARGE_LOCK is not None:
+            stack.enter_context(LARGE_LOCK)
+        if sys.platform != 'win32':
+            import fcntl
+            # Android pipe workers have no multiprocessing lock; flock also
+            # releases when the process is killed, so a resumed split can proceed.
+            lock = stack.enter_context(open(os.path.join(tempfile.gettempdir(), 'peanuts-ue3-scan.lock'), 'a+b'))
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as src:
+            if src[:4] != UE3_TAG:
+                ue3_shaders(src, label, found)   # PEANUTS: deduplicate while reading
+                return
+            with tempfile.TemporaryFile() as tmp:
+                for block in ue3_blocks(src, label):
+                    tmp.write(block)
+                tmp.flush()
+                if tmp.tell():
+                    with host_mmap.mmap(tmp.fileno(), 0, access=host_mmap.ACCESS_READ) as data:
+                        ue3_shaders(data, label, found)   # PEANUTS: deduplicate while reading
+
+
+def ue3_lslg_shaders(d, label, out=None):
+    """Length-prefixed LSLG records in older UE3 caches and cooked packages."""
+    if out is None: out = []
+    for m in re.finditer(b'LSLG', d):
+        a = m.start()
+        if a < 4:
+            continue
+        n = struct.unpack_from('<I', d, a - 4)[0]
+        if n < 0x760:
+            continue
+        if n > len(d) - a:
+            if d[a + 4:a + 6] in (b'SV', b'SP', b'SC', b'SH', b'SD', b'SG'):
+                red(f'{label}: truncated LSLG record at {a:#x}')
+            continue
+        rec = uepak.lslg(d[a:a + n])
+        if not rec:
+            red(f'{label}: invalid LSLG record at {a:#x}')
+        tag, ctl, code = rec
+        st = UE_TAG.get(tag)
+        why = check(label, st, ctl, code) if st else f'unknown stage {tag}'
+        if why:
+            red(f'{label}: LSLG record at {a:#x}: {why}')
+        if st != 'cs' and sph_stage(code) != st:
+            red(f'{label}: LSLG stage does not match SPH at {a:#x}')
+        out.append((f'{label}#UE3@{a:x}', st, ctl, code))
+    return out
+# PEANUTS end
+
+def ue3_shaders(d, label, out=None):   # PEANUTS: optional incremental sink
     """Shader records of an Unreal Engine 3 game's shader caches (Batman: Arkham Knight: GlobalShaderCache-Switch.bin, 'BMSG', 1,847 shaders; CombinedShaderCache-Switch.xxx, a package holding
     22,874 once its chunks are decoded, ue3_body; none of 68 other packages sampled holds any): u32 record length, u32 code area length, u32 control length (0x880), on the global cache one more u32,
     then the code area, right followed by its control section. Found by the control section's magic, its code area length (+0x704) back to the code area's magic, and the two lengths in front.
     The engine combines vertex and pixel shaders per draw, so they are paired as single-stage programs (separable_pairs)"""
-    out = []
+    if out is None: out = []   # PEANUTS: Shaders drops duplicates immediately
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
         if c + 0x708 > len(d): continue
@@ -2968,6 +3081,7 @@ def ue3_shaders(d, label):
         why = check(label, st, ctl, code) if st else 'no stage in the code area header'
         if why: red(f'{label}: shader record at {c:#x} ({st}): {why}')
         out.append((f'{label}#UE3@{c:x}', st, ctl, code))
+    ue3_lslg_shaders(d, label, out)   # PEANUTS(upstream-candidate): older UE3 LSLG caches
     return out
 
 UE_LEGACY, UE_IO = 'UE legacy pak', 'UE IoStore'
@@ -4529,8 +4643,7 @@ def scan_file_in(args):
         kt_shaders(open(path, 'rb').read(), '/' + rel, found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == b'BMSG' or ue3_package(head):   # an Unreal Engine 3 global shader cache or package (ue3_body, ue3_shaders)
-        with open(path, 'rb') as f: d = f.read()
-        found += ue3_shaders(ue3_body(d, '/' + rel) if d[:4] == UE3_TAG else d, '/' + rel)
+        ue3_file_shaders(path, '/' + rel, found)   # PEANUTS: block spool, shared by host and on-device scans
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:4] == RFRM:   # a Retro Studios form or pack (rfrm_shaders)
         from romfs import mmap   # mapped, not read: Metroid Prime 4's packs reach 3.9 GB and only their MTRL resources are looked at
@@ -4924,6 +5037,7 @@ def digest_sources():
         if os.path.isdir(d): out += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith('.py')]
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
+    out.append(os.path.join(here, '../../peanuts/reuse/split_stream.py'))   # PEANUTS: streamed cache format
     return out
 
 def scan_digest(argv, jobs, sources=None):
@@ -4940,6 +5054,21 @@ def scan_digest(argv, jobs, sources=None):
         h.update(f'\0{os.path.basename(p)}\0'.encode())
         with open(p, 'rb') as f: h.update(hashlib.sha256(f.read()).digest())
     return h.hexdigest()
+
+# PEANUTS begin: bounded split storage and transport, shared by host and Android.
+def stream_module():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../peanuts/reuse'))
+    import split_stream
+    return split_stream
+
+def stream_enabled(): return os.environ.get('DM_SPLIT_STREAM') != '0'
+
+def scan_cache(root, digest):
+    return stream_module().Cache(root, digest, ResultUnpickler) if stream_enabled() else ScanCache(root, digest)
+
+def scan_batch_streamed(jobs, directory):
+    return stream_module().transport(sys.modules[__name__], jobs, directory)
+# PEANUTS end
 
 def pn_split():   # PEANUTS: dm/peanuts/reuse/split_reuse.py (issue #120): the scan results of unchanged game files, kept across builds; None on a computer (no PN_REUSE_DIR) or with PN_REUSE=0
     if os.environ.get('PN_REUSE') == '0' or not os.environ.get('PN_REUSE_DIR'): return None
@@ -5002,6 +5131,7 @@ def main():
     prof, mains = GAME.table('shader_map.tsv'), path_list(sys.argv[2])
     try:
         if not ooz_split.begin(prof, mains, os.environ.get('DM_SPLIT_RESUME')): return save(*split_once())
+        out = None
         try:
             out, paths = split_once()
             why = ooz_check(out, paths, mains) if ooz_split.fallback() else None   # without a game decoder (the PC builder) pack_android.py checks the keys, as before
@@ -5009,6 +5139,7 @@ def main():
             if not ooz_split.fallback(): raise
             why = str(e) if isinstance(e, OozDiffers) else 'the split stopped: ' + (str(e).removeprefix('[RED] ') if isinstance(e, SystemExit) else f'{type(e).__name__}: {e}')[:500]
         if why is None: return save(out, paths)
+        if out and out.get('payloads'): out['payloads'].close()
         oodle_close()
         ooz_split.off(why, prof, mains)
         save(*split_once())
@@ -5036,7 +5167,9 @@ def oodle_close():
 def save(out, paths):
     pkg, mapout, factsout, pairsout, psopairsout = paths
     stage('saving the shaders found')
-    write_outputs(out, pkg, mapout, factsout, pairsout, psopairsout)
+    try: write_outputs(out, pkg, mapout, factsout, pairsout, psopairsout)
+    finally:
+        if out.get('payloads'): out['payloads'].close()
     if d := os.environ.get('DM_SPLIT_DIFF_DIR'):   # PEANUTS: the tables written, kept as final.<name> (a profile regenerated from a device's full scan: the build deletes its own copies)
         import shutil
         os.makedirs(d, exist_ok=True)
@@ -5142,7 +5275,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
                 if direct: print(f'direct split: {len(direct):,} of {len(todo):,} file jobs read only their recorded containers ({sum(len(t) for t, _ in direct.values()):,} containers, DM_SPLIT_DIRECT); the other {len(todo) - len(direct):,} and the {len(big):,} archive jobs are scanned whole', flush=True)
                 stage(f'reading the {len(want):,} files that hold shaders')
                 try:
-                    out = split_tables(list(results), big, todo, dumps, J, common, zdicts, ScanCache(os.path.join(rd, mode), mdg) if rd else None, targeted=True, direct=direct)
+                    out = split_tables(list(results), big, todo, dumps, J, common, zdicts, scan_cache(os.path.join(rd, mode), mdg) if rd else None, targeted=True, direct=direct)   # PEANUTS: lazy resume index
                     stage('comparing the shaders found with the app\'s list')
                     why = profile_differs(out, pairsout, psopairsout, version)   # PEANUTS: compare with the profile's active version
                 except Fallback as e: why = str(e)
@@ -5161,7 +5294,10 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         big, todo = scan_jobs(files, mains=main_v, nros=nros)
         stage(f'reading all {len(files):,} of the game\'s files')
         cd = (os.path.join(rd, 'full') if targeted else rd) if rd else None
-        out = split_tables(list(results), big, todo, dumps, J, common, zdicts, ScanCache(cd, scan_digest(inputs, big + todo + mains)) if cd else None)
+        out = split_tables(list(results), big, todo, dumps, J, common, zdicts, scan_cache(cd, scan_digest(inputs, big + todo + mains)) if cd else None)
+    if GAME.get('shader_coverage', '') == 'partial' and out['bad']:
+        if out.get('payloads'): out['payloads'].close()
+        red(f'full shader scan left {len(out["bad"])} unreadable file(s): {out["bad"][0]}')
     return out, (pkg, mapout, factsout, pairsout, psopairsout)   # PEANUTS: written by save (main)
 
 class Fallback(Exception): pass   # the targeted scan cannot give the full scan's outputs (split_tables)
@@ -5231,6 +5367,8 @@ def profile_files(files, main_v, version=None):
     is in the RomFS file Lib/agl/agl_resource.sarc.zs), with the scan's version tags (v327680/..., aoc/...). Its file is the prefix of the source, ending at a '/' or '#'
     or the end, that is a file of the dump. With them the files of the profile's shader_files.tsv, when it has one. → ({relative path}, None), or (None, why the
     targeted scan is not taken)"""
+    # PEANUTS: sample-derived maps are a minimum, never a complete file index.
+    if GAME.get('shader_coverage', '') == 'partial': return None, 'partial shader coverage requires every RomFS file'
     m = GAME.table('shader_map.tsv')
     if not os.path.isfile(m): return None, 'the profile has no shader_map.tsv'
     # PEANUTS: an executable can be registered for rewriting without its RomFS having contributed to the shader map.
@@ -5374,7 +5512,9 @@ def scan_jobs(files, want=None, mains=(), nros=()):
 def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=False, direct=None):   # PEANUTS: direct= on-device split support (see file header)
     """Scans the jobs (results: main's, which come first) → the split's outputs, the tables as text: {'keys', 'order', 'rows', 'map', 'facts', 'pairs', 'pso', 'files', 'npairs', 'bad', 'summary'}.
     targeted: Fallback when a Unity serialized file wants a type tree, which a bundle the scan left out may lend. direct: the files read at their recorded containers (direct_targets, DIRECT)"""
-    keys = {}
+    # PEANUTS: payloads stay on disk; tables retain only analysis prefixes and signatures.
+    if stream_enabled():
+        return stream_module().run(sys.modules[__name__], results, big, files, dumps, J, common, zdicts, cache, targeted, direct)
     # First pass: every file; Unity bundles carry type trees, and the Shader trees are collected on the way. Second pass: Unity serialized files without type trees are scanned again with the borrowed trees
     pnm = pn_split()   # PEANUTS: split_reuse.py (issue #120): the plain files' kept results
     pn = pnm.Context(common, zdicts, direct, KEEP, digest_sources(), ResultUnpickler) if pnm else None   # PEANUTS
@@ -5407,11 +5547,17 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
         have = {k for _, uniq, _, _ in results for k in uniq}
         dumps = [d for d in dumps if skey(d[2], d[3]) not in have]
         results.append(('nvn_shdump', last_entries(dumps), var_pairs(dumps), {}))
-    bad = [extra[1] for *_, extra in results if isinstance(extra, tuple) for _ in range(extra[2] if len(extra) > 2 else 1)]   # pyright: ignore[reportGeneralTypeIssues]  # PEANUTS: scan_file/ue_packages emit only ('unreadable', reason[, count]) tuples
-    scanned = {r for _, r, *_ in big + files}
-    holding = list(dict.fromkeys(rel for rel, uniq, pr, _ in results if (uniq or pr) and rel in scanned))   # the files any shader was found in (DM_SPLIT_FILES), in scan order
+    # PEANUTS begin: share exactly the same table formatter with the streamed path.
+    return tables_from_results(results, {r for _, r, *_ in big + files})
+
+def tables_from_results(results, scanned, payloads=None):
+    keys, bad, holding, held = {}, [], [], set()
     per_src = collections.Counter(); pairs = set()
-    for rel, uniq, pr, _ in results:
+    for rel, uniq, pr, extra in results:
+        if isinstance(extra, tuple): bad.extend([extra[1]] * (extra[2] if len(extra) > 2 else 1))
+        if (uniq or pr) and rel in scanned and rel not in held:
+            holding.append(rel); held.add(rel)
+    # PEANUTS end
         pairs |= pr
         for key, v in uniq.items():
             if key in keys:
@@ -5439,7 +5585,10 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
             x, y, z = struct.unpack_from('<3I', ctl, at[0]); sh = struct.unpack_from('<I', ctl, at[1])[0]
             if not x * y * z: red(f'compute shader {key}: control +{at[0]:#x} thread group is 0 ({where})')
             facts[key] = {'local': [x, y, z], 'shared': (sh + 15) // 16 * 16}
-        if st in ('ts', 'ms'): facts[key] = mesh_facts(key, st, ctl, code, keys, mesh_pairs)
+        # PEANUTS: mesh analysis reads full code; other stages need only the recorded prefixes.
+        if st in ('ts', 'ms'):
+            if payloads: _, _, ctl, code, _ = payloads.blobs.expand(keys[key])
+            facts[key] = mesh_facts(key, st, ctl, code, keys, mesh_pairs)
     kinds = ' / '.join(k for k, hit in (('BNSH / BAHS', any('#BNSH@' in r[4] or '#BAHS@' in r[4] for r in rows)), ('Unity Shader', any('#var' in r[4] and '#PMAP@' not in r[4] and '#BNSH@' not in r[4] and '#MSHD#' not in r[4] and '#SDF#' not in r[4] and '#GLSLC@' not in r[4] and '#SNVN@' not in r[4] and '#ZFX#' not in r[4] for r in rows)),   # PEANUTS: '#ZFX#' (zfx_shaders)
                                         ('Blobfish ZFX', any('#ZFX#' in r[4] for r in rows)),   # PEANUTS: SERZ shader packages in .hvp archives (hvp_shaders)
                                         ('Retro Studios SNVN', any('#SNVN@' in r[4] for r in rows)),
@@ -5467,7 +5616,7 @@ def split_tables(results, big, files, dumps, J, common, zdicts, cache, targeted=
                + f'; compute shader answers {len(facts)} rows')
     tfiles = ('# kind: evidence  the RomFS files the split found shaders in, first appearances or not (generated by dm/gfx/tools/shader_split.py with DM_SPLIT_FILES, do not edit): '
               'the targeted split reads these and the files shader_map.tsv names\n' + ''.join(r + '\n' for r in holding))
-    return {'keys': keys, 'order': order, 'rows': rows, 'map': tmap, 'facts': tfacts, 'pairs': tpairs, 'pso': tpso, 'files': tfiles, 'npairs': len(pairs), 'bad': bad, 'summary': summary}
+    return {'keys': keys, 'order': order, 'rows': rows, 'map': tmap, 'facts': tfacts, 'pairs': tpairs, 'pso': tpso, 'files': tfiles, 'npairs': len(pairs), 'bad': bad, 'summary': summary, 'payloads': payloads}   # PEANUTS: deferred package bytes
 
 def write_outputs(t, pkg, mapout, factsout, pairsout, psopairsout):
     """The package (each record written as it is made: the package is never in memory whole) and the tables of split_tables"""
@@ -5481,7 +5630,9 @@ def write_outputs(t, pkg, mapout, factsout, pairsout, psopairsout):
     outs = {}; kept = 0
     try:
         for (name, *_), key in zip(t['rows'], t['order']):
-            _, _, ctl, code, (_, _, whole) = keys[key]
+            # PEANUTS: expand just this record, never all unique payloads at once.
+            value = t['payloads'].blobs.expand(keys[key]) if t.get('payloads') else keys[key]
+            _, _, ctl, code, meta = value; whole = meta[2]
             if name not in outs: outs[name] = open(os.path.join(pkg, name), 'wb')
             outs[name].write(package_record(ctl, code) if whole else EMPTY_RECORD); kept += whole
     finally:

@@ -1241,6 +1241,7 @@ public final class PackService extends Service {
         // J=1 in env.txt puts the scan back in this process
         String pyLib = engine.simulated() ? null : ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("python3.14");   // PEANUTS: …/base.apk!/lib/arm64-v8a/libpython3.14.so
         PackEngine.setenv("J", s.equals("split") ? String.valueOf(pyLib == null ? 1 : shaderWorkers) : String.valueOf(workers));   // PEANUTS
+        PackEngine.setenv("DM_SPLIT_MAX_PENDING", String.valueOf(BuildMemory.splitPending(pyLib == null ? 1 : shaderWorkers)));   // PEANUTS: bounded disk transport, never the whole RomFS queued
         if (s.equals("split")) Log.i(TAG, "split workers: libpython " + pyLib + ", J " + (pyLib == null ? 1 : shaderWorkers));   // PEANUTS
         PackEngine.setenv("DM_SPLIT_WORKER", pyLib == null ? "" : "/system/bin/linker64 " + new File(PackNative.repo().getParentFile(), "python/bin/nxpack_worker").getPath());   // PEANUTS
         PackEngine.setenv("PN_REWRITE_J", String.valueOf(pyLib == null ? 1 : mem.workers));   // PEANUTS: the rewrite's module in that worker, its x18 and spin phases on this many fast cores (pack_android.py pn_rewrite_worker, issue #120)
@@ -1346,7 +1347,16 @@ public final class PackService extends Service {
         try {
             if (autoReason != null || stopReason != null) return "interrupted";
             if (checking && (afterCheck != null || dev.peanuts.build.ReuseCheck.gameRunning(this))) return "interrupted";   // PEANUTS: a job or a game came while the check got ready (the interrupt reaches only a running tool)
-            code = engine.run(tool, argv, log.getPath());
+            // PEANUTS begin: sample profiles translate and pack the full split with its own input stamp.
+            PackEngine.setenv("PN_SHADER_SPLIT", split.getPath());
+            if (engine.simulated()) code = engine.run(tool, argv, log.getPath());
+            else {
+                String[] wrapped = new String[argv.length + 1];
+                wrapped[0] = tool;
+                System.arraycopy(argv, 0, wrapped, 1, argv.length);
+                code = engine.run("dm/peanuts/reuse/partial_profile.py", wrapped, log.getPath());
+            }
+            // PEANUTS end
         } finally {
             inTool = false;
             tail.finish();
@@ -1359,6 +1369,8 @@ public final class PackService extends Service {
         if (checking && code == 3) return null;   // PEANUTS: shader_reuse.py full_check's DIFFER: the check is done (it replaced the library where the pack held it), no tool failure
         if (code != 0) {
             String why = tail.reason();   // the last [RED] line, or a traceback's last line after it (PrepareText.StopReason)
+            // PEANUTS: Python MemoryError leaves committed split inputs intact; Retry uses fewer workers too.
+            if (BuildMemory.splitMemoryFailure(s, why)) j.memLevelUp();
             failure = PrepareText.toolStopped(Job.STEP_TEXT[i], code, why, log.getPath());
             return s + " stopped with code " + code + (why != null ? ": " + why.replaceFirst("^\\[RED\\] ", "") : "") + " (log: " + log + ")";
         }
@@ -1366,6 +1378,12 @@ public final class PackService extends Service {
             String lv = "v-" + BuildConfig.NX_DMSH_VK_CHAIN + "/" + dev.peanuts.build.ShaderUpgrade.LIB;
             int n = dev.peanuts.build.CheckDue.copyMarker(new File(j.shaderCache(), lv), new File(pack, "shaders/" + lv));
             if (n > 0) stepLog(j, "pack: the shaders' unchecked marker (" + n + " library id" + (n == 1 ? "" : "s") + ") is in the build beside them until their full check passes");
+            // PEANUTS: use the same full-profile check as Play before recording a partial-profile pack as ready.
+            Profile profile = Profile.of(j.titleId());
+            if (!engine.simulated() && profile != null && profile.shaderPartial) {
+                String invalid = Pack.libraryProblem(pack, j.titleId());
+                if (invalid != null) return invalid;
+            }
         }
         if (s.equals("split")) {
             Outputs.finish(split);   // every output synced, then the marker: a reboot after the step is recorded done cannot leave cut tables accepted in split/
@@ -1421,6 +1439,7 @@ public final class PackService extends Service {
         File have = new File(split, "shader_map.tsv");
         try {
             File want = new File(PackNative.repo(), "dm/games/" + j.titleId() + "/shader_map.tsv");
+            if (dev.peanuts.build.PartialShaders.extendsProfile(want.getParentFile(), have)) return null;   // PEANUTS: all baseline keys required, discovered keys translated too
             if (tableRows(Files.readAllBytes(want.toPath())).equals(tableRows(Files.readAllBytes(have.toPath())))) return null;   // PEANUTS: without the comment lines (shader_split.py tables_data, upstream's since Banana Native v0.3.22; table_rows before: the header prose changed with the tool's wording on 2026-10-28, and 86 profiles carry the older prose)
             if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders (the shaders step leaves them out); PEANUTS: j.version(): or only what another listed version of the game has, checked before any message below
             if (dev.peanuts.build.RuntimeShaderMap.missingRuntime(want, have) != null) return null;   // PEANUTS: boot-generated shaders are completed by Build, not missing DLC

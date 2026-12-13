@@ -60,7 +60,10 @@ final class SaveUi {
     static String stamp() { return new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()); }
 
     /** The shared backups folder: &lt;Switch2 root&gt;/save-backups/&lt;id&gt; (Prefs.backupsDir) */
-    static File backups(Game g) { return Prefs.backupsDir(new File(g.gameDir), g.titleId); }
+    static File backups(Game g) {
+        if ("dev.nxnative.android.peanutsexperimental".equals(BuildConfig.APPLICATION_ID)) return new File(new File(g.gameDir).getAbsoluteFile().getParentFile(), "save-backups-experimental/" + g.titleId);
+        return Prefs.backupsDir(new File(g.gameDir), g.titleId);
+    }
 
     /** The app's own backups folder (SaveZip.appBackups) */
     static File appBackups(Context c, Game g) { return SaveZip.appBackups(AppStorage.root(c), g.titleId); }

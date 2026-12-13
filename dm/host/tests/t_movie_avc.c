@@ -143,7 +143,7 @@ static void sequence_boundaries(void) {
     synthetic_free(a);
 }
 // End of stream with three pictures held for reordering (POC type 0): an end-of-stream packet without data, nout output slots of which the client
-// returns each one it takes. Every picture comes out without the end-of-stream flag, then one output without a picture carries it with the packet's time
+// returns each one it takes. Every picture comes out without the end-of-stream flag, then one output without a picture carries it with the last valid picture's time (PEANUTS: SDK EOS timestamp)
 static void drain(int nout) {
     static mdec_t d; d = (mdec_t){ .type = MD_TYPE_AVC, .fmt = MD_FMT_NV12, .nout = nout, .started = 1, .fmt_sent = 1, .w = 16, .h = 16 };
     pthread_mutex_init(&d.mu, NULL); pthread_mutex_init(&d.dmu, NULL); pthread_mutex_init(&d.wmu, NULL); pthread_cond_init(&d.wcv, NULL);
@@ -169,7 +169,7 @@ static void drain(int nout) {
     for (;;) {   // the client returns each output it takes, so the next one is always ready
         assert(!h_movie_AcqOut(self, &idx, &pts, &flags, &left));
         if (++got < 4) assert(d.out[idx].pic && pts == 0 && !(flags & 4));
-        else { assert(!d.out[idx].pic && pts == 777 && flags == 4 && !d.avc_drain && !mavc_queued(d.avc) && !left); break; }
+        else { assert(!d.out[idx].pic && pts == 0 && flags == 4 && !d.avc_drain && !mavc_queued(d.avc) && !left); break; } // PEANUTS: SDK EOS timestamp
         assert(md_rel(&d, idx));
     }
     assert(md_rel(&d, idx));
@@ -178,7 +178,7 @@ static void drain(int nout) {
     assert(!h_movie_Flush(self) && !d.in_eos);
     assert(!h_movie_AcqIn(self, &idx, &left));
     assert(!h_movie_SendIn(self, idx, 0, 0, 999, 4));
-    assert(!h_movie_AcqOut(self, &idx, &pts, &flags, &left) && pts == 999 && flags == 4 && !left);
+    assert(!h_movie_AcqOut(self, &idx, &pts, &flags, &left) && pts == 0 && flags == 4 && !left); // PEANUTS: SDK EOS timestamp
     assert(md_rel(&d, idx));
     assert(h_movie_AcqOut(self, &idx, &pts, &flags, &left) == MD_NO_OUTPUT);
     md_defer_drop(&d);

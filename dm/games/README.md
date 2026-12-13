@@ -81,6 +81,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Captain Tsubasa: Rise of New Champions](0100EAE010560000/README.md) | `0100EAE010560000` | v1048576 | 9.3.0 | Tamsoft in-house engine, CRIWARE | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [Captain Toad: Treasure Tracker](01009BF0072D4000/README.md) | `01009BF0072D4000` | 1.4.2 | 8.2.0 | Nintendo EPD Tokyo (`al` over sead / agl) | NVN |
 | [Castlevania: Belmont's Curse](0100BA4026E94000/README.md) | `0100BA4026E94000` | 1.1.0 | 19.3.16 | Unity 2022.3.62f2 IL2CPP, FMOD | NVN |
+| [Bulletstorm: Duke of Switch Edition](01003DD00D658000/README.md) | `01003DD00D658000` | 1.0.0 (base) | 6.4.2 | Unreal Engine 3 | NVN <!-- PEANUTS: experimental; device untested --> |
 | [Burnout Paradise Remastered](0100DBF01000A000/README.md) | `0100DBF01000A000` | 1.0.0 (base) | 9.3.0 | Criterion's engine | NVN <!-- PEANUTS: experimental Android profile --> |
 | [Catherine: Full Body](0100BF00112C0000/README.md) | `0100BF00112C0000` | 1.0.1a | 8.2.1 | Atlus GFD (CRI middleware) | NVN |
 | [Celeste](01002B30028F6000/README.md) | `01002B30028F6000` | 1.4.1.1 | 15.3.2 | MonoGame (C# → C++ by BRUTE) | NVN |
@@ -238,6 +239,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [SteamWorld Heist II](010089C01E9CA000/README.md) | `010089C01E9CA000` | 1.5.1 | 17.5.6 | Thunderful's own engine (SteamWorld) | NVN |
 | [SteamWorld Heist: Ultimate Edition](010016100A186000/README.md) | `010016100A186000` | 2.2.1 | 4.5.0 | Image & Form's own engine (SteamWorld) | NVN |
 | [STORY OF SEASONS: Grand Bazaar](0100DAE01E4C8000/README.md) | `0100DAE01E4C8000` | v655360 | 18.3.5 | Unity 2020.3 IL2CPP | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [Stranded Deep](01004F4014C62000/README.md) | `01004F4014C62000` | 1.03 | 11.4.3 | Unity 2019.4.28f1 IL2CPP | NVN <!-- PEANUTS: inherited experimental profile --> |
 | [Streets of Rage 4](0100EC9010258000/README.md) | `0100EC9010258000` | 1.0.9 | 9.3.1 | MonoGame (C# → C++ by BRUTE) | NVN |
 | [Subnautica](0100429011144000/README.md) | `0100429011144000` | 1.23.83358 | 13.3.5 | Unity 2019.4.36f1 IL2CPP, FMOD | NVN |
 | [Subnautica: Below Zero](010014C011146000/README.md) | `010014C011146000` | 1.23.55063 | 13.3.5 | Unity 2019.4.36f1 IL2CPP, FMOD | NVN |
@@ -294,6 +296,9 @@ One row per profile; the notes are each profile's `README.md`.
 | [Yoru, Tomosu](0100C2901153C000/README.md) | `0100C2901153C000` | v0 (base, Japanese release) | 9.5.0 | Nippon Ichi Software's engine on nn::gfx (NintendoWare Atk / Font) | NVN |
 | [Yoshi and the Mysterious Book](0400245021D2C000/README.md) | `0400245021D2C000` | 1.0.2 (Switch 2) | 20.5.15 (Ounce) | Unreal Engine 5.4.4 | NVN2 |
 | [Yoshi's Crafted World](01006000040C2000/README.md) | `01006000040C2000` | 1.0.1 | 4.4.1 | Unreal Engine 4.18 era (Good-Feel) | NVN |
+| [Red Dead Redemption](01007820196A6000/README.md) | `01007820196A6000` | 1.0.0, 1.0.4, 1.0.7 | 15.3.2 | RAGE | NVN <!-- PEANUTS: inherited experimental profile --> |
+| [DRAGON BALL FighterZ](0100A250097F0000/README.md) | `0100A250097F0000` | 01.50 | 4.5.0 | Unreal Engine 4 | NVN <!-- PEANUTS: inherited profile --> |
+| [Crysis Remastered](0100E66010ADE000/README.md) | `0100E66010ADE000` | 1.6.0 | See note | CryEngine | NVN <!-- PEANUTS: inherited experimental profile --> |
 
 ## Keys
 
@@ -410,6 +415,7 @@ One row per profile; the notes are each profile's `README.md`.
 | `av1_decoder` | Android: `hardware` (the default): AV1 movies on the phone's hardware decoder (MediaCodec), dav1d where it has none or refuses the stream; `dav1d`: dav1d frame-parallel (`hle_movie_av1.c` `mav1_send`, `DM_DAV1D_THREADS` / `DM_DAV1D_FRAME_DELAY`), its pictures converted to RGBA on the decode thread (`hle_codec_video.c`). Fire Emblem Fortune's Weave: 2560x1440 movies at 50-70 Mbit/s dropped frames on Qualcomm's `c2.qti.av1.decoder` (Adreno 740: 22-23 fps, 521 of 1200 dropped) where dav1d frame-parallel plays it at 30 fps with no drops. `DM_AV1_DAV1D_FP=1` / `0` overrides it |
 | `shader_key_skip` | `<offset>+<length>` (none by default): control-section bytes every shader key hashes as zeros, in `shader_split.py` (`key_ctl`) and the host (`hle_nvn.c` `keys_hash`), for an engine that shares one control section among shaders that differ only there. Batman: Arkham Knight: `0x770+0x78`, GLSLC's compile information (+0x778..+0x791 and +0x7d0..+0x7e7); without it the game asks for shaders the map does not have, each the control section of one record with the code area of another. It must stay clear of `+0x700..+0x75f`, which the tools read; it is a shader chain input, as every `shader_*` key |
 | `recommend <match> <setting>=<value> …` | Android, read by the launcher: the recommended settings per phone, rows in order, a later matching row winning. Only for a fact measured and written down in the game's note or `docs/reference`, cited in a comment above the row. [Recommended settings](#recommended-settings). Fire Emblem Fortune's Weave (`04007EF01F8AE000`) |
+| `shader_coverage` | `partial`: sample-derived shader tables are a required minimum. Prepare scans every RomFS file and translates a private profile of the full result (`dm/peanuts/reuse/partial_profile.py`); absent for complete profiles. <!-- PEANUTS --> |
 | `shader_groups`, `shader_note` | `shader_split.py` source groups and the map header note (Engage: `engine` for `data.unity3d` and `Resources/`, `assets` for the Addressables bundles). PEANUTS: the note of a game that draws through the Vulkan or OpenGL layer says "no NVN shaders" (Hades, Balatro), and `scripts/pack_android.py` reads those words: a split that finds no shader stops the pack unless the note has them or the profile has a `vk_capture.tsv` or `gl_capture.tsv` (`no_nvn_shaders`) |
 | `capture_keys` | PEANUTS: Android only. The buttons the build's run-time shader capture boot presses, in the host's `DM_KEYS` form (`8:A*45/3` = A every 3 s from 8 s on, 45 times). That boot starts on an empty save: a game that then waits for a button before it compiles its shaders gets none without it (Crash Team Racing Nitro-Fueled: Language Select). Button steps only; absent means no input. |
 
