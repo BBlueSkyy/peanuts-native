@@ -139,6 +139,32 @@ int main(void) {
 
 
 class StorageWriteTracking(unittest.TestCase):
+    def test_native_image_layout_assertion(self):
+        cc = shutil.which('cc') or shutil.which('clang')
+        if not cc:
+            self.skipTest('C compiler unavailable')
+        header = (VKA / 'vka.h').read_text()
+        declarations = [re.search(pattern, header, re.S).group() for pattern in (
+            r'typedef struct \{\n    VkFormat vk;.*?\} vka_fmt;',
+            r'typedef struct \{ VkDeviceMemory dm;.*?\} vka_imem;',
+            r'typedef struct vka_img \{.*?\} vka_img;',
+            r'_Static_assert\([^;]+"vka_imem / vka_img layout"\);',
+        )]
+        code = '\n'.join((
+            '#include <stddef.h>', '#include <stdint.h>',
+            '#include <vulkan/vulkan_core.h>', '#include "nvn_tex.h"',
+            '#include "vka_fmtlist.h"', *declarations,
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'layout.c'
+            source.write_text(code)
+            result = subprocess.run([
+                cc, '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsyntax-only',
+                '-I', str(REPO / 'dm/third_party/vulkan-headers/include'),
+                '-I', str(REPO / 'dm/gfx/nvn'), '-I', str(VKA), str(source),
+            ], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_completed_and_pending_storage_writes(self):
         cc = shutil.which('cc') or shutil.which('clang')
         if not cc:
