@@ -155,6 +155,7 @@ public final class Library {
     static final class Build {
         final int id; final String titleId, name;
         String step = "import", detail = "Starting"; int percent; boolean failed; String error = "", code = "";
+        boolean ended;   // done was heard: retain its short Ready animation until the delayed handoff
         boolean reimport;   // Import again: a stop in its import step is not resumed (Resume would build from the old .nup), the sheet is opened instead
         Build(int id, String titleId, String name) { this.id = id; this.titleId = titleId; this.name = name; }
     }
@@ -244,6 +245,7 @@ public final class Library {
         @Override public void done(boolean ok, String message, String code) {
             Build b = build;
             if (b == null || b.id != id) return;
+            b.ended = true;
             // The end is felt and seen only while one of the app's screens is in front; away from the app the service's notification tells it (BuildPipeline.endChannel)
             if (ok) {
                 Toasts.makeText(a, b.name + " is ready to play.", Toast.LENGTH_LONG).show();
@@ -1325,6 +1327,14 @@ public final class Library {
     private void takeRunning() {
         int r = BuildPipeline.running();
         Build b = build;
+        // A page can replace/detach the listener. Reconcile a missed completion
+        // from the authoritative queue, without changing any prepared files.
+        if (b != null && b.id != r && !b.ended) {
+            BuildQueue.Item finished = BuildPipeline.queue(a).get(b.id);
+            if (finished != null && finished.ready()) {
+                build = null; b = null; companions.clear(); scan();
+            }
+        }
         // paused, asked again, or waiting before it starts (heat, the battery, a game): its queue item stands for its card
         if (b != null && b.id != r && BuildPipeline.queued(b.titleId) != null) { build = null; b = null; }
         if (r == 0 || b != null && b.id == r) return;
