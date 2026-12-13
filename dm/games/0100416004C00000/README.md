@@ -2,22 +2,28 @@
 
 ## Status
 
-Experimental profile for **update 1.4.1 (v327680) only**. Requires the base plus that update. No Android boot, graphical correctness, memory use or frame rate is claimed yet. The base executable is not registered: it has not been inspected or tested here. Native 30 fps timing is retained; no 60 fps arguments, presenter rules, ticker patch, FPSLocker rows or forced resolution are installed.
+Experimental profile for **update 1.4.1 (v327680) only**. Requires the base plus that update. No Android boot, graphical correctness, memory use or frame rate is claimed yet. The base executable was inspected separately but is not registered: its shader payload and runtime remain untested. Native 30 fps timing is retained; no 60 fps arguments, presenter rules, ticker patch, FPSLocker rows or forced resolution are installed.
 
-Adapted from [NX Native's profile](https://github.com/seedds/nxnative/tree/c0c465fae981cc9b35f61e4042525d8ab8767568/dm/games/0100416004C00000). That revision reports 863 distinct update stages (262 vertex, 560 pixel, 6 geometry, 35 compute) and 584 vertex/pixel pairs. These are Mac reference counts, not a local shader inventory or Android validation. Its text pipeline manifest includes older captures; the existing Vulkan `ProfileManifest` path uses available programs and does not turn Metal pipeline state into Vulkan cache keys. Device-specific Vulkan pipelines are built by the existing async workers.
+Adapted from [NX Native's profile](https://github.com/seedds/nxnative/tree/c0c465fae981cc9b35f61e4042525d8ab8767568/dm/games/0100416004C00000). The owner's directly extracted update now independently confirms all 863 distinct stages (262 vertex, 560 pixel, 6 geometry, 35 compute) and 584 vertex/pixel pairs. Its 1,278 indexed entries reference 619 distinct GLSLC packages; every receipt SHA-256 matched. This validates the supplied shader inventory, not Android gameplay.
+
+The copied NX manifest originally had 155 rows of 512 bytes. Peanuts `ProfileManifest` accepts 440/432 bytes, so it silently yielded **zero** programs. Every trailing 72 bytes was zero: normalize the rows to their 440-byte prefix without changing the shared parser. Remove the one obsolete 1.0 row (`767b18d94c90349a` / `228e228908c36873`), whose stages are absent from this update. The resulting 154 rows yield **120** distinct Vulkan preparation programs, using 204 shader keys, all present in the extracted update. Existing geometry stand-ins remain excluded by the parser. This is program preparation metadata, not a Metal-to-Vulkan pipeline-cache conversion; device-specific PSOs remain with the existing async workers.
 
 ## Tested on
 
-Host checks use synthetic RES indexes, raw/Deflate GLSLC programs, loose folders and DMROMFS1 images, including cumulative patch selection, geometry/compute and damaged input. No game files were supplied. Moto G100 / Snapdragon 870 / Adreno 650 / Android 12 is the requested target; neither system Qualcomm nor Turnip has been tested with this profile. The APK uses PR #23's Experimental identity/storage isolation, API 31 and the existing permanent signing workflow and virtual controls.
+Host checks use synthetic RES indexes, raw/Deflate GLSLC programs, loose folders and DMROMFS1 images, including cumulative patch selection, geometry/compute and damaged input. On 2026-12-13 the owner supplied separate v0/v327680 ExeFS, Control, inventories/indexes and the update GLSLC archive. No complete NUP or new extraction was needed.
+
+With the unchanged repository translator (`dmsh_xlate` source `d8620367e2650772`, chain `077302b21a05`, Vulkan chain `05ab4fd9e776`), all **863 shaders translated**, producing **1,189 modules** (863 base, 277 uint, 48 mixed uint, one shuffle-LDS variant). All pass `spirv-val --target-env vulkan1.3` (SPIRV-Tools v2025.1); library read-back and decompression validation also pass. There are no undecoded binding slots or unrecognized binding kinds. These tests used a derived diagnostic profile over the supplied loose packages, not the complete installed RomFS; its path-dependent map is not published as a Prepare map. No chain, translator, Vulkan runtime, shader payload or compiled library is changed/shipped.
+
+Update `main` and `sdk` both completed Android rewriting without errors. These are offline translation/rewriter checks, not boot evidence. Moto G100 / Snapdragon 870 / Adreno 650 / Android 12 remains the requested target; neither system Qualcomm nor Turnip was tested here. API 31, permanent signing, original virtual controls and the isolated Experimental APK paths remain unchanged. Moto G100 / Snapdragon 870 / Adreno 650 / Android 12 is the requested target; neither system Qualcomm nor Turnip has been tested with this profile. The APK uses PR #23's Experimental identity/storage isolation, API 31 and the existing permanent signing workflow and virtual controls.
 
 ## Builds
 
 | Version | Main build ID (first 16 bytes) | Evidence |
 |---|---|---|
-| 1.4.1, v327680 | `c638a0730217792b1ceaecf0d635f410` | NX profile; local executable/rewrite check pending |
-| Base, v0 | Unknown here | Not registered or claimed supported |
+| 1.4.1, v327680 | `c638a0730217792b1ceaecf0d635f410` | Owner NSO/Control inspected; Android main/sdk rewriting and shader translation passed |
+| Base 1.0, v0 | `33dc2f0c8185cb4d8a91cc78be4cff55` | Owner NSO/Control inspected; 847 indexed shader entries, no base GLSLC payload or boot validation; not registered |
 
-SDK module: `e29be8ad6778527aa248310d0c71a8a5`, SDK 6.4.0, NVN. The NX memory layout is retained (4 GiB virtual reserve, 256 MiB alias and stack regions, application pool `0xCD500000`, no system resource); its reported startup heap request is 3.10 GiB. This is virtual layout metadata, not measured resident memory on an 8 GiB phone.
+Update SDK module: `e29be8ad6778527aa248310d0c71a8a5`, SDK 6.4.0, NVN; matches the supplied NSO. Base SDK: `0ac561f7b400007b97516d024c903a140`. Both supplied NPDMs declare AArch64, this program ID, 39-bit address space and zero system resource. The NX memory layout is retained (4 GiB virtual reserve, 256 MiB alias and stack regions, application pool `0xCD500000`, no system resource); its reported startup heap request is 3.10 GiB. This is virtual layout metadata, not measured resident memory on an 8 GiB phone.
 
 ## Shader extraction and Vulkan review
 
@@ -25,7 +31,7 @@ The new RES v5 reader follows the latest cumulative `.pindex`, preserving refere
 
 | NX finding | Peanuts implementation / remaining work |
 |---|---|
-| Halfword-aligned 16-bit index stores | Vulkan translates subword stores through a CAS/bitfield loop (`GlobalToStorage.TryGenerateStorageOp`), rather than NX's Metal read/modify/write MSL. Do not copy a Metal text rewrite. Correctness at descriptor bases ending in `...2` still needs actual DOOM SPIR-V and a device run; this is not declared fixed. |
+| Halfword-aligned 16-bit index stores | Vulkan translates subword stores through a CAS/bitfield loop (`GlobalToStorage.TryGenerateStorageOp`), rather than NX's Metal read/modify/write MSL. Do not copy a Metal text rewrite. The actual `38d8127afde928b3` SPIR-V subtracts the descriptor base rounded down to 64 bytes before deriving word/bit offsets, then inserts 16 bits through CAS. At NX's reported bases `0x3b9a` / `0xd602`, byte offsets `0x1a` / `0x2` select the high halfword, preserving the adjacent index. An interpreter of that emitted helper passed 128 cases (32 consecutive halfwords at both bases, with/without an injected failed CAS caused by a neighboring write). This confirms the address arithmetic/neighbor preservation, not GPU execution or an entire Vulkan memory-model proof. No new 16-bit translation patch is justified; inspect floor/arms/depth equality on the phone. |
 | MegaTexture sub-region uploads | `hle_nvn.write_region_bl` already bounds dirty preparation. Vulkan `mtl_tex_write_region` already queues sub-region staging, untracks WriteTexels images and coalesces excessive pending writes. Existing regression exercises these paths; no global switch/default change. Measure upload/residency behavior during movement on the phone. |
 | Shadow-atlas copies | Keep existing Vulkan copy/barrier paths. NX's `DM_NVN_FB_DEPTH_RECT` is a Metal setting, not a Vulkan configuration. Atlas correctness and copy cost need device validation. |
 | Dynamic resolution | Known gap: Peanuts currently treats `nvnCommandBufferReportValue` as a 32-bit event write; NX reports a 16-byte `{value, timestamp}` counter record and fixes pre-work timestamp placement. No invented GPU times or forced scale. Automatic resolution control remains unverified and may remain inactive until that shared protocol is ported/tested separately. |
@@ -38,12 +44,12 @@ Use an isolated Experimental game/import folder, import the base and update 1.4.
 
 ## Files for the next validation step
 
-See [Termux extraction commands](EXTRACTION.md). Required: base and update ExeFS (including `main.npdm`), the effective update's RomFS path/size inventory and RES indexes, and the GLSLC packages/tables generated from that update. The helper reads the imported `.nup` and copies only these small diagnostic inputs, not the multi-GB texture/audio archives. Control metadata is useful if available from an existing dump; it is not required for shader analysis. Keep all extracted code/assets local or in the private validation exchange, outside git; never include keys in the archive.
+See [Termux extraction commands](EXTRACTION.md). Those inputs have now been supplied directly without a NUP: base/update ExeFS and Control, per-version inventories/RES indexes, and update GLSLC packages. No repeat extraction is requested for this update. Base GLSLC payloads would still be needed for independent base shader validation. The helper reads the imported `.nup` and copies only these small diagnostic inputs, not the multi-GB texture/audio archives. Control metadata is useful if available from an existing dump; it is not required for shader analysis. Keep all extracted code/assets local or in the private validation exchange, outside git; never include keys in the archive.
 
 ## Open
 
-- Verify the supplied update NSOs/NPDM, rewrite and all extracted stages through Vulkan/SPIR-V validation. Resolve any confirmed halfword-alignment issue before declaring graphics correct.
+- Offline update NSO/NPDM, rewriting, complete supplied shader set, manifest coverage and halfword arithmetic checks passed as above. Confirm actual geometry/depth/16-bit output correctness on Adreno; static checks cannot replace gameplay.
 - Validate offline socket startup; port the shared counter-report protocol with regressions separately if required for dynamic resolution.
 - Complete Prepare, real-device boot/gameplay, shadow/MegaTexture inspection, memory/frametime measurements and a recorded Android smoke route. No measured 30 fps result yet.
-- Independently inspect the base's executable and shaders if base support is requested. It is intentionally rejected by this profile today.
+- Base executable/Control/NPDM metadata were inspected separately; its shader payload and gameplay remain unverified. It is intentionally rejected by this profile today.
 - Later levels and multiplayer are untested. Keep this PR draft; no merge authorization.
