@@ -49,7 +49,7 @@ final class DumpCheck {
     /** The work folder a dump's job uses: <dump>/../<title ID>-work (the Mac's layout; the pack goes to its android-pack) */
     static File workOf(File dump, String titleId) {
         File parent = dump.getAbsoluteFile().getParentFile();
-        return new File(parent != null ? parent : dump, titleId + "-work");
+        return new File(parent != null ? parent : dump, titleId + ("dev.nxnative.android.peanutsexperimental".equals(BuildConfig.APPLICATION_ID) ? "-experimental-work" : "-work"));
     }
 
     /** needFree: check the free space too (a fresh job; a resumed one has written most of what it needs already); anyBuild: Try anyway (DumpLayout.find) */
