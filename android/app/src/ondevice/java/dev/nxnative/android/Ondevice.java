@@ -364,7 +364,9 @@ final class Ondevice {
             // Read from the view, every tick and progress message took the hidden card for a new one and rebuilt Home (a.refresh), once a second or more,
             // and the setup page lost the taps on its buttons after an update that left a build job behind
             boolean was = shown;
-            if (job == null || ready && listed(job)) { keepScreen(false); view.setVisibility(View.GONE); shown = false; placedFor = null; if (was) a.refresh(); return; }
+            // Completed/listed work releases Home's progress card even while
+            // shader integrity is pending. The game's normal Play gates remain.
+            if (job == null || "done".equals(job.state()) && !alive && listed(job)) { keepScreen(false); view.setVisibility(View.GONE); shown = false; placedFor = null; if (was) a.refresh(); return; }
             if (!was) view.setVisibility(View.VISIBLE);
             shown = true;
             // The list puts this card where its game's card would be. When the card switches to another game's job, the list has to be rebuilt too.

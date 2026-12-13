@@ -20,7 +20,7 @@ HOST_EXT = ('.c', '.m', '.mm', '.h', '.swift')
 # What a build-keyed host table does (the table's name in the source; a row of another table is listed under its own name)
 TABLES = {'fps_lock': 'engine frame limit set to fps_target (profile fps_lock row)', 'drs_floor': 'dynamic-resolution floor kept by the host (profile drs_floor row)'}
 # Profile keys that are not behaviour switches: per-game data or controls, not something the host does differently
-NOT_SWITCHES = {'pad_layout', 'depth_mode', 'mem_used', 'sys_resource', 'address_space', 'fastboot_env', 'devtools', 'romfs_substitute', 'screen_mode_note'}   # fastboot_env: a test-run preset (DM_FASTBOOT), not a change to how the game runs
+NOT_SWITCHES = {'require_base_update', 'pad_layout', 'depth_mode', 'mem_used', 'sys_resource', 'address_space', 'fastboot_env', 'devtools', 'romfs_substitute', 'screen_mode_note'}   # fastboot_env: a test-run preset (DM_FASTBOOT), not a change to how the game runs
 
 # ---- Binding: what a patch's correctness is anchored to, from the loosest (GitHub issue #635). A patch is at its goal when its binding is the loosest it could have; the gap between the two
 # is the work list. A patch file's BINDING is a list of {'what', 'now', 'goal', 'purpose', 'why'} with an optional 'blocked' (why the gap cannot close yet) or 'kept' (why it stays
@@ -187,6 +187,8 @@ SWITCH_BINDING = [
      'why': "a rule of the driver now serves every game on those drivers: descriptor writes one thread at a time (DM_VK_DESC_LOCK), push descriptors kept; the key still forces descriptor sets there (about 45 % more replay CPU in Breath of the Wild on 512.676), so the profiles that set it drop it"}),
     ('sb_gw', 'on', {'what': "a sized storage buffer's stores counted as pending writes for buffer textures", 'now': 'game', 'goal': 'host', 'purpose': 'rendering',   # PEANUTS: #936
      'why': "the replay's default for every game (DM_VK_SB_GW, default 1), so the key changes nothing and the profiles that set it drop it"}),
+    ('sb_unbounded', 'off', {'what': 'declared Vulkan storage-buffer ranges (DM_VK_SB_UNBOUNDED=0)', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',
+     'why': 'ARK owner reports additional performance improvement on Moto G100 after validating critical-output protection and pipeline anticipation at 620a6bd9a284. Selective profile exception, with no quantified FPS or broad graphical coverage supplied; retain the official unbounded default for other profiles. Retire after a core solution preserves legitimate out-of-declaration accesses while matching bounded-mode frame times and multi-game graphical regression checks'}),
     ('tbuf_copy', 'off', {'what': 'aligned read-only texel buffers viewed in place instead of copied per submission', 'now': 'game', 'goal': 'host', 'purpose': 'frame rate',   # PEANUTS
      'why': "Hogwarts Legacy binds over 1,600 static UE4 skinning texel buffers a frame; copying them every submission burns 4-5 ms of replay CPU and bloats scratch memory, while other titles still need per-submission copies for CPU-refilled particle buffers. The replay now tells them apart for every game (DM_VK_TBUF_STATIC, a buffer left alone for 8 submissions viewed in place, default 1 since 0.1.11): an `off` row is no longer needed for static buffers and still views every aligned buffer in place"}),
     ('tex_soft', '', {'what': 'large block-compressed textures kept without their finest level', 'now': 'game', 'goal': 'game', 'purpose': 'memory',
@@ -201,6 +203,9 @@ SWITCH_BINDING = [
      'why': "what iOS does for every game, now the Mac's default too (nvn_rec.h rec_on, since 0.1.11; DM_NVN_ENC_THREAD=0 for one run): an `on` row repeats the default; an `off` row still encodes on the submit thread"}),
     ('present_snap', '', {'what': "present snapshots by default (the Apple launchers' Frame buffering)", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
      'why': "the default of a player setting (the Apple launcher's DM_PRESENT_SNAP, Frame buffering: up to one frame more display latency for a game that may run a frame ahead): a trade-off, not a fault of the host, so no default serves every game; the Metal hosts only (nvn_mtl.m mtl_snap_on), the Vulkan replay does not read it"}),
+    ('pso_protect_outputs', '', {'what': 'preserve MRT, depth/stencil and first attachment-frame draws while graphics pipelines compile asynchronously', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
+     'why': 'generic structural policy in vka_draw.c; ARK owner validated commit 29bbe85511d6 on Moto G100 with both async paths enabled; other profiles remain opted out',
+     'blocked': 'cross-game device validation required before enabling globally'}),
     ('pso_mtl4', '', {'what': "MTL4Compiler pipelines on iOS by default, and the offline pipeline archive and pulling libraries in the game's IPA", 'now': 'game', 'goal': 'game', 'purpose': 'shaders',
      'why': "the default of a player setting (the Apple launcher's DM_PSO_MTL4, Metal 4 pipelines: a pipeline archive kept, more memory; about 850 MB more for Breath of the Wild with the prebuild) and what build_ipa.sh packs into that game's app: a per-game memory and app-size choice on an iPhone, already the default on the Mac; the Vulkan replay does not read it"}),
     ('game_env', 'DOTNET_GCRegionRange=', {'what': ".NET's garbage-collector region range", 'now': 'game', 'goal': 'game', 'purpose': 'address space', 'why': "measured for the game's regions"}),

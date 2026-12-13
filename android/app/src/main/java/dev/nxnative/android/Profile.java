@@ -26,6 +26,7 @@ final class Profile {
     boolean fullScan() { return !fullScanConfig.isEmpty(); }
     boolean dynamicShaders() { return fullScan() || shaderPartial; }
     boolean shaderPartial; // shipped keys are a minimum sample, not the full scan
+    String requiredBaseUpdate = ""; // exact package version; consent never relaxes this requirement
     String delta = "";   // the shader delta manifest's "from" rows: "version=shaders to translate", ',' between them (ShaderLibs.toTranslate)
     String stamp = "";   // its "stamp" rows: "version:old SHA-256:new SHA-256", ';' between them (ShaderLibs.restamp)
     String resolution = "";   // what Game resolution sets (build.gradle resolutionOf): "window" (window_fn rows), "scale:<choice>=<scale>/<console|handheld>,…" or "" (nothing: not offered)
@@ -578,6 +579,7 @@ final class Profile {
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
             p.fullScanConfig = c.length > 58 ? c[58] : "";   // PEANUTS: optional trailing full-scan policy
             p.fpsPresentLock = c.length > 59 && c[59].equals("1");
+            p.requiredBaseUpdate = c.length > 60 ? c[60] : "";
             p.shaderPartial = c.length > 57 && c[57].equals("partial");
             // Cached fork kit indexes before 0.2.0 used 49 columns. Keep their
             // scan policy when reading them; a policy is never a code flag.
@@ -604,10 +606,16 @@ final class Profile {
     // PEANUTS begin: which of the merged table's games the APK's own table lacks (a build kit added it: Kits.overlay). The APK's table is read here on purpose,
     // as the one list of what this APK itself carries; everything else reads the merged table (all)
     static List<Profile> kitAdded(List<Profile> merged, String apkTable) {
+        merged = new ArrayList<>(merged);
         java.util.Set<String> own = new java.util.HashSet<>();
-        for (Profile p : parse(apkTable)) own.add(p.titleId);
+        for (Profile p : parse(apkTable)) {
+            own.add(p.titleId);
+            // Keep the APK's exact build IDs and full-scan policy as well as its required version.
+            if (!p.requiredBaseUpdate.isEmpty()) for (int i = 0; i < merged.size(); i++)
+                if (merged.get(i).titleId.equals(p.titleId)) merged.set(i, p);
+        }
         for (Profile p : merged) p.kitAdded = !own.contains(p.titleId);
-        return merged;
+        return Collections.unmodifiableList(merged);
     }
 
     /** Whether a game a build kit added (not in the APK's table) has op_mode handheld in its profile (ScreenMode: the APK's games keep NX_PEANUTS_HANDHELD) */

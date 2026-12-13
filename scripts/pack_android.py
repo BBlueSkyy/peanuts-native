@@ -1497,6 +1497,17 @@ def main():
         if not a.program:
             ver = a.version if a.version is not None else max(vers, default=0)
             if ver and ver not in vers: raise Error(f'no updates/{ver} (have: {", ".join(map(str, sorted(vers))) or "none"})')
+        required = g.get('require_base_update', '')
+        if required:
+            if pack_dump.is_direct(folder):
+                direct = pack_dump._direct_manifest(folder)
+                base_present = bool(direct.base and Path(direct.base).is_file())
+                update_data = direct.version == ver and bool(direct.update and Path(direct.update).is_file())
+            else:
+                base_present = (pack_dump.version_part(folder, vers, 0, 'exefs') / 'main.npdm').is_file()
+                update_data = (pack_dump.version_dir(folder, vers, ver) / 'romfs').is_dir()
+            if required != f'v{ver}' or not base_present or not update_data:
+                raise Error(f'{g.id} requires the base game and exact update {required}; another version cannot be packed')
         for tid, p in sorted(dlc.items()):   # the add-on's content meta record: the game version it needs (pack_dump.dlc_required_version)
             if (need := pack_dump.dlc_required_version(p)) > ver:
                 print(f'[RED] DLC {tid:016X} needs game version {need} or later (its content meta record); this pack is version {ver}: the game may not use it', flush=True)
@@ -1510,6 +1521,11 @@ def main():
         if (pid := pack_dump.program_id(exe / 'main.npdm')) != app: raise Error(f'{vdir}: program ID {pid:016X}, the base is {app:016X}')
         mods = dump_modules(g, exe)
         srcs = {m: exe / m for m in mods}
+        if required:
+            for module, bid in g.builds()[required].items():
+                if module == 'display': continue
+                if not (exe / module).is_file() or nso_build_id(exe / module) != bid:
+                    raise Error(f'{g.id}: {module} does not match required update {required}')
         out = (a.out or folder.parent / f'{app:016X}-work' / 'android-pack').resolve()
         try: out.relative_to(REPO); raise Error(f'{out} is inside the repository: packs never go there')
         except ValueError: pass

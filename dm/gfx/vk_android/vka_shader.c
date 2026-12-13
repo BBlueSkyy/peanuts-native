@@ -1200,6 +1200,18 @@ static int mem_read(uint64_t addr, void *out, size_t n) {
     return !plat_mem_read(addr, out, n);
 }
 
+// Look-ahead may use only keys already fixed by ProgramSetShaders. Never hash
+// shader code or guest buffers before the real replay reaches this program.
+int vka_prog_shaders_ready(const prog_t *p, vka_progsh *out) {
+    memset(out, 0, sizeof *out);
+    if (!p || !p->serial || !p->nstage || p->nstage > 6) return 0;
+    pthread_mutex_lock(&g_mu); prent *e = pr_find(p->serial); if (e) *out = e->ps; pthread_mutex_unlock(&g_mu);
+    if (e) return !out->bad;
+    uint8_t md[6][8] = {{0}}; unsigned n = 0;
+    for (unsigned i = 0; i < p->nstage; i++) if (!prog_key_ready(p, i)) return 0;
+    for (unsigned i = 0; i < p->nstage; i++) if (prog_key(p, i, md[n])) n++;
+    return vka_shaders_by_keys(md, n, out->sh);
+}
 int vka_prog_shaders(const prog_t *p, vka_progsh *out) {
     memset(out, 0, sizeof *out);
     if (!p || !p->serial) return 0;

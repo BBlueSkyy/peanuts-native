@@ -31,6 +31,7 @@ PRELUDE = r'''
 typedef struct VkBuffer_T *VkBuffer; typedef uint64_t VkDeviceSize;
 typedef struct { VkBuffer buffer; VkDeviceSize offset, range; } VkDescriptorBufferInfo;
 #define VK_NULL_HANDLE 0
+#define DM_GAME_SB_UNBOUNDED_OFF 0
 #define VKA_ENV(name, def) (def)
 static struct { uint64_t sb_range; int sparse_buf; } V = {1u << 27, 1};
 static VkBuffer const SEG = (VkBuffer)0x10, WIN = (VkBuffer)0x20;

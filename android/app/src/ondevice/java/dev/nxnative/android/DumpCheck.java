@@ -31,6 +31,7 @@ final class DumpCheck {
         long free;
         boolean otherBuild;   // refused only for its build (DumpLayout.Found.otherBuild): Try anyway can prepare it
         boolean untested;     // checked with Try anyway: a build the profile does not list
+        boolean strictBuild;
         String detail = "";   // the technical part of error, for Details
 
         boolean ok() { return error == null; }
@@ -97,6 +98,7 @@ final class DumpCheck {
         r.titleId = f.titleId;
         r.otherBuild = f.otherBuild;
         r.untested = f.untested;
+        r.strictBuild = f.strictBuild;
         r.detail = f.detail;
         if (f.error != null) return f.error;
         r.version = f.version;
