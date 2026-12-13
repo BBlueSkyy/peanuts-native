@@ -103,7 +103,28 @@ jobs:
           if [[ -f ../../dm/games/0100366013DA8000/game.tsv && ",$games," != *",0100366013DA8000,"* ]]; then
             games="$games,0100366013DA8000"
           fi
-          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.2.0 -PnxMinSdk=31 -PnxGenericHost=true apk
+          # Only a main build may update the existing stable installation.
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            app_id=peanutsapi31
+            app_label="Peanuts Android 12"
+            artifact=peanuts-android12-consolidated
+          else
+            app_id=peanutsexperimental
+            app_label="Peanuts Experimental"
+            artifact=peanuts-android12-experimental
+          fi
+          echo "PEANUTS_APK_ID=dev.nxnative.android.$app_id" >> "$GITHUB_ENV"
+          echo "PEANUTS_APK_ARTIFACT=$artifact" >> "$GITHUB_ENV"
+          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId="$app_id" -PnxLabel="$app_label" -PnxVersion=0.2.0 -PnxMinSdk=31 -PnxGenericHost=true apk
+      - name: Verify APK channel identity
+        run: |
+          set -euo pipefail
+          apk=android/app/out/nxnative-android-peanuts.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          actual="$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          [[ "$actual" == "$PEANUTS_APK_ID" ]] || { echo "::error::APK package identity mismatch"; exit 1; }
+          grep -Fxq "sdkVersion:'31'" <<< "$badging" || { echo "::error::APK minimum SDK mismatch"; exit 1; }
       - name: Sign APK with permanent key
         env:
           PEANUTS_KEYSTORE_B64: ${{ secrets.PEANUTS_KEYSTORE_B64 }}
@@ -127,7 +148,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: peanuts-android12-consolidated
+          name: ${{ env.PEANUTS_APK_ARTIFACT }}
           path: android/app/out/nxnative-android-peanuts.apk
           if-no-files-found: error
       - name: Upload build diagnostics
