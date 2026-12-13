@@ -1,4 +1,4 @@
-"""ARK opts into declared SSBO ranges; other profiles retain the official default."""
+"""ARK and Team Sonic Racing opt into declared SSBO ranges; remaining profiles retain the official default."""
 from pathlib import Path
 import re
 import shutil
@@ -12,6 +12,7 @@ sys.path.insert(0, str(REPO / 'dm/games'))
 import game  # noqa: E402
 
 ARK = '0100D4A00B284000'
+SONIC = '010092B0091D0000'
 
 
 def flag(profile):
@@ -24,9 +25,9 @@ def flag(profile):
 class ArkStorageProfile(unittest.TestCase):
     c = policy.OutputPolicy.c
 
-    def test_only_ark_uses_declared_ranges_and_keeps_output_protection(self):
+    def test_only_ark_and_sonic_use_declared_ranges_and_ark_keeps_output_protection(self):
         for profile in game.all_games():
-            self.assertEqual(flag(profile), int(profile.id == ARK), profile.id)
+            self.assertEqual(flag(profile), int(profile.id in (ARK, SONIC)), profile.id)
         profile = game.load(ARK)
         self.assertEqual(profile.get('require_base_update'), 'v1114112')
         self.assertEqual(profile.get('pso_protect_outputs'), 'on')
@@ -72,7 +73,7 @@ int main(int argc,char **argv) {
     return 0;
 }
 '''
-        for profile in (ARK, '0100B36008F90000'):
+        for profile in (ARK, SONIC, '0100B36008F90000'):
             prelude = f'#define DM_GAME_SB_UNBOUNDED_OFF {flag(game.load(profile))}\n'
             for override in ('', '0', '1'):
                 self.c(prelude + code, [override])
