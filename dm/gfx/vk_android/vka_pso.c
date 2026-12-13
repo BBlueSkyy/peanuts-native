@@ -1704,6 +1704,7 @@ int vka_pso_waiting(void) { int d = atomic_load_explicit(&g_as_depth, memory_ord
 // PEANUTS: the draws not skipped (vka_gfx_pipeline_now): their pipelines by reason (vka_psosync.h: a small target, memory written), the frame time they took, and
 // of them those the pipeline cache held after all and those a background thread was already making (waited for)
 static _Atomic uint64_t g_sp_n[2], g_sp_ns, g_sp_cached, g_sp_waited;
+static _Atomic uint64_t g_po_n[3], g_po_ns; // optional producer protection, separate from the existing guards
 static int64_t g_as_credit; static uint64_t g_as_cheap_n, g_as_old_n, g_as_lat_cheap_ns, g_as_lat_old_ns;
 // A job's predicted cost: the SPIR-V bytes of its stages (a library part's compile on Turnip grew with them: ~25-170 ms under 70 KB, 1.6-3.8 s for the market's
 // shaders of 88-130 KB), a shader in the .heavy list (it took VKPG_HEAVY_MS or more before) counted as 64 MiB more, so after every unknown one
@@ -1840,15 +1841,19 @@ void vka_pso_async_line(char *out, size_t n) {
     pthread_mutex_lock(&g_as_mu);
     uint64_t cn = g_as_cheap_n, on = g_as_old_n; double cl = cn ? g_as_lat_cheap_ns / 1e6 / cn : 0.0, ol = on ? g_as_lat_old_ns / 1e6 / on : 0.0;
     pthread_mutex_unlock(&g_as_mu);
+    char outputs[200] = "";
+    uint64_t mrt = atomic_load(&g_po_n[0]), depth = atomic_load(&g_po_n[1]), first = atomic_load(&g_po_n[2]);
+    if (mrt || depth || first) snprintf(outputs, sizeof outputs, "output protection: %llu MRT + %llu depth/stencil + %llu first-frame pipelines (%.0f ms of frame time); ",
+        (unsigned long long)mrt, (unsigned long long)depth, (unsigned long long)first, atomic_load(&g_po_ns) / 1e6);
     // PEANUTS: "not skipped ..." (the pipelines of the draws that are not skipped: made on the frame path), after the skipped count so a cut line still has it
     snprintf(out, n, "asynchronous: %llu queued, %llu made (%llu of them linked from parts without the gate; %.0f ms in all, longest wait from the miss %.0f ms), deepest queue %d, draws skipped waiting %llu, "
              "not skipped %llu pipelines of small targets + %llu writing memory (%.0f ms of frame time, %llu were in the cache, %llu waited for a background thread); "   // PEANUTS
-             "background compiles %d at once (%s), their gate held the frame's %.0f ms and the speculative ones %.0f ms; "
+             "%sbackground compiles %d at once (%s), their gate held the frame's %.0f ms and the speculative ones %.0f ms; "
              "taken least cost first, the oldest in turn: %llu cheapest (mean wait %.0f ms), %llu oldest (mean wait %.0f ms)",
              (unsigned long long)atomic_load(&g_as_queued), (unsigned long long)atomic_load(&g_as_made), (unsigned long long)atomic_load(&g_as_fetched), atomic_load(&g_as_ns) / 1e6, atomic_load(&g_as_lat_max_ns) / 1e6,   // PEANUTS: g_as_fetched
              atomic_load(&g_as_depth_max), (unsigned long long)atomic_load(&g_as_skips),
              (unsigned long long)atomic_load(&g_sp_n[0]), (unsigned long long)atomic_load(&g_sp_n[1]), atomic_load(&g_sp_ns) / 1e6,   // PEANUTS
-             (unsigned long long)atomic_load(&g_sp_cached), (unsigned long long)atomic_load(&g_sp_waited), atomic_load(&g_gate_slots), "by memory, DM_VK_PSO_SLOTS",
+             (unsigned long long)atomic_load(&g_sp_cached), (unsigned long long)atomic_load(&g_sp_waited), outputs, atomic_load(&g_gate_slots), "by memory, DM_VK_PSO_SLOTS",
              atomic_load(&g_gate_frame_wait_ns) / 1e6, atomic_load(&g_gate_spec_wait_ns) / 1e6,
              (unsigned long long)cn, cl, (unsigned long long)on, ol);
 }
@@ -2233,7 +2238,8 @@ static void pp_prepare(void) {
 }
 // The programs the game sets (nvnProgramSetShaders): one the lists lack is added to the learned list and its shader parts are compiled here, while no draw waits for
 // a pipeline (the asynchronous queue is empty: Turnip compiles one at a time, and a draw's pipeline goes first)
-typedef struct pf_job { struct pf_job *next; prec r; } pf_job;
+typedef struct pf_job { struct pf_job *next; prec r; int ahead; } pf_job;
+static int g_pf_ahead;
 static pf_job *g_pf_head, **g_pf_tail = &g_pf_head; static pthread_mutex_t g_pf_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_pf_cv = PTHREAD_COND_INITIALIZER;
 static void *pf_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "vk-psopre"); vka_fp_host("vk-psopre");
@@ -2243,6 +2249,7 @@ static void *pf_main(void *a) {
         pthread_mutex_lock(&g_pf_mu);
         while (!g_pf_head) pthread_cond_wait(&g_pf_cv, &g_pf_mu);
         pf_job *j = g_pf_head; g_pf_head = j->next; if (!g_pf_head) g_pf_tail = &g_pf_head;
+        g_pf_ahead -= j->ahead;
         pthread_mutex_unlock(&g_pf_mu);
         while (!V.dev) usleep(50000);   // (a program set before the device is there)
         pc_open();
@@ -2260,16 +2267,16 @@ static void *pf_main(void *a) {
             if (g_nlearn < g_learn_cap) { at = g_nlearn; g_learn[g_nlearn++] = j->r; } else isnew = 0;
         }
         pthread_mutex_unlock(&g_pl_mu);
-        if (isnew) {
-            atomic_fetch_add(&g_pf_new, 1);
-            if (gpl_on() && g_pcl && VKA_ENV("DM_VK_PSO_PREFETCH", 1)) {
+        if (isnew || j->ahead) {
+            if (isnew) atomic_fetch_add(&g_pf_new, 1);
+            if (gpl_on() && (g_pcl || j->ahead) && VKA_ENV("DM_VK_PSO_PREFETCH", 1)) {
                 while (atomic_load(&g_as_depth) > 0) { usleep(2000); pause_point(); }
                 uint64_t t0 = now_ns();
                 int tok = gate_enter(0, 0);
                 if (prog_parts(&j->r)) atomic_fetch_add(&g_pf_made, 1);
                 gate_leave(tok);
                 atomic_fetch_add(&g_pf_ns, now_ns() - t0);
-                if (atomic_load(&g_learn_done) == at) atomic_store(&g_learn_done, (uint32_t)at + 1);   // (in order: this thread is the only one that adds)
+                if (isnew && atomic_load(&g_learn_done) == at) atomic_store(&g_learn_done, (uint32_t)at + 1);   // (in order: this thread is the only one that adds)
                 pthread_mutex_lock(&g_pf_mu); int idle = !g_pf_head; pthread_mutex_unlock(&g_pf_mu);
                 if (idle) atomic_store(&g_pcl_due, 1);   // caught up: what it compiled is saved at the next save (vka_pso_save)
             }
@@ -2279,14 +2286,34 @@ static void *pf_main(void *a) {
     return NULL;
 }
 // From the game's threads (nvnProgramSetShaders): the program's stage keys, as made there. Nothing else is done on that thread (its stack is the game's)
-static void pf_push(const prec *r, int set) {
+static int pf_push(const prec *r, int set) {
     static _Atomic int started;
-    pf_job *j = calloc(1, sizeof *j); if (!j) return;
-    j->r = *r;
+    pf_job *j = calloc(1, sizeof *j); if (!j) return 0;
+    j->r = *r; j->ahead = set == 2;
     if (!atomic_exchange(&started, 1)) { pthread_t th; if (!pthread_create(&th, NULL, pf_main, NULL)) pthread_detach(th); else atomic_store(&started, 2); }
-    if (atomic_load(&started) == 2) { free(j); return; }
-    if (set) atomic_fetch_add(&g_pf_set, 1);
-    pthread_mutex_lock(&g_pf_mu); *g_pf_tail = j; g_pf_tail = &j->next; pthread_cond_signal(&g_pf_cv); pthread_mutex_unlock(&g_pf_mu);
+    if (atomic_load(&started) == 2) { free(j); return 0; }
+    if (set == 1) atomic_fetch_add(&g_pf_set, 1);
+    pthread_mutex_lock(&g_pf_mu);
+    if (j->ahead) {
+        if (g_pf_ahead >= 64) { pthread_mutex_unlock(&g_pf_mu); free(j); return 0; }
+        pf_job **p = &g_pf_head; while (*p && (*p)->ahead) p = &(*p)->next;
+        j->next = *p; *p = j; if (!j->next) g_pf_tail = &j->next;
+        g_pf_ahead++;
+    } else { *g_pf_tail = j; g_pf_tail = &j->next; }
+    pthread_cond_signal(&g_pf_cv); pthread_mutex_unlock(&g_pf_mu);
+    return 1;
+}
+// Only replay calls this. Bounded duplicate suppression and queue pressure may
+// drop a hint; the real draw still waits for its critical pipeline as before.
+void vka_pso_ahead(const uint8_t md[6][8], unsigned n) {
+    if (!n || n > 6 || !VKA_ENV("DM_VK_PSO_PREFETCH", 1) || !as_threads()) return;
+    prec r = {0}; memcpy(r.md, md, sizeof r.md); r.n = (uint8_t)n; r.samples = 1;
+    uint64_t h = prec_hash(&r) | 1;
+    static uint64_t seen[1024];
+    for (unsigned i = (unsigned)h & 1023, k = 0; k < 1024; k++, i = (i + 1) & 1023) {
+        if (seen[i] == h) return;
+        if (!seen[i]) { if (pf_push(&r, 2)) seen[i] = h; return; }
+    }
 }
 void vka_pso_prefetch(const uint8_t md[6][8], unsigned n) {
     if (!n || n > 6 || !prep_full()) return;
@@ -2325,7 +2352,7 @@ void vka_pso_prefetch_line(char *out, size_t n) {
 // PEANUTS: for the [longframe] line (vka_perf.c mtl_frame_extra), cumulative: the frame path's waits for kept-result draws' pipelines (vka_gfx_pipeline_now), the draws and
 // dispatches skipped for a pipeline not made yet, and the pipeline states the frame path filled (with the shader modules made again)
 void vka_pso_frame_waits(uint64_t *kept_ns, uint64_t *skips, uint64_t *fill_ns) {
-    if (kept_ns) *kept_ns = atomic_load(&g_sp_ns);
+    if (kept_ns) *kept_ns = atomic_load(&g_sp_ns) + atomic_load(&g_po_ns);
     if (skips) *skips = atomic_load_explicit(&g_as_skips, memory_order_relaxed);
     if (fill_ns) *fill_ns = atomic_load(&g_pfill_ns);
 }
@@ -2495,11 +2522,14 @@ VkPipeline vka_gfx_pipeline(vka_shader *const sh[VKA_NSTAGE], const vka_layout *
     size_t len = k->vin_static ? sizeof fk : offsetof(gkey_full, k.va);
     memset(&fk, 0, len);   // (the rest stays zero: vin_static is the device's, the same for every key)
     memcpy(fk.sh, sh, sizeof fk.sh); fk.layout = lay->layout; memcpy(&fk.k, k, len - offsetof(gkey_full, k));
-    if (last_g && !memcmp(&fk, &last, len)) return gval_use(last_g);
-    int made;
-    gval *g = gfx_obtain(&fk, fnv(&fk, len, 1469598103934665603ull), len, sh, lay, k, 0, &made);
-    memcpy(&last, &fk, len); last_g = g;
-    return gval_use(g);
+    gval *g = last_g;
+    if (!g || memcmp(&fk, &last, len)) {
+        int made;
+        g = gfx_obtain(&fk, fnv(&fk, len, 1469598103934665603ull), len, sh, lay, k, 0, &made);
+        memcpy(&last, &fk, len); last_g = g;
+    }
+    VkPipeline p = gval_use(g);
+    return p;
 }
 // PEANUTS begin: the pipeline of the last vka_gfx_pipeline call made now, on the frame path, when that call returned none because a background thread is to make it
 // (DM_VK_PSO_ASYNC). For the draws whose result the game keeps (vka_psosync.h vkps_why, decided in vka_draw.c draw_body): skipped, they
@@ -2509,8 +2539,10 @@ VkPipeline vka_gfx_pipeline(vka_shader *const sh[VKA_NSTAGE], const vka_layout *
 VkPipeline vka_gfx_pipeline_now(vka_shader *const sh[VKA_NSTAGE], int why, long long count, uint32_t w, uint32_t h) {
     gval *g = last_g;
     if (!g) return VK_NULL_HANDLE;
+    // Consume only the pending lookup's provisional skip, also when a worker
+    // completed between lookup and this call. Refused/repeated calls count none.
+    if (g_last_pending) { atomic_fetch_sub_explicit(&g_as_skips, 1, memory_order_relaxed); g_last_pending = 0; }
     if (!__atomic_load_n(&g->busy, __ATOMIC_ACQUIRE)) return __atomic_load_n(&g->p, __ATOMIC_ACQUIRE);   // made since, or the driver refused it
-    atomic_fetch_sub_explicit(&g_as_skips, 1, memory_order_relaxed);   // (gval_use counted this draw as skipped)
     pthread_mutex_lock(&g_mu); uint64_t hit0 = g_probe_hit; pthread_mutex_unlock(&g_mu);
     uint64_t t0 = now_ns(); int waited = 0;
     pthread_mutex_lock(&g_as_mu);
@@ -2518,7 +2550,7 @@ VkPipeline vka_gfx_pipeline_now(vka_shader *const sh[VKA_NSTAGE], int why, long 
     as_job *j = *pp;
     if (j) { *pp = j->next; if (g_as_tail == &j->next) g_as_tail = pp; }
     pthread_mutex_unlock(&g_as_mu);
-    if (j) { atomic_fetch_sub(&g_as_depth, 1); gfx_build(g, j->len, j->sh, &j->lay, &j->k, 0, 0, j->t0); free(j); }
+    if (j) { gfx_build(g, j->len, j->sh, &j->lay, &j->k, 0, 0, j->t0); atomic_fetch_sub(&g_as_depth, 1); free(j); }
     else {
         pthread_mutex_lock(&g_mu);
         if (g->busy) {
@@ -2531,9 +2563,14 @@ VkPipeline vka_gfx_pipeline_now(vka_shader *const sh[VKA_NSTAGE], int why, long 
     uint64_t dns = now_ns() - t0;
     pthread_mutex_lock(&g_mu); int cached = g_probe_hit != hit0; pthread_mutex_unlock(&g_mu);
     int ri = why == VKPS_SMALL ? 0 : 1;
-    uint64_t nth = atomic_fetch_add(&g_sp_n[ri], 1); atomic_fetch_add(&g_sp_ns, dns);
-    if (cached) atomic_fetch_add(&g_sp_cached, 1);
-    if (waited) atomic_fetch_add(&g_sp_waited, 1);
+    int output = why >= VKPS_MRT && why <= VKPS_FRESH;
+    uint64_t nth = output ? atomic_fetch_add(&g_po_n[why - VKPS_MRT], 1) : atomic_fetch_add(&g_sp_n[ri], 1);
+    if (output) atomic_fetch_add(&g_po_ns, dns);
+    else {
+        atomic_fetch_add(&g_sp_ns, dns);
+        if (cached) atomic_fetch_add(&g_sp_cached, 1);
+        if (waited) atomic_fetch_add(&g_sp_waited, 1);
+    }
     VkPipeline p = __atomic_load_n(&g->p, __ATOMIC_ACQUIRE);
     if (!nth) VLOG("asynchronous pipelines: a draw not skipped, its pipeline made on the frame path (%s; first of this kind): vertex %016llx pixel %016llx "
                    "geometry %016llx, %lld vertices or indices, target %ux%u, %.1f ms%s%s%s", vkps_name(why), (unsigned long long)(sh[0] ? sh[0]->key : 0),

@@ -778,6 +778,17 @@ public final class PackService extends Service {
                 save(j, true);
                 return;
             }
+            Profile policy = Profile.of(j.titleId());
+            if (policy != null && !policy.requiredBaseUpdate.isEmpty()) {
+                DumpCheck.Result required = DumpCheck.check(j.dump(), false, false);
+                if (!required.ok() || required.version != j.version()) {
+                    j.fail(new PrepareText.Failure(required.error != null ? required.error : "Prepare again with the required base game and update.",
+                            required.detail, PrepareText.FIX_RETRY));
+                    save(j, true);
+                    return;
+                }
+                j.tryAnyway(false);
+            }
             dropOtherSplitScans(j);
             boolean recovered = recoverFullScan(j);   // PEANUTS: validate completed shaders before any restart can discard their work
             if (stopReason != null || autoReason != null) { j.state("paused", stopReason != null ? stopReason : autoReason, null); save(j, true); return; }
@@ -1247,6 +1258,7 @@ public final class PackService extends Service {
                 return r.error;
             }
             if (!r.titleId.equals(j.titleId()) || r.version != j.version()) return "the game files changed after this build started: they are now " + r.titleId + ", " + Profile.versionName(r.version);   // PEANUTS: build text in the player's words (0.1.8)
+            if (r.strictBuild) j.tryAnyway(false);
             j.stepProgress(s, 1, 1, "identify");
             return null;
         }
@@ -1524,7 +1536,7 @@ public final class PackService extends Service {
         PackEngine.setenv("XLATE", "libdmsh_xlate.so");
         PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");
         // a library without every shader is a failed step, never a finished one; with Try anyway (the player's choice, warned that parts may not show) it is written
-        PackEngine.setenv("DMSH_VK_REQUIRE_ALL", j.tryAnyway() ? "0" : "1");
+        PackEngine.setenv("DMSH_VK_REQUIRE_ALL", fullScan(j) || !j.tryAnyway() ? "1" : "0");
         PackEngine.setenv("DMSH_VK_ZSTD_LEVEL", "3");   // PEANUTS: the library's modules at zstd 3 (level 19 was half of the shaders step; level 6 was still 24 % of the shader workers' CPU on an AYN Thor, 2026-11-28 profile: the phone's _zstd is far slower than a PC's); about 3x faster than 6 for a library about 5 % larger, the same SPIR-V (vk_android_build.py ZSTD_LEVEL)
         PackEngine.setenv("DMSH_VK_XLATE_J", String.valueOf(Math.min(mem.xlate, 4)));   // PEANUTS: BuildMemory (was 2, then Prepare's env.txt line 4)
         //       // two translator calls at once: more threads of one process add little on the phone (android/ONDEVICE.md, The translator on the phone); the env file below can change it

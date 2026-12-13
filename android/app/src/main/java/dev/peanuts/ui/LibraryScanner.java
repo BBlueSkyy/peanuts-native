@@ -102,6 +102,7 @@ final class LibraryScanner {
         Map<Long, String> profileBuilds = Collections.emptyMap();
         /** The highest version in supportedBuilds (see the class doc's gap note); -1 without supportedBuilds */
         long recommendedVersion = -1;
+        String requiredBaseUpdate = "";
         /** The folder that holds (or will hold) the game and its <title ID>-work: the dump folder, the .nup's folder, or <game folder>/<name> for an NSP/XCI */
         File home;
         /** What upstream starts: the dump folder or the .nup (null before the import) */
@@ -113,7 +114,7 @@ final class LibraryScanner {
         long version() { long v = base != null ? base.version : 0; for (Source u : updates) v = Math.max(v, u.version); return v; }
         /** The version in words: the Switch form when it is one (upper 16 bits = release), else the number */
         String versionText() { long v = version(); return v == 0 ? "" : (v & 0xFFFF) == 0 ? "v" + (v >> 16) : "v" + v; }
-        File workDir() { return home == null ? null : new File(home, titleId + "-work"); }
+        File workDir() { return home == null ? null : new File(home, titleId + ("dev.nxnative.android.peanutsexperimental".equals(dev.nxnative.android.BuildConfig.APPLICATION_ID) ? "-experimental-work" : "-work")); }
         /** Where the title's companions live: <work>/peanuts (beside android-pack) */
         File companionRoot() { return packDir != null ? new File(packDir.getParentFile(), "peanuts") : workDir() == null ? null : new File(workDir(), "peanuts"); }
     }
@@ -172,6 +173,7 @@ final class LibraryScanner {
             else {
                 VersionInfo vi = versionInfo(t.titleId);
                 t.profileBuilds = vi.builds;   // a READY title's too: the cover asks about an update the profile knows (issue #120; found in review: it never did)
+                t.requiredBaseUpdate = vi.requiredBaseUpdate;
                 if (t.status == Status.BUILD) { t.supportedBuilds = vi.builds; t.recommendedVersion = vi.recommended; t.versionState = versionState(ctx, t); }
             }
         }
@@ -221,7 +223,7 @@ final class LibraryScanner {
         for (Upstream.Entry e : list) if (e.ready && samePath(e.gameDir, t.launch.getPath())) return new File(e.packDir);
         for (File h : new File[] {t.home, t.home == null ? null : t.home.getParentFile()}) {
             if (h == null) continue;
-            File[] kids = new File(h, t.titleId + "-work").listFiles(File::isDirectory);
+            File[] kids = new File(h, t.titleId + ("dev.nxnative.android.peanutsexperimental".equals(dev.nxnative.android.BuildConfig.APPLICATION_ID) ? "-experimental-work" : "-work")).listFiles(File::isDirectory);
             if (kids != null) for (File k : kids) if (new File(k, "pack.tsv").isFile()) return k;
         }
         // The build folder's own place (<build folder>/<title ID>/pack, where a build with that folder set writes): a pack put there that no finished build
@@ -308,6 +310,7 @@ final class LibraryScanner {
     static final class VersionInfo {
         final Map<Long, String> builds = new LinkedHashMap<>();
         long recommended = -1;
+        String requiredBaseUpdate = "";
     }
 
     private static VersionInfo versionInfo(String titleId) {
@@ -317,6 +320,8 @@ final class LibraryScanner {
             Method of = profileClass.getDeclaredMethod("of", String.class); of.setAccessible(true);
             Object p = of.invoke(null, titleId);
             if (p == null) return info;
+            java.lang.reflect.Field required = profileClass.getDeclaredField("requiredBaseUpdate"); required.setAccessible(true);
+            info.requiredBaseUpdate = (String) required.get(p);
             Method buildMap = profileClass.getDeclaredMethod("buildMap"); buildMap.setAccessible(true);
             Method display = profileClass.getDeclaredMethod("display", long.class); display.setAccessible(true);
             Map<?, ?> bm = (Map<?, ?>) buildMap.invoke(p);

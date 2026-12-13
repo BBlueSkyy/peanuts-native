@@ -3249,7 +3249,9 @@ def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-
         except (OSError, ValueError, struct.error): return None
     def sources(p):
         try: return uepak.pak_shader_sources(p, key(p))
-        except (OSError, ValueError, struct.error): return False, False
+        except (OSError, ValueError, struct.error) as e:
+            if GAME.get('shader_scan', '') == 'full': red(f'{p}: cannot classify pak for complete scan ({e})')
+            return False, False
     paks = [(p, r, archives) for p, r in files if p.endswith('.pak')
             for inline, archives in (sources(p),) if inline]
     if not paks: return [], set()
@@ -3257,9 +3259,15 @@ def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-
     for p, r, archives in sorted(paks, key=lambda x: (x[1].endswith('_P.pak'), x[1])):   # patch paks last, so they replace; one view per pak folder (one per version given)
         try:   # all of a pak's names or none: a patch pak read halfway would still replace the base pak's files
             keys[p] = key_of(p); pk = uepak.Pak(p, keys[p]); mounts[p] = pk.mount
-            view.update({(os.path.dirname(p), posixpath.normpath(pk.mount + name)): (p, r, name, pk.entry(name)['raw']) for name in pk.files if not (archives and name.endswith(".ushaderbytecode")) and (pk.version != 6 or os.path.splitext(name)[1].lower() not in UE_LEGACY_SKIP_EXTS)})   # PEANUTS(upstream-candidate): posixpath, pak paths use '/' on every host; skip pure non-shader asset extensions
-            for name in pk.deleted: view.pop((os.path.dirname(p), posixpath.normpath(pk.mount + name)), None)   # PEANUTS(upstream-candidate): a patch pak's deletion records hide the older copy, as in the engine (uepak.DELETED)
-        except (OSError, ValueError) as e: print(f'[RED] /{r}: the pak cannot be read ({e}); its shaders are left out', flush=True)
+            with pk.f:
+                view.update({(os.path.dirname(p), posixpath.normpath(pk.mount + name)): (p, r, name, pk.entry(name)['raw']) for name in pk.files if not (archives and name.endswith(".ushaderbytecode")) and (pk.version != 6 or os.path.splitext(name)[1].lower() not in UE_LEGACY_SKIP_EXTS)})   # PEANUTS(upstream-candidate): posixpath, pak paths use '/' on every host; skip pure non-shader asset extensions
+                for name in pk.deleted: view.pop((os.path.dirname(p), posixpath.normpath(pk.mount + name)), None)   # PEANUTS(upstream-candidate): a patch pak's deletion records hide the older copy, as in the engine (uepak.DELETED)
+        except (OSError, ValueError, struct.error) as e:
+            if GAME.get('shader_scan', '') == 'full': red(f'/{r}: cannot enumerate pak for complete scan ({e})')
+            print(f'[RED] /{r}: the pak cannot be read ({e}); its shaders are left out', flush=True)
+        else:
+            if GAME.get('shader_scan', '') == 'full':
+                print(f'complete pak scan: /{r}: {len(pk.files):,} entries, {len(pk.deleted):,} deletions; inline sources, not just the global cache', flush=True)
     if names:   # PEANUTS(upstream-candidate): targeted UE legacy pak scan: read only the members named by shader_map.tsv (profile_differs falls back to full scan if anything differs)
         label_of = lambda p, name: re.sub(r"^(\.\./)+", "", posixpath.normpath(mounts[p] + name))
         keep = {k: v for k, v in view.items() if (m := names.get(v[1])) and label_of(v[0], v[2]) in m}
@@ -3273,7 +3281,9 @@ def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-
     chunks, taken, folders = {}, {p for p, _, _ in paks}, {os.path.dirname(p) for p, _, _ in paks}
     for p, r in sorted(((p, r) for p, r in files if p.endswith('.utoc') and os.path.dirname(p) in folders), key=lambda x: uepak.mount_order(x[0])):
         try: t = uepak.Toc(p)
-        except (OSError, ValueError, struct.error) as e: print(f'[RED] /{r}: the container cannot be read ({e}); its shaders are left out', flush=True); continue
+        except (OSError, ValueError, struct.error) as e:
+            if GAME.get('shader_scan', '') == 'full': red(f'/{r}: cannot enumerate container for complete scan ({e})')
+            print(f'[RED] /{r}: the container cannot be read ({e}); its shaders are left out', flush=True); continue
         bundles = t.export_bundles()
         if not bundles: continue
         if t.encrypted:
@@ -5497,6 +5507,13 @@ def bioshock_check_coverage(rows):
     print('BioShock 1.0.2: verified shader inventory: 20419 cache + 8 main = 20427', flush=True)
 
 
+def require_scan_source(files):
+    """Mandatory-update profiles cannot prepare from an extracted cache alone."""
+    marker = GAME.get('romfs_marker', '')
+    if GAME.get('require_base_update', '') and marker and not any(rel == marker for _, rel in files):
+        red(f'complete scan requires installed RomFS source {marker}; a cache subset is not the game inventory')
+
+
 def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
@@ -5575,6 +5592,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         print(f'BioShock 1.0.2: scanning the verified shader source (1 of {len(files)} RomFS files) and main', flush=True)
         files = selected
     zdicts = {k: v for r in romfs_v + dlc_v for k, v in zs_dicts(r).items()}   # Tears of the Kingdom's zstd dictionaries (zs_dicts)
+    require_scan_source(files)
     J = int(os.environ.get('J', '8'))
     rd = os.environ.get('DM_SPLIT_RESUME')   # the phone's split (PackService): kept results from a stopped run
     inputs = sys.argv[1:3] + sys.argv[8:]   # the inputs only (RomFS, main and DLC; not the output paths), and main's size and time with the jobs: main gives Unity's common strings to every scan

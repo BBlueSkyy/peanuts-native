@@ -153,6 +153,7 @@ final class Prepare {
         // Version row got the player's explicit "Build anyway" for this request (consent); a resumed job that was already marked tryAnyway (anyBuild from the
         // existing job.json) still resumes as it was, since that choice was already made once
         Object r = Upstream.dumpCheck(dump, fresh, anyBuild);
+        if (Boolean.TRUE.equals(Upstream.get(r, "strictBuild"))) { anyBuild = false; had = false; }
         String error = (String) Upstream.get(r, "error");
         if (error != null && !anyBuild && Boolean.TRUE.equals(Upstream.get(r, "otherBuild"))) {
             if (!consent && !had) {

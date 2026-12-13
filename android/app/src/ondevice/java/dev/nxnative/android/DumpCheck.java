@@ -31,6 +31,7 @@ final class DumpCheck {
         long free;
         boolean otherBuild;   // refused only for its build (DumpLayout.Found.otherBuild): Try anyway can prepare it
         boolean untested;     // checked with Try anyway: a build the profile does not list
+        boolean strictBuild;
         String detail = "";   // the technical part of error, for Details
 
         boolean ok() { return error == null; }
@@ -80,7 +81,7 @@ final class DumpCheck {
     /** The work folder a dump's job uses: <dump>/../<title ID>-work (the Mac's layout; the pack goes to its android-pack) */
     static File workOf(File dump, String titleId) {
         File parent = dump.getAbsoluteFile().getParentFile();
-        return new File(parent != null ? parent : dump, titleId + "-work");
+        return new File(parent != null ? parent : dump, titleId + ("dev.nxnative.android.peanutsexperimental".equals(BuildConfig.APPLICATION_ID) ? "-experimental-work" : "-work"));
     }
 
     /** needFree: check the free space too (a fresh job; a resumed one has written most of what it needs already); anyBuild: Try anyway (DumpLayout.find) */
@@ -97,6 +98,7 @@ final class DumpCheck {
         r.titleId = f.titleId;
         r.otherBuild = f.otherBuild;
         r.untested = f.untested;
+        r.strictBuild = f.strictBuild;
         r.detail = f.detail;
         if (f.error != null) return f.error;
         r.version = f.version;

@@ -61,6 +61,7 @@ One row per profile; the notes are each profile's `README.md`.
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
 | [BioShock Remastered](0100AD10102B2000/README.md) | `0100AD10102B2000` | 1.0.2 | 9 | Unreal Engine 3 | NVN <!-- PEANUTS: Moto G100 gameplay and saving reported; 60 FPS experimental --> |
+| [Gas Guzzlers Extreme](0100366013DA8000/README.md) | `0100366013DA8000` | 1.8.0.210801 / 1.8.0.210919 | Not recorded | Not identified | NVN; full Prepare |
 | [Samurai Jack: Battle Through Time](01006C600E46E000/README.md) | `01006C600E46E000` | 1.0.0 / 1.0.3 | 7.3.0 / 8.3.3 | Unreal Engine 4 | Experimental Android profile; full Prepare |
 | [Constance](010030B01DC52000/README.md) | `010030B01DC52000` | 1.0.3 / 1.1.2.18259 | 20.5.27 | Unity 6000.0.61f1 IL2CPP | NVN |
 | [Assassin's Creed: The Rebel Collection](010044700DEB0000/README.md) | `010044700DEB0000` | 1.0.0 (base) | 8.2.0 | Anvil/Scimitar | NVN <!-- PEANUTS: experimental profile; Android unverified --> |
@@ -81,6 +82,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [AI: THE SOMNIUM FILES](010089B00D09C000/README.md) | `010089B00D09C000` | 1.0.1 | 6.4.2 | Unity 2017.4.17f1 IL2CPP | NVN |
 | [AO Tennis 2](010047000E9AA000/README.md) | `010047000E9AA000` | 1.7.0 | 8.3.0 | Big Ant Studios' engine | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [ASTLIBRA Revision](0100F8D01A06E000/README.md) | `0100F8D01A06E000` | 1.1.0 | 16.2.0 | KEIZO's own engine | NVN <!-- PEANUTS: Peanuts-only profile --> |
+| [ARK: Survival Evolved - Ultimate Survivor Edition](0100D4A00B284000/README.md) | `0100D4A00B284000` | 2.0.15 only (experimental; base required) | 18.3.7 | Unreal Engine 4.27 / FMallocBinned3 | NVN |
 | [ASTRAL CHAIN](01007300020FA000/README.md) | `01007300020FA000` | 1.0.1 | 6.4.0 | PlatinumGames' engine | NVN |
 | [AI: THE SOMNIUM FILES - nirvanA Initiative](0100713016CCC000/README.md) | `0100713016CCC000` | 1.0.2 | 13.3.5 | Unity 2020.3.30f1 IL2CPP | NVN |
 | [ANIMAL WELL](010020D01AD24000/README.md) | `010020D01AD24000` | 1.0.10 | 20.5.7 | its own (not named) | NVN |
@@ -355,6 +357,7 @@ One row per profile; the notes are each profile's `README.md`.
 | `nro_build <ver> <NRO name>=<build ID>…` | The build IDs of the NROs a version's game loads (from its RomFS, or decoded by `main` at run time), for the per-build rows of the profile's `patches.py` that name them (the rewriter keys an NRO's rewrite by its own build ID). Not part of the `build` row: the launcher's dump check and the NSP script look for every `build` module in the ExeFS. Mario Tennis Fever: `nro0`'s size gate |
 | `package` | The version the profile's tables, prewarm list and notes were made on. The NSP script packs the newest version in the folder (`-p` / `PACKAGE` picks another) |
 | `shader_versions` | Versions whose union the shader tables are (base game first). A registered version is built from the profile as it is only when all of them are in the folder; otherwise from a derived profile, with tables from the packed version alone |
+| `require_base_update` | Exact update package (for example `v1114112`); requires both base and that update, exactly one matching `build` and `package`. Android Prepare, resumed jobs and Play refuse other builds even with Build anyway. DLC remains optional. |
 | `shader_scan full` | Fork Android Prepare policy. `android/app/build.gradle` reads it through `fullScanConfigOf`; `dm/peanuts/reuse/full_scan.py` supplies its identity. Prepare scans the installed version into private tables instead of restricting it to the shipped survey. This does not certify a complete `shader_files.tsv` inventory or runtime shader coverage. |
 | `modules` | Code modules rewritten and loaded, in load order. `rtld` is replaced by the host |
 | `romfs_marker` | A path that must exist in the RomFS; empty checks the directory itself for a program without a data section (ANIMAL WELL) |
@@ -468,6 +471,14 @@ One row per profile; the notes are each profile's `README.md`.
 | `recommend <match> <setting>=<value> …` | Android, read by the launcher: the recommended settings per phone, rows in order, a later matching row winning. Only for a fact measured and written down in the game's note or `peanuts-docs/reference`, cited in a comment above the row. [Recommended settings](#recommended-settings). Fire Emblem Fortune's Weave (`04007EF01F8AE000`) |
 | `shader_groups`, `shader_note` | `shader_split.py` source groups and the map header note (Engage: `engine` for `data.unity3d` and `Resources/`, `assets` for the Addressables bundles). PEANUTS: the note of a game that draws through the Vulkan or OpenGL layer says "no NVN shaders" (Hades, Balatro), and `scripts/pack_android.py` reads those words: a split that finds no shader stops the pack unless the note has them or the profile has a `vk_capture.tsv` or `gl_capture.tsv` (`no_nvn_shaders`) |
 | `capture_keys` | PEANUTS: Android only. The buttons the build's run-time shader capture boot presses, in the host's `DM_KEYS` form (`8:A*45/3` = A every 3 s from 8 s on, 45 times). That boot starts on an empty save: a game that then waits for a button before it compiles its shaders gets none without it (Crash Team Racing Nitro-Fueled: Language Select). Button steps only; absent means no input. |
+
+### Storage-buffer ranges (Android)
+
+`sb_unbounded on|off` selects the default of `DM_VK_SB_UNBOUNDED`. Omitted means on, preserving the official full placed-buffer range. `off` uses declared sizes; a zero declared size still uses the placed range. An explicit environment value wins. Use only after title/device validation: buffers intentionally accessed beyond their declared sizes may need the official behavior. This host default does not change pack or shader inputs.
+
+### Conservative graphics outputs (Android)
+
+`pso_protect_outputs on|off` selects the host default for preserving critical graphics outputs while pipelines compile asynchronously. Omitted means off. The implementation is generic; opt in only after device validation. `DM_VK_PSO_PROTECT_OUTPUTS` explicitly overrides it. This host setting does not alter the pack or shader chain. See [output protection](../../peanuts-docs/reference/rendering.md#conservative-output-protection).
 
 ### Recommended settings
 

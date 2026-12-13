@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -75,7 +75,7 @@ jobs:
       - name: Build native packer
         if: steps.stage.outputs.cache-hit != 'true'
         run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/peanuts-packer"
-      - name: Build consolidated APK
+      - name: Build channel APK
         working-directory: android/app
         run: |
           chmod +x gradlew
@@ -102,6 +102,10 @@ jobs:
           # Keep Gas Guzzlers Extreme in consolidated APKs after main integration.
           if [[ -f ../../dm/games/0100366013DA8000/game.tsv && ",$games," != *",0100366013DA8000,"* ]]; then
             games="$games,0100366013DA8000"
+          fi
+          # ARK derives the full installed update's shader tables during Prepare.
+          if [[ -f ../../dm/games/0100D4A00B284000/game.tsv && ",$games," != *",0100D4A00B284000,"* ]]; then
+            games="$games,0100D4A00B284000"
           fi
           # Only a main build may update the existing stable installation.
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
