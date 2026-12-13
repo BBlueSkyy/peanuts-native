@@ -68,6 +68,8 @@ For the next device validation, remove `DM_VK_PSO_SYNC_KEYS` and set `DM_VK_PSO_
 
 The launcher follow-up separately releases completed progress cards and reconciles missed ready callbacks. It does not grant readiness, remove integrity checks, invalidate a pack or restart Prepare. The two launcher regressions and three full-scan/update-gate checks passed before workspace recovery; their evidence is reused rather than rerun.
 
+Conservative-policy implementation validation: the three new production-decision/history/worker-race tests passed with UBSan. Both modified native C units passed host syntax and format checks, and pinned Ruff/Pyright passed for the two Python regression files. The new switch-table row passed format/coverage checks while all existing rows stayed byte-identical. These checks validate the implementation, not first-visible-frame rendering or Moto G100 performance. The latter remains the required next device test with the existing pack.
+
 ## Memory
 
 The original update NPDM declares 80 MiB system resource and a 39-bit address space. Use the existing Unreal bring-up layout: 64 GiB alias reservation, 256 MiB module/front area, 256 MiB stacks and 128 MiB initial heap. This reserves virtual space; it does not commit 64 GiB of RAM. The physical application pool remains 3,285 MiB. Leave mem_used unset so the host charges actual loaded images and BSS. The layout is provisional until a device heap check. No speculative performance switch is enabled for Adreno 650.
