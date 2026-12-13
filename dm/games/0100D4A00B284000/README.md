@@ -68,3 +68,7 @@ Essential regressions cover synthetic PAK v11 global and material members stored
 - Validate saves, .bk2 movies and the Qualcomm system driver. Measure memory peak and frame times before performance tuning.
 - Preserve the local 36,319-shader library. Do not rebuild shaders for this settings change. The full PAK is needed only if a later issue requires host-side material reproduction; its exact path is `RomFS/ShooterGame/Content/Paks/ShooterGame-Switch.pak` from base plus update v1114112, kept outside the repository.
 - Record an actual gameplay smoke route; no fabricated smoke.tsv or broader device evidence is supplied. This remains a draft until the remaining checks are available.
+
+## Default-policy follow-up validation
+
+Eight focused production-code tests passed with UBSan: existing output protection/default selection plus bounded look-ahead, finalized keys, priority queue pressure/retry, takeover lifetime and frame-wait accounting. Five native C units passed host syntax/format checks using Android opaque-type stubs; the two existing texture const-qualification warnings remain. All runtime profile headers validated with only ARK opted in; switch registries, pinned Ruff/Pyright and generated patch documentation passed. The exact Android regression failure (missing Gas Guzzlers row in the game index) now passes its GameNotes test. Earlier launcher/update/control checks are reused. These checks do not measure the refinement's frametime benefit; final device validation is pending with the existing pack and normal defaults.
