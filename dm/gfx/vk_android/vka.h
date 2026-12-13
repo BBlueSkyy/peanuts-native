@@ -334,6 +334,7 @@ typedef struct vka_img {
     uint64_t edge_h[2]; int edged;
     uint64_t hash;           // DM_VK_NANSCAN: a hash of the storage at the last upload (vka_tex_id_check)
     uint64_t gw_seen; int from_mem; uint64_t head, up_fence; uint8_t *snap;   // head, up_fence: DM_VK_NANSCAN's storage watch   // the newest GPU write into guest memory its last upload included (vka_tex.c gw_t); content from guest storage (ST_TRACK / ST_FILL)
+    uint64_t gw_hash[2]; int gw_hash_valid;   // full storage fingerprint of a complete, CPU-stable upload; conservative SSBO tail invalidations only
     // In a sparse virtual pool (hle_nvn.c nvn_sparse_*): the storage is read through the pool's 4 KB page table, never at mem (unmapped pages there are inaccessible);
     // vtrack = re-uploaded when a mapping in its range or a physical page behind it changes, vgen = the page table's generation at the last upload
     const void *vpool; int vtrack; uint64_t vgen;
@@ -765,6 +766,7 @@ void vka_tex_gw_fill(uint64_t dst, uint64_t n, uint32_t value);
 void vka_tex_gw_update(uint64_t dst, uint64_t n, const void *data);
 void vka_tex_gw_opaque(uint64_t dst, uint64_t n);   // bytes the host does not know at recording (shader stores, texture → buffer copies)
 void vka_tex_gw_tbuf(uint64_t dst, uint64_t n);   // PEANUTS: an opaque write made by stores through a storage texel buffer (vka_tbuf.h)
+void vka_tex_gw_ssbo(uint64_t dst, uint64_t declared, uint64_t bound, int tbuf);   // full hazard range, with the descriptor's widened tail distinguished at completion
 uint64_t vka_tex_gw_other(void);   // PEANUTS: how many writes besides inline updates g_gw has taken (uniform buffer shadows are reused only while it holds)
 int vka_tex_gw_has(void);   // PEANUTS: lock-free check whether any pending GPU writes are tracked
 uint64_t vka_tex_gw_seq(void);   // PEANUTS: the newest GPU write's sequence number

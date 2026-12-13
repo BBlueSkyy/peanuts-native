@@ -113,6 +113,21 @@ def run_c(source):
 
 @unittest.skipUnless(shutil.which('cc') or shutil.which('gcc') or shutil.which('clang'), 'no C compiler')
 class VirtualPoolWindow(unittest.TestCase):
+    def test_small_declaration_keeps_unbounded_access(self):
+        main = r'''
+int main(void) {
+    VkDescriptorBufferInfo bi; g_run = 8192;
+    if (!ssbo_desc(0x90000000, 4, &bi) || bi.range != 8192) return 1;
+    V.sb_range = 256;
+    if (!ssbo_desc(0x90000000, 4, &bi) || bi.range != 256) return 2;
+    return 0;
+}
+'''
+        desc = c_function(VKA / 'vka_draw.c', 'static int ssbo_desc(')
+        run_c(PRELUDE + DRAW_STUBS + desc + main)
+        bounded = main.replace('bi.range != 8192', 'bi.range != 4').replace('bi.range != 256', 'bi.range != 4')
+        run_c(PRELUDE.replace('#define VKA_ENV(name, def) (def)', '#define VKA_ENV(name, def) 0') + DRAW_STUBS + desc + bounded)
+
     def test_ssbo_desc(self):
         out = run_c(PRELUDE + DRAW_STUBS + c_function(VKA / 'vka_draw.c', 'static int ssbo_desc(') + MAIN).splitlines()
         self.assertEqual(out[0], f'virtual 1 1 {16 << 20} 1')     # several runs of a virtual pool: one sparse buffer over the whole range

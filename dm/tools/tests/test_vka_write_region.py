@@ -28,7 +28,7 @@ typedef struct vka_img {
     vka_fmt f;
     struct { int z; } m;
     uint32_t w, h, levels, layers;
-    int refs, gpu_owned, cpu_dirty, track, mode, is_video, rsc, base, pdead;
+    int refs, gpu_owned, cpu_dirty, track, mode, is_video, rsc, base, pdead, gw_hash_valid;
     struct vka_img *par;
     uint32_t rw_pend;
     int wt;
