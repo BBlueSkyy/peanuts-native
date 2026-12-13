@@ -1991,6 +1991,14 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Found on:** [Super Mario Odyssey](../../dm/games/0100000000010000/README.md) on an AYN Thor (Adreno 740, Turnip).
 
 <!-- PEANUTS: an entry of this fork. -->
+### Conservative output protection
+
+`DM_VK_PSO_PROTECT_OUTPUTS=1` is an experimental, restart-only policy, **off by default for every title**. It waits for a missing, pending graphics pipeline if its draw writes multiple enabled color attachments, writes depth/stencil, or is in a subresource range's first recorded attachment frame. Existing small-target/storage-write guards retain precedence. It uses the existing queued-job takeover/wait path, without shader keys, size cutoffs, descriptor/format changes or new GPU barriers. Compute and other graphics work retain their asynchronous policies. A real failed creation is never reclassified as pending work.
+
+First-use history is queried before pipeline lookup and committed after recording the draw. A lookup, failed pipeline, cull or empty scissor cannot consume that protection. All draws in the first recorded frame of that image generation/mip/layer range remain protected; a successful first draw does not exempt the rest. History is bounded to 4096 ranges. Allocation failure or saturation conservatively protects all attachment writes; no untracked output is silently made skippable. The counters report MRT, depth/stencil and first-frame waits separately from the old guards. A worker completing between lookup and takeover consumes the provisional skip once, so a rescued draw is not reported as discarded.
+
+This is a conservative structural policy, **not a complete resource-dependency graph or proof that every single-target pass is transient after its first frame**. Recorded draws need not execute under GPU conditions, and a recorded write need not cover the whole image. Cold-start waits can increase substantially. First-visible-frame correctness, cross-game behavior and device performance require validation before changing any default. Keep explicit async settings enabled when testing it; remove diagnostic hash selection to test the policy itself. See ARK's captured-chain evidence in its profile note.
+
 ### Pipeline dependency capture
 
 `DM_VK_PSO_TRACE=1` is an opt-in, restart-only diagnostic in the Vulkan replay. It logs only compilation-pending skips as producers; refused shaders/pipelines retain their failure counters. It snapshots the already resolved graphics attachments and binding records, and walks bindings of skipped compute dispatches without creating images, uploading textures or binding descriptors. Image generation, guest storage interval, producer key/frame/pass, attachment format/size/level/layers/load/write mask, draw state and compute groups identify candidates. NVN stages are 0 vertex, 1 fragment, 2 geometry, 3/4 tessellation, 5 compute, 6/7 task/mesh; trace stage 8 denotes an attachment producer.

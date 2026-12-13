@@ -20,6 +20,7 @@ static void fbl_pass_begin(void);   // PEANUTS: feedback loops (below, beside DY
 #include "vka_prepass.h"
 #include "vka_psosync.h"   // PEANUTS: which draws are not skipped while their pipeline is made in the background (draw_body)
 #include "vka_psotrace.h"
+#include "vka_psoproducer.h"
 #include "vka_tbuf.h"   // PEANUTS: how a texel buffer is read: in place, through the CPU's copy or through a copy the GPU makes (tbuf_view)
 #include "../nvn/nvn_dirty.h"   // PEANUTS: static texel buffers (tbuf_static): the CPU's writes as the dirty tracker sees them
 #include "vka_wbfollow.h"
@@ -227,7 +228,7 @@ static struct {
     int on, classic; VkRect2D area; uint32_t full_w, full_h, layers, samples; int area_cut;   // classic: begun as a VkRenderPass (DM_VK_CLASSIC_RP); area_cut: area narrowed by DM_VK_RP_AREA
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
     uint8_t c_load, c_dc; vka_img *catt[8];              // PEANUTS(upstream-candidate): loaded colour targets & image-only DONT_CARE stores
-    vka_img *trace_att[9]; uint32_t trace_lv[9], trace_nl[9]; VkAttachmentLoadOp trace_load[9]; // diagnostic attachment snapshot, including shadows and depth
+    vka_img *trace_att[9]; uint32_t trace_lv[9], trace_l0[9], trace_nl[9]; VkAttachmentLoadOp trace_load[9]; // diagnostic attachment snapshot, including shadows and depth
     vka_img *cim[8]; uint32_t clv[8], cl0[8], cnl_ci[8]; int nci;   // the colour attachments (DM_VK_NANSCAN); PEANUTS: cnl_ci for subregion BC alias sync
     int bc_full; uint32_t bc_x0, bc_y0, bc_x1, bc_y1;   // PEANUTS: union of draw write rects in this pass for BC alias sync
     p_set_rt rt; int has_rt;                             // the targets it was opened for: a later SET_RT of the same targets keeps it open
@@ -244,6 +245,19 @@ static struct {
 // not proof of a shader read. Never upload an image or change a rendering policy.
 static vkpt_state *g_psot;
 static int g_psot_done;
+static vkpg_state *g_producer;
+static int producer_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("DM_VK_PSO_PROTECT_OUTPUTS"); on = e && !strcmp(e, "1");
+        if (on) {
+            g_producer = calloc(1, sizeof *g_producer);
+            VLOG("pipeline output protection: on; MRT, depth/stencil and first attachment-frame draws preserved; other graphics work and compute keep their async policy");
+            if (!g_producer) VRED("pipeline output protection: no target history; preserving all attachment writes");
+        }
+    }
+    return on;
+}
 static int psot_on(void) {
     static int on = -1;
     if (on < 0) { const char *s = getenv("DM_VK_PSO_TRACE"); on = s && !strcmp(s, "1"); }
@@ -758,7 +772,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     // PEANUTS end
     VkRenderingAttachmentInfo ca[8], da = {0}, sa; uint32_t w = UINT32_MAX, h = UINT32_MAX, layers = UINT32_MAX, samples = 0;
     vka_img *fb_im[9]; uint32_t fb_lv[9]; int nfb = 0;   // the attachments' images and levels (vka_tex_feedback)
-    vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_nl[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer
+    vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_l0[9] = {0}, s_nl[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer
     memset(&R, 0, sizeof R);
     if (has_rt) R.rt = *rt; R.has_rt = has_rt;
     R.rsc = rs; R.rsf = rs ? vka_rs_q / 4.0f : 1.0f;   // PEANUTS: (DM_RES_SCALE)
@@ -796,7 +810,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         vka_tex_own(im, g_cb);   // (a zero-shared image gets memory of its own before it is drawn into: no pass is open here)
         VkImageView v = vka_view(im, f.view, nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, lv, 1, l0, nl, NULL);
         if (!v) continue;
-        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_nl[i] = nl;
+        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_l0[i] = l0; s_nl[i] = nl;
         R.cim[R.nci] = im; R.clv[R.nci] = lv; R.cl0[R.nci] = l0; R.cnl_ci[R.nci++] = nl;   // PEANUTS: cnl_ci
         rt_peek("colour", i, t, im, lv, l0, nl);
         uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;
@@ -817,7 +831,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
                 da = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = v, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
                 if (im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) { dp = &da; R.df = im->f.vk; }
                 if (im->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) { sp = &da; R.sf = im->f.vk; }
-                samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[8] = im; s_lv[8] = lv; s_nl[8] = nl;
+                samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[8] = im; s_lv[8] = lv; s_l0[8] = l0; s_nl[8] = nl;
                 uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;
                 R.dnl = nl; R.dext = (VkExtent2D){lw, lh};
                 rt_peek("depth", 0, rt->depth, im, lv, l0, nl);
@@ -925,8 +939,8 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     if (!R.classic) vk.vkCmdBeginRendering(g_cb, &ri);
     R.on = 1; vka_n_rp++; if (g_dyn_filter == 2) vka_dyn_invalidate();   // DM_VK_DYN_FILTER=2: the dynamic state set again at each pass (bisect)
     else if (VKA_ENV("DM_VK_DS_PASS", 1)) ds_forget();   // PEANUTS(upstream-candidate): the depth / stencil state set again in each pass (ds_forget)
-    if (psot_on()) for (int i = 0; i < 9; i++) {
-        R.trace_att[i] = s_im[i]; R.trace_lv[i] = s_lv[i]; R.trace_nl[i] = s_nl[i];
+    if (psot_on() || producer_on()) for (int i = 0; i < 9; i++) {
+        R.trace_att[i] = s_im[i]; R.trace_lv[i] = s_lv[i]; R.trace_l0[i] = s_l0[i]; R.trace_nl[i] = s_nl[i];
         R.trace_load[i] = i < n ? ca[i].loadOp : i == 8 && dp ? dp->loadOp : i == 8 && sp ? sp->loadOp : VK_ATTACHMENT_LOAD_OP_LOAD;
         if (s_im[i] && R.trace_load[i] == VK_ATTACHMENT_LOAD_OP_CLEAR) vka_pso_trace_image_event(s_im[i], "pass-load-clear (coverage not inferred)", 0);
     }
@@ -2569,6 +2583,20 @@ static int depth_writes(const vka_dstate *d) {
     int hs = R.sf != VK_FORMAT_UNDEFINED;
     return depth_writes_d(d) || (!d->rast_discard && hs && d->ds.st && (d->st_wmask[0] || d->st_wmask[1]));
 }
+// Query before the pipeline lookup, commit only after recording a draw. A cull,
+// empty scissor or failed pipeline must not consume a target's first frame.
+static int producer_why(const vka_dstate *d, const vka_gkey *k, int recorded) {
+    unsigned colors = 0; int first = 0, depth = depth_writes(d);
+    uint64_t frame = vka_frame();
+    for (int i = 0; i < 9; i++) {
+        if (i < 8 ? !R.cf[i] || !k->att[i].mask : !depth) continue;
+        if (i < 8) colors++;
+        const vka_img *im = R.trace_att[i];
+        first |= vkpg_first(g_producer, im ? im->serial : 0, R.trace_lv[i], R.trace_l0[i], R.trace_nl[i], frame, recorded);
+    }
+    if (g_producer && g_producer->overflow) VRED_ONCE("pipeline output protection: target history full; preserving all attachment writes");
+    return vkpg_why(colors, depth, first);
+}
 // Log once per fragment shader when a simultaneous depth read+write draw keeps the pass open instead of setting R.dread.
 static void dloop_keep_note(const vka_shader *fs) {
     static uint64_t seen[16]; static int ns; uint64_t key = fs ? fs->key : 0; int k = 0;
@@ -3541,6 +3569,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     PT(3);
     if (!mesh) vin_build_kept(d, sh[0], &k);
     PT(4);
+    int output_why = !mesh && !d->rast_discard && producer_on() ? producer_why(d, &k, 0) : 0;
     VkPipeline p = vka_gfx_pipeline(sh, &lay, &k);
     int warm = !p && vka_pso_last_pending();   // PEANUTS: being made in the background, not refused (g_skip_warm)
     // PEANUTS begin: with DM_VK_PSO_ASYNC a pipeline the cache lacks is made in the background and its draws skipped until then. Not the draws whose result the game
@@ -3551,6 +3580,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         float rf = R.rsf > 0.f ? R.rsf : 1.f;   // (the target in the game's own pixels: DM_RES_SCALE)
         vkps_draw q = {.writes = d->rast_discard || draw_writes(sh, d), .w = (uint32_t)(R.full_w / rf + 0.5f), .h = (uint32_t)(R.full_h / rf + 0.5f), .layers = R.layers};
         int why = vkps_why(&q);
+        if (!why && warm) why = output_why;
         if (why) { p = vka_gfx_pipeline_now(sh, why, ind != 0 || mdi != 0 ? -1 : (long long)(dw ? dw->count : di->count), q.w, q.h); warm = 0; }   // (none now: refused)
     }
     // PEANUTS end
@@ -3887,6 +3917,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
             inst_fast_arm(d, rt, has_rt, sc, has_sc, di, 1);
         } else { if (tfc) vka_tf_begin(g_cb); vk.vkCmdDrawIndexed(g_cb, (uint32_t)di->count, inst, 0, di->base_vertex, binst); if (tfc) vka_tf_end(g_cb); }   // PEANUTS: tfc: the transform feedback capture around it (vka_tf.c)
     }
+    if (!mesh && !d->rast_discard && producer_on()) (void)producer_why(d, &k, 1);
     psot_bindings(sh, 0); // after recording the draw, never after an early skip
     if (g_psot && !g_psot_done) for (int i = 0; i < 9; i++) if (R.trace_att[i]) vka_pso_trace_image_event(R.trace_att[i], "draw-recorded (coverage not inferred)", 0);
     g_draws++;

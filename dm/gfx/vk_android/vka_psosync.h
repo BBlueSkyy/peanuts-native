@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 enum { VKPS_SMALL = 1, VKPS_WRITES = 2, VKPS_SELECTED = 3, // SELECTED is a diagnostic wait, never returned by vkps_why
+       VKPS_MRT = 4, VKPS_DEPTH = 5, VKPS_FRESH = 6, // optional conservative output protection
        VKPS_SMALL_PX = 64,                // a small target's side at most
        VKPS_LAYERED_PX = 128 };           // a small layered target's side at most (more than one layer; PEANUTS)
 
@@ -38,5 +39,5 @@ static inline int vkps_why(const vkps_draw *d) {
     if (d->writes) return VKPS_WRITES;
     return 0;
 }
-static inline const char *vkps_name(int why) { return why == VKPS_SMALL ? "a small target" : why == VKPS_WRITES ? "it writes memory" : why == VKPS_SELECTED ? "a diagnostic shader key" : "none"; }
+static inline const char *vkps_name(int why) { return why == VKPS_SMALL ? "a small target" : why == VKPS_WRITES ? "it writes memory" : why == VKPS_SELECTED ? "a diagnostic shader key" : why == VKPS_MRT ? "multiple color outputs" : why == VKPS_DEPTH ? "a depth/stencil output" : why == VKPS_FRESH ? "a target first attachment-frame" : "none"; }
 #endif

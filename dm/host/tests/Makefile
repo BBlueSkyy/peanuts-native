@@ -1099,3 +1099,11 @@ $(B)/t_pause_native_wait: t_pause_native_wait.c ../hle_thread.c ../hle_oe.c ../h
 # PEANUTS: binary launch-parameter handling is independent of the guest ISA.
 $(B)/t_program_launch: t_program_launch.c ../program_launch.h | $(B)
 	$(CLANG) -O1 -Wall -Werror -o $@ t_program_launch.c
+
+# Conservative producer protection: range history and output classes.
+run: $(B)/t_android_psoproducer
+$(B)/t_android_psoproducer: t_android_psoproducer.c $(VKA)/vka_psoproducer.h $(VKA)/vka_psosync.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_psoproducer.c
+.PHONY: android-psoproducer
+android-psoproducer: $(B)/t_android_psoproducer
+	$(B)/t_android_psoproducer
