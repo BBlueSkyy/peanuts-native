@@ -142,6 +142,21 @@ int main(int argc,char **argv) {
                 with self.assertRaises(SystemExit):
                     game.header(game.Game(tmp))
 
+    def test_generic_host_encodes_every_profile_macro(self):
+        import importlib.util
+        path = ROOT / 'dm/peanuts/profile/gen_runtime_profile.py'
+        spec = importlib.util.spec_from_file_location('output_runtime_profile', path)
+        assert spec is not None and spec.loader is not None
+        gen = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gen)
+        enabled = []
+        for g in gen.gamepy.all_games():
+            data = gen.build_profile_bytes(g)
+            self.assertEqual(len(data), gen.layout_size(), g.id)
+            if gen.as_int(gen.parse_defines(gen.gamepy.header(g))['PSO_PROTECT_OUTPUTS']):
+                enabled.append(g.id)
+        self.assertEqual(enabled, ['0100D4A00B284000'])
+
     def test_worker_completion_race_does_not_count_a_rescued_draw_as_skipped(self):
         src = block((VKA / 'vka_pso.c').read_text(), 'VkPipeline vka_gfx_pipeline_now(')
         prefix = src[:src.index('    pthread_mutex_lock(&g_mu);')]
