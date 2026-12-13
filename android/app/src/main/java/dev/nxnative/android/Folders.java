@@ -103,7 +103,7 @@ final class Folders {
 
     /** PackFind over this game's candidates, with PackCheck.blocking as the judge of the code */
     static PackFind.Found find(Context a, File picked, File game, String id) {
-        List<File> c = PackFind.candidates(picked, AppStorage.pack(a, id), game, id, PackFind.volumeRoot(game));
+        List<File> c = PackFind.candidates(picked, AppStorage.pack(a, id), game, id, PackFind.volumeRoot(game), "dev.nxnative.android.peanutsexperimental".equals(BuildConfig.APPLICATION_ID));
         for (File dir : dev.peanuts.PeanutsPrefs.buildGameDirs(a, id)) {   // PEANUTS: look for existing packs in all configured Build folders
             File pack = new File(dir, "pack");
             if (!c.contains(pack) && new File(pack, "pack.tsv").isFile()) c.add(pack);
@@ -114,7 +114,7 @@ final class Folders {
     /** The app's packs/&lt;id&gt; when it holds this title's pack, else the older places beside the game (Pack.find) */
     private static File oldDefault(Context a, File game, String id) {
         File app = AppStorage.pack(a, id);
-        return isPackOf(app, id) ? app : Pack.find(game, id);
+        return isPackOf(app, id) ? app : ("dev.nxnative.android.peanutsexperimental".equals(BuildConfig.APPLICATION_ID) ? null : Pack.find(game, id));
     }
 
     private static boolean isPackOf(File dir, String id) {
@@ -134,7 +134,7 @@ final class Folders {
         String s = Prefs.folder(a, "save_" + g.titleId);
         if (s != null) return new File(s);
         File app = AppStorage.save(a, g.titleId), old = Prefs.oldSaveDefault(new File(g.gameDir), g.titleId);
-        return Prefs.migratedFrom(a, g.titleId) == null && SaveMigrate.needed(old, app) ? old : app;
+        return !("dev.nxnative.android.peanutsexperimental".equals(BuildConfig.APPLICATION_ID)) && Prefs.migratedFrom(a, g.titleId) == null && SaveMigrate.needed(old, app) ? old : app;
     }
 
     /** The default save folder's state in words: in app storage (and copied there from where), or still beside the game until the next start copies it */
