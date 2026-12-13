@@ -37,8 +37,6 @@
 #include "vka_block_linear_spv.h"   // PEANUTS: the block-linear write-back shader (block_linear.comp)
 #include "../nvn/nvn_tex.h"
 #include "vka_imgfam.h"   // image families: live resolution variants share one allocation (DM_VK_IMG_FAMILY)
-#define XXH_INLINE_ALL
-#include "../../third_party/zstd-zbic/lib/common/xxhash.h"
 _Static_assert(VKIF_NVN_TARGET_2D == NVN_TEXTURE_TARGET_2D && VKIF_NVN_FLAGS == (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE)
                && VKIF_NVN_POOL_CPU_NO_ACCESS == NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS, "vka_imgfam.h's NVN values");
 
@@ -874,7 +872,6 @@ static uint64_t tf_gpu_over(const uint8_t *mem, uint64_t n, vka_img *self) {   /
     return vka_gwr_max(&g_tfgw, (uint64_t)(uintptr_t)mem, (uint64_t)(uintptr_t)mem + n, tf_epoch_cb, self);
 }
 static void tf_gpu_wrote_locked(vka_img *im) {   // caller holds g_tmu: a GPU write into im (draw, copy, clear, shader store)
-    im->gw_hash_valid = 0;
     im->tf_gpu = ++g_tf_epoch;
     if (!im->tf_in && im->mem && im->L.size && nvn_tex_follow()) im->tf_in = (uint8_t)vka_gwr_add(&g_tfgw, (uint64_t)(uintptr_t)im->mem, (uint64_t)(uintptr_t)im->mem + im->L.size, im);
 }
@@ -990,7 +987,7 @@ static uint64_t mem_hash(const uint8_t *p, uint64_t n) { uint64_t h = 1469598103
 //     know at recording (shader stores, texture → buffer copies), and images first used before the write
 // Images whose content is the GPU's (gpu_owned: render targets, copy destinations) keep it, as for CPU writes
 enum { GW_COPY, GW_FILL, GW_UPDATE, GW_OPAQUE };
-typedef struct { uint64_t lo, hi, src, seq, fence; uint32_t kind, value; uint8_t *data; uint8_t queued; uint64_t wide_lo; } gw_t;   // wide_lo: widened SSBO tail's start, 0 for ordinary writes; queued (vka_tex_gw_part)
+typedef struct { uint64_t lo, hi, src, seq, fence; uint32_t kind, value; uint8_t *data; uint8_t queued; } gw_t;   // PEANUTS: queued (vka_tex_gw_part)
 static gw_t *g_gw; static int g_ngw, g_gwcap; static uint64_t g_gwseq = 1, g_gw_over, g_gw_late;
 static _Atomic uint64_t g_gwseq_atom = 1; static _Atomic int g_ngw_atom;   // PEANUTS: lock-free mirrors of g_gwseq and g_ngw (updated under g_tmu)
 // PEANUTS begin: lock-free 64-KiB chunk bloom filter + 16-entry wide-range table for g_gw (g_gwf) and storage-texel-buffer writes (g_gwtbf)
@@ -1040,7 +1037,7 @@ static _Atomic int g_gw_tb;   // PEANUTS: the entries of g_gw that are a storage
 static _Atomic uint64_t g_gw_other;   // PEANUTS: writes to g_gw that are not inline updates (copies, fills, opaque writes, raw global stores): a shadow of a uniform buffer made before one is stale (vka_ub_defer.h memo)
 uint64_t vka_tex_gw_other(void) { return atomic_load_explicit(&g_gw_other, memory_order_relaxed); }
 int vka_tex_gw_has(void) { return atomic_load_explicit(&g_ngw_atom, memory_order_acquire) != 0; }   // PEANUTS
-static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t value, const void *data, uint64_t wide_lo) {
+static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t value, const void *data) {
     if (kind != GW_UPDATE) atomic_fetch_add_explicit(&g_gw_other, 1, memory_order_relaxed);
     if (!n) return;
     vka_tbuf_wrote(dst, n);   // (images of buffer textures over it are copied again at their next use)
@@ -1048,9 +1045,7 @@ static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t va
     if (g_ngw == g_gwcap) { g_gwcap = g_gwcap ? 2 * g_gwcap : 256; g_gw = realloc(g_gw, (size_t)g_gwcap * sizeof *g_gw); }
     if (kind == GW_OPAQUE)   // the same range again in this submission (a storage buffer bound by draw after draw): one entry, at the newest place
         for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) if (g_gw[i].kind == GW_OPAQUE && g_gw[i].lo == dst && g_gw[i].hi == dst + n) {
-            gw_t w = g_gw[i]; memmove(&g_gw[i], &g_gw[i + 1], (size_t)(g_ngw - 1 - i) * sizeof *g_gw); w.seq = g_gwseq++; atomic_store_explicit(&g_gwseq_atom, g_gwseq, memory_order_release); /* PEANUTS */ if (value && !w.value) { atomic_fetch_add_explicit(&g_gw_tb, 1, memory_order_relaxed); gwf_add(&g_gwtbf, dst, dst + n); } w.value |= value; /* PEANUTS: a storage texel buffer's flag stays (vka_tex_gw_tbuf), counted in g_gw_tb */
-            w.wide_lo = !w.wide_lo || !wide_lo ? 0 : w.wide_lo > wide_lo ? w.wide_lo : wide_lo;   // union of declared prefixes; an ordinary write stays ordinary
-            g_gw[g_ngw - 1] = w; pthread_mutex_unlock(&g_tmu); return; }
+            gw_t w = g_gw[i]; memmove(&g_gw[i], &g_gw[i + 1], (size_t)(g_ngw - 1 - i) * sizeof *g_gw); w.seq = g_gwseq++; atomic_store_explicit(&g_gwseq_atom, g_gwseq, memory_order_release); /* PEANUTS */ if (value && !w.value) { atomic_fetch_add_explicit(&g_gw_tb, 1, memory_order_relaxed); gwf_add(&g_gwtbf, dst, dst + n); } w.value |= value; /* PEANUTS: a storage texel buffer's flag stays (vka_tex_gw_tbuf), counted in g_gw_tb */ g_gw[g_ngw - 1] = w; pthread_mutex_unlock(&g_tmu); return; }
     if (kind == GW_UPDATE)   // the same inline update range again in this submission (Splatoon Raiders' 1,550 occlusion queries: 11,010 updates to 7 ranges): overwrite in place
         for (int i = g_ngw - 1; i >= 0 && i >= g_ngw - 16 && !g_gw[i].fence; i--) {
             if (g_gw[i].kind == GW_COPY) break;
@@ -1062,23 +1057,20 @@ static void gw_add(int kind, uint64_t dst, uint64_t n, uint64_t src, uint32_t va
             if (g_gw[i].lo < dst + n && dst < g_gw[i].hi) break;
         }
     uint8_t *cp = NULL; if (kind == GW_UPDATE && (cp = malloc(n))) memcpy(cp, data, n); else if (kind == GW_UPDATE) kind = GW_OPAQUE;
-    g_gw[g_ngw++] = (gw_t){dst, dst + n, src, g_gwseq++, 0, (uint32_t)kind, value, cp, 0, wide_lo};
+    g_gw[g_ngw++] = (gw_t){dst, dst + n, src, g_gwseq++, 0, (uint32_t)kind, value, cp};
     gwf_add(&g_gwf, dst, dst + n);   // PEANUTS
     if (kind == GW_OPAQUE && value) { gwf_add(&g_gwtbf, dst, dst + n); atomic_fetch_add_explicit(&g_gw_tb, 1, memory_order_relaxed); }   // PEANUTS: (g_gw_tb)
     atomic_store_explicit(&g_gwseq_atom, g_gwseq, memory_order_release); atomic_store_explicit(&g_ngw_atom, g_ngw, memory_order_release);   // PEANUTS
     pthread_mutex_unlock(&g_tmu);
 }
-void vka_tex_gw_copy(uint64_t src, uint64_t dst, uint64_t n) { gw_add(GW_COPY, dst, n, src, 0, NULL, 0); }
-void vka_tex_gw_fill(uint64_t dst, uint64_t n, uint32_t value) { gw_add(GW_FILL, dst, n, 0, value, NULL, 0); }
-void vka_tex_gw_update(uint64_t dst, uint64_t n, const void *data) { gw_add(GW_UPDATE, dst, n, 0, 0, data, 0); }
-void vka_tex_gw_opaque(uint64_t dst, uint64_t n) { gw_add(GW_OPAQUE, dst, n, 0, 0, NULL, 0); }
-void vka_tex_gw_ssbo(uint64_t dst, uint64_t declared, uint64_t bound, int tbuf) {
-    gw_add(GW_OPAQUE, dst, bound, 0, tbuf != 0, NULL, declared && declared < bound ? dst + declared : 0);
-}
+void vka_tex_gw_copy(uint64_t src, uint64_t dst, uint64_t n) { gw_add(GW_COPY, dst, n, src, 0, NULL); }
+void vka_tex_gw_fill(uint64_t dst, uint64_t n, uint32_t value) { gw_add(GW_FILL, dst, n, 0, value, NULL); }
+void vka_tex_gw_update(uint64_t dst, uint64_t n, const void *data) { gw_add(GW_UPDATE, dst, n, 0, 0, data); }
+void vka_tex_gw_opaque(uint64_t dst, uint64_t n) { gw_add(GW_OPAQUE, dst, n, 0, 0, NULL); }
 // PEANUTS begin: stores through a storage texel buffer (vka_draw.c tbuf_view): an opaque write like any other (the textures over it are uploaded again once it is done),
 // with value 1 so that a read-only texel buffer over the range is not read through the CPU's copy while the write is not done (vka_tbuf.h; Final Fantasy Resonance's
 // particle instance counts, read from leftover memory in a scene's first frame: a GPU timeout)
-void vka_tex_gw_tbuf(uint64_t dst, uint64_t n) { gw_add(GW_OPAQUE, dst, n, 0, 1, NULL, 0); }
+void vka_tex_gw_tbuf(uint64_t dst, uint64_t n) { gw_add(GW_OPAQUE, dst, n, 0, 1, NULL); }
 int vka_tex_gw_tbuf_pending(uint64_t addr, uint64_t n) {
     int r = 0;
     // (none kept: nothing to look for. Most games never store through a texel buffer, and this is asked for every read-only texel buffer of every draw. The stores
@@ -1389,32 +1381,6 @@ static int img_edges_clean(vka_img *im) {
                                   (unsigned long long)im->serial, im->w, im->h, im->d.format, (unsigned long long)g_edge_skips);
     return 1;
 }
-// A descriptor enlarged to a placed run is hazard coverage, not a dirty-byte report. Keep that coverage for pending reads, but validate
-// textures wholly beyond its declared prefix before deswizzling them again. A full 128-bit storage fingerprint includes every mip,
-// layer and byte (not a head/edge sample). Only complete uploads with no racing CPU or GPU writer can supply a reusable fingerprint.
-typedef struct { uint64_t low64, high64; } gw_hash_t;
-static gw_hash_t gw_fingerprint(const uint8_t *mem, size_t size) {
-    return (gw_hash_t){XXH64(mem, size, 0), XXH64(mem, size, 0x9e3779b97f4a7c15ull)};
-}
-static int gw_hash_ready(const vka_img *im, uint64_t done) {   // caller holds g_tmu and nvn_pool_use
-    if (!im->track || !im->span || !im->mem || !im->L.size || im->vpool || im->gpu_owned || im->wt || im->is_video || im->cpu_dirty || im->pdead || im->rsc || im->m.z || im->f.kind >= 3) return 0;
-    if (dm_guest_unmapped((uintptr_t)im->mem, im->L.size) || nvn_dirty_since_span(im->span, im->mem, im->L.size, im->stamp)) return 0;
-    uint64_t a = (uint64_t)(uintptr_t)im->mem, b = a + im->L.size;
-    for (int i = 0; i < g_ngw; i++) {
-        const gw_t *w = &g_gw[i];
-        if ((!w->fence || w->fence > done) && w->lo < b && a < w->hi) return 0;
-    }
-    return 1;
-}
-static int gw_tail_clean(vka_img *im, const gw_t *w, uint64_t done) {
-    if (!w->wide_lo || (uint64_t)(uintptr_t)im->mem < w->wide_lo || !im->gw_hash_valid || !gw_hash_ready(im, done)) return 0;
-    gw_hash_t h = gw_fingerprint(im->mem, (size_t)im->L.size);
-    if (h.low64 != im->gw_hash[0] || h.high64 != im->gw_hash[1] || !gw_hash_ready(im, done)) return 0;
-    im->gw_seen = g_gwseq - 1;   // the current bytes match, with no pending writer over them; check once across this prepare's completed writes
-    static uint64_t skips;
-    if (++skips <= 4 || !(skips & (skips - 1))) VLOG("unchanged textures after conservative storage buffer writes: %llu re-uploads skipped", (unsigned long long)skips);
-    return 1;
-}
 static void upload_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb) {   // stamp, protect, then read (nvn_mtl.m pkg_upload): a write during the copy is seen at the next check
     im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);
     im->tf_up = g_tf_epoch;   // (texture follow: GPU writes over the storage after this one win over a later CPU write, vka_tf_reupload_ok)
@@ -1461,7 +1427,6 @@ static int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, 
     if (!(im->is_video || tbuf || (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET))) || im->levels > 1 || im->layers > 1 || im->depth > 1 || f->kind >= 3) return 0;
     uint32_t bx = (im->w + f->bw - 1) / f->bw, by = (im->h + f->bh - 1) / f->bh; size_t pitch = (size_t)bx * f->bpb, st = tbuf ? pitch : im->d.stride ? im->d.stride : d->stride ? d->stride : pitch;
     if (st < pitch) return 0;
-    im->gw_hash_valid = 0;   // a partial upload does not establish a fingerprint of the whole image
     uint32_t r0 = (uint32_t)(lo / st), r1 = (uint32_t)((hi + st - 1) / st); if (r1 > by) r1 = by;
     if (r0 >= r1) r0 = 0, r1 = by;
     im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);   // stamp, protect, then read (upload_tracked)
@@ -1486,7 +1451,6 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
     uint64_t seen; uint8_t *c = gw_content(t->mem, t->L.size, &seen);
     if (c) { free(c); return 0; }
     if ((c = unmapped_content(t))) { free(c); return 0; }
-    im->gw_hash_valid = 0;
     im->gw_seen = seen;
     im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);   // stamp, protect, then read (upload_tracked)
     img_edges_take(im);
@@ -2925,29 +2889,11 @@ cut:;
     return 1;
 }
 static int img_own(vka_img *im, VkCommandBuffer cb);
-static uint64_t gw_upload_bytes(const vka_img *im, const tex_t *t) {
-    if (t->d.target == NVN_TEXTURE_TARGET_BUFFER) return (uint64_t)im->w * im->h * im->f.bpb;
-    int linear = im->is_video || (t->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET));
-    uint64_t bytes = 0;
-    for (uint32_t lv = 0; lv < (linear ? 1 : im->levels); lv++) {
-        uint32_t w = im->w >> lv ? im->w >> lv : 1, h = im->h >> lv ? im->h >> lv : 1;
-        uint32_t z = t->d.target == NVN_TEXTURE_TARGET_3D ? (im->depth >> lv ? im->depth >> lv : 1) : 1;
-        bytes += (uint64_t)((w + im->f.bw - 1) / im->f.bw) * ((h + im->f.bh - 1) / im->f.bh) * z * im->f.bpb * (linear ? 1 : im->layers);
-    }
-    return bytes;
-}
 static void upload(vka_img *im, const tex_t *t, VkCommandBuffer cb) {   // (callers hold g_tmu)
-    im->gw_hash_valid = 0;
     // PEANUTS: the storage's texels are the texture's size: a scaled image is made 1x first (vka_resscale.inc); when that cannot be done now, the upload is left out
     if (im->rsc && rs_set_locked(im, cb, 0, RS_WHY_UPLOAD, 0) <= 0) { vka_rs_st.skip++; VRED_ONCE("res scale: an upload into scaled texture serial %llu was left out (it could not be made 1x then)", (unsigned long long)im->serial); return; }
     if (im->m.z) img_own(im, cb);   // a CPU write into a zero-shared image's storage (vka_tex_prepare): memory of its own before the upload
-    uint64_t t0 = now_ns(), nb = 0, done = vka_done();
-    int hashable = t->mem == im->mem && t->L.size == im->L.size && gw_hash_ready(im, done);
-    gw_hash_t h = {0}; if (hashable) h = gw_fingerprint(t->mem, (size_t)t->L.size);
-    upload_(im, t, cb, &nb);
-    if (hashable && nb == gw_upload_bytes(im, t) && nb && gw_hash_ready(im, done)) {
-        im->gw_hash[0] = h.low64; im->gw_hash[1] = h.high64; im->gw_hash_valid = 1;
-    }
+    uint64_t t0 = now_ns(), nb = 0; upload_(im, t, cb, &nb);
     atomic_fetch_add_explicit(&g_up_ns, now_ns() - t0, memory_order_relaxed); atomic_fetch_add_explicit(&g_up_bytes, nb, memory_order_relaxed);
 }
 static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *nbytes) {
@@ -3382,7 +3328,6 @@ void mtl_pkg_stats(uint64_t *uploads, uint64_t *reuploads) { if (uploads) *uploa
 static vka_img **g_redo; static int g_nredo, g_redocap;
 static void redo_add_locked(vka_img *im) {   // (g_tmu held) its guest storage holds a write the next prepare must read again
     if (im && im->par) im = im->par;   // (a level child's storage is its parent's: the parent is uploaded)
-    if (im) im->gw_hash_valid = 0;
     if (!im || im->gpu_owned || im->cpu_dirty) return;
     if (g_nredo == g_redocap) { int ncap = g_redocap ? g_redocap * 2 : 64; vka_img **nq = realloc(g_redo, (size_t)ncap * sizeof *nq); if (!nq) return; g_redo = nq; g_redocap = ncap; }   // PEANUTS(upstream-candidate)
     im->cpu_dirty = 1;
@@ -5175,7 +5120,6 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
         if (!im->gpu_owned && !img_pool_dead(im) && !im->rsc) {   // PEANUTS: rsc (a region in the texture's pixels: never into a scaled image, which the GPU owns anyway)
             vka_span s;
             if (vka_scratch(w->size, 16, &s)) {
-                im->gw_hash_valid = 0;
                 if (rw_overlaps(w, rw_since)) { vka_barrier(cb); rw_reset(); rw_since = i; }   // PEANUTS: only copies since the last barrier, small ones by texel (rw_overlaps)
                 memcpy(s.ptr, w->data, w->size);
                 VkBufferImageCopy c = {
@@ -5245,7 +5189,6 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
                 vka_img *im = by[j]; uint64_t a = (uint64_t)(uintptr_t)im->mem;
                 if (w->lo >= a + im->L.size || im->gw_seen >= w->seq || im->gpu_owned) continue;
                 if (keep && !GW_TAKES(im)) continue;
-                if (gw_tail_clean(im, w, done)) continue;
                 tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem;
                 if (im->track) upload_tracked(im, &t, cb); else upload_fill(im, &t, cb);
                 g_gw_late++; if (g_gw_late <= 8 || !(g_gw_late & (g_gw_late - 1))) VLOG("textures re-uploaded after a GPU write into their storage: %llu (uploads that applied pending GPU writes: %llu; pages raw global memory stores wrote: %llu)", (unsigned long long)g_gw_late, (unsigned long long)g_gw_over, (unsigned long long)g_gml_pages);

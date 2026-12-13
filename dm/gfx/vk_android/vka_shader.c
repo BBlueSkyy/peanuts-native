@@ -12,6 +12,7 @@
 #include "../nvn/dmsh_chain_vk.h"
 #include "game_profile.h"
 #include "vka_spvpatch.h"
+#include "vka_ssbo_range.h"
 #include "vka_dynsrc.h"
 #include "plat/plat.h"
 #include <stdio.h>
@@ -1015,6 +1016,59 @@ static void rs_scan(vka_shader *s, const vka_shlib *L, const dmsh_vk_entry *e, c
 // PEANUTS end
 static _Atomic uint64_t g_idecl;   // PEANUTS: the shaders that declare an image's format (vka_shader_make's log at 1, 2, 4, 8, ...; ctl stats: vka_shader_imgdecl_count)
 unsigned vka_shader_imgdecl_count(void) { return (unsigned)atomic_load(&g_idecl); }   // PEANUTS: the exact total, for the ctl stats line (vka_ctl.c)
+// Store bounds are immutable for graphics, or for one direct-dispatch shape. The recording thread alone uses this cache.
+// Every library variant participates: choosing a shuffle/retyped variant cannot silently narrow the proof of the base module.
+struct vka_ssbo_cache {
+    uint32_t groups[3]; unsigned n; int ready;
+    struct { unsigned binding, index; vksw_range r; } e[];
+};
+int vka_shader_ssbo_range(vka_shader *s, unsigned binding, const uint32_t groups[3], uint64_t *lo, uint64_t *hi) {
+    if (!s || !s->e || !s->b || !s->lib || s->memu || s->inst_bind || s->key != s->e->key) return 0;
+    struct vka_ssbo_cache *c = s->ssbo;
+    if (!c) {
+        if (s->e->bind_count > 1024) return 0;
+        unsigned n = 0;
+        for (unsigned i = 0; i < s->e->bind_count; i++) if (s->b[i].set == DMSH_VK_SET_DRAW && s->b[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && (s->b[i].flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC))) n++;
+        if (!n) return 0;
+        c = calloc(1, sizeof *c + n * sizeof *c->e); if (!c) return 0;
+        c->n = n; s->ssbo = c;
+        for (unsigned i = 0, j = 0; i < s->e->bind_count; i++) if (s->b[i].set == DMSH_VK_SET_DRAW && s->b[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && (s->b[i].flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC))) {
+            c->e[j].binding = s->b[i].binding; c->e[j++].index = i;
+        }
+    }
+    uint32_t dims[3] = {0}; if (groups) memcpy(dims, groups, sizeof dims);
+    if (!c->ready || memcmp(c->groups, dims, sizeof dims)) {
+        memcpy(c->groups, dims, sizeof dims);
+        for (unsigned i = 0; i < c->n; i++) {
+            const dmsh_vk_bind *b = &s->b[c->e[i].index];
+            c->e[i].r = (vksw_range){UINT64_MAX, 0, b->set == DMSH_VK_SET_DRAW && b->desc == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && b->count <= 1 && (b->flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC))};
+        }
+        unsigned modules = s->e->mod_count;
+        for (unsigned m = 0; m < modules; m++) {
+            size_t nb = 0; char err[96];
+            uint32_t *w = vka_shlib_spirv(s->lib, &s->lib->mod[s->e->mod + m], &nb, err, sizeof err);
+            for (unsigned i = 0; i < c->n; i++) {
+                vksw_range *r = &c->e[i].r, part;
+                if (!r->known) continue;
+                if (!w || nb % 4 || !vksw_scan(w, nb / 4, DMSH_VK_SET_DRAW, c->e[i].binding, groups, &part)) { r->known = 0; continue; }
+                if (part.hi) { if (part.lo < r->lo) r->lo = part.lo; if (part.hi > r->hi) r->hi = part.hi; }
+            }
+            free(w);
+        }
+        static _Atomic unsigned logs;
+        for (unsigned i = 0; i < c->n; i++) {
+            vksw_range *r = &c->e[i].r;
+            if (!modules) r->known = 0;
+            if (!r->hi) r->lo = 0;
+            if (atomic_fetch_add(&logs, 1) < 64)
+                VLOG("storage write proof: shader %016llx binding %u: %s [%#llx, %#llx), %u variants (indirect dimensions are not guessed)", (unsigned long long)s->key, c->e[i].binding,
+                     r->known ? "proved" : "full descriptor", (unsigned long long)r->lo, (unsigned long long)r->hi, modules);
+        }
+        c->ready = 1;
+    }
+    for (unsigned i = 0; i < c->n; i++) if (c->e[i].binding == binding && c->e[i].r.known) { *lo = c->e[i].r.lo; *hi = c->e[i].r.hi; return 1; }
+    return 0;
+}
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
     pthread_mutex_lock(&g_mu);
     shent *h = sh_find(key, L);
