@@ -61,6 +61,7 @@ One row per profile; the notes are each profile's `README.md`.
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
 | [BioShock Remastered](0100AD10102B2000/README.md) | `0100AD10102B2000` | 1.0.2 | 9 | Unreal Engine 3 | NVN <!-- PEANUTS: Moto G100 gameplay and saving reported; 60 FPS experimental --> |
+| [Gas Guzzlers Extreme](0100366013DA8000/README.md) | `0100366013DA8000` | 1.8.0.210801 / 1.8.0.210919 | Not recorded | Not identified | NVN; full Prepare |
 | [Samurai Jack: Battle Through Time](01006C600E46E000/README.md) | `01006C600E46E000` | 1.0.0 / 1.0.3 | 7.3.0 / 8.3.3 | Unreal Engine 4 | Experimental Android profile; full Prepare |
 | [Constance](010030B01DC52000/README.md) | `010030B01DC52000` | 1.0.3 / 1.1.2.18259 | 20.5.27 | Unity 6000.0.61f1 IL2CPP | NVN |
 | [Assassin's Creed: The Rebel Collection](010044700DEB0000/README.md) | `010044700DEB0000` | 1.0.0 (base) | 8.2.0 | Anvil/Scimitar | NVN <!-- PEANUTS: experimental profile; Android unverified --> |
@@ -470,6 +471,10 @@ One row per profile; the notes are each profile's `README.md`.
 | `recommend <match> <setting>=<value> …` | Android, read by the launcher: the recommended settings per phone, rows in order, a later matching row winning. Only for a fact measured and written down in the game's note or `peanuts-docs/reference`, cited in a comment above the row. [Recommended settings](#recommended-settings). Fire Emblem Fortune's Weave (`04007EF01F8AE000`) |
 | `shader_groups`, `shader_note` | `shader_split.py` source groups and the map header note (Engage: `engine` for `data.unity3d` and `Resources/`, `assets` for the Addressables bundles). PEANUTS: the note of a game that draws through the Vulkan or OpenGL layer says "no NVN shaders" (Hades, Balatro), and `scripts/pack_android.py` reads those words: a split that finds no shader stops the pack unless the note has them or the profile has a `vk_capture.tsv` or `gl_capture.tsv` (`no_nvn_shaders`) |
 | `capture_keys` | PEANUTS: Android only. The buttons the build's run-time shader capture boot presses, in the host's `DM_KEYS` form (`8:A*45/3` = A every 3 s from 8 s on, 45 times). That boot starts on an empty save: a game that then waits for a button before it compiles its shaders gets none without it (Crash Team Racing Nitro-Fueled: Language Select). Button steps only; absent means no input. |
+
+### Conservative graphics outputs (Android)
+
+`pso_protect_outputs on|off` selects the host default for preserving critical graphics outputs while pipelines compile asynchronously. Omitted means off. The implementation is generic; opt in only after device validation. `DM_VK_PSO_PROTECT_OUTPUTS` explicitly overrides it. This host setting does not alter the pack or shader chain. See [output protection](../../peanuts-docs/reference/rendering.md#conservative-output-protection).
 
 ### Recommended settings
 

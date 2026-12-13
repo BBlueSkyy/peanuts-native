@@ -985,7 +985,6 @@ void vka_clear_outside(const vka_pclear *c) {
                                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
         static _Atomic int nz; if (atomic_fetch_add(&nz, 1) < 4) VLOG("depth texture cleared through a colour view: serial %llu VkFormat %d %ux%u level %u layers %u+%u %s depth %g",
             (unsigned long long)im->serial, im->f.vk, im->w, im->h, c->lv, c->l0, c->nl, c->whole ? "whole" : "part", z.depthStencil.depth);
-        vka_pso_trace_clear(c);
         return;
     }
     // PEANUTS end
@@ -1007,7 +1006,6 @@ void vka_clear_outside(const vka_pclear *c) {
                             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                             VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     // PEANUTS end
-    vka_pso_trace_clear(c);
 }
 static int color_masked(vka_img *im, VkFormat fmt, uint8_t kind, uint32_t lv, uint32_t l0, uint32_t nl, VkRect2D rc, uint32_t mask, const VkClearColorValue *val);   // PEANUTS
 static void clear_color(const p_clear_color *c) {
@@ -1593,7 +1591,6 @@ static void copy_t2t(const p_copy_t2t *c) {
     }
 done:
     // PEANUTS: pass the copied destination rectangle so BC alias sync copies only the updated region (e.g. UE4 RVT tiles)
-    vka_pso_trace_copy(s, d);
     if (!d3 && c->dr.xoffset >= 0 && c->dr.yoffset >= 0 && c->dr.width > 0 && c->dr.height > 0)
         vka_img_written_rect(d, dl, ds.baseArrayLayer, ds.layerCount, (uint32_t)c->dr.xoffset, (uint32_t)c->dr.yoffset, (uint32_t)c->dr.width, (uint32_t)c->dr.height);
     else vka_img_written(d);
@@ -1966,8 +1963,24 @@ static int mdi_rest(uint32_t op, const void *a, uint32_t size) {   // (a multi-d
     if (op == OP_DRAW_IDX) { if (size - 8 < sizeof(p_draw_idx)) return 0; const p_draw_idx *d = a; return d->mdi_cnt && d->mdi_i > 0 && vka_mdi_gpu(1, d->prim, d->mdi_n, d->mdi_stride); }
     return 0;
 }
+// Shader identities only, bounded to one short linear window. Stop before transfers,
+// waits, conditions or control flow; never execute records or inspect guest buffers.
+static const uint8_t *pso_ahead(const uint8_t *p) {
+    const prog_t *bst[VKA_NSTAGE]; memcpy(bst, S.d.bst, sizeof bst); int changed = 1;
+    for (unsigned n = 0; n < 256; n++) {
+        op_hdr h; memcpy(&h, p, sizeof h); const void *a = p + 8;
+        if (h.size < 8) return p;
+        if (h.op == OP_END || h.op == OP_JUMP || h.op == OP_CALL || h.op == OP_REPORT_COUNTER || h.op == OP_RESET_COUNTER || h.op == OP_FENCE_SYNC || !memu_allowed(h.op)) return p + h.size;
+        if (h.op == OP_BIND_PROGRAM) { if (!vka_draw_pso_ahead_bind(bst, a)) return p + h.size; changed = 1; }
+        else if (changed && (h.op == OP_DRAW || h.op == OP_DRAW_IDX)) { vka_draw_pso_ahead(bst); changed = 0; }
+        p += h.size;
+    }
+    return p;
+}
 static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk holds where it goes on)
+    const uint8_t *ahead_end = NULL; int ahead = vka_draw_pso_ahead_on();
     for (;;) {
+        if (ahead && (!ahead_end || p == ahead_end)) ahead_end = pso_ahead(p);
         op_hdr h; memcpy(&h, p, sizeof h);
         const void *a = p + 8;
         if ((h.op == OP_DRAW || h.op == OP_DRAW_IDX) && h.size >= 8 && mdi_rest(h.op, a, h.size)) { p += h.size; continue; }
@@ -2008,7 +2021,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         switch (h.op) {
         case OP_END: return 0;
         case OP_BEGIN: break;
-        case OP_JUMP: memcpy(&p, a, 8); continue;
+        case OP_JUMP: memcpy(&p, a, 8); ahead_end = NULL; continue;
         case OP_CALL: { uint64_t t; memcpy(&t, a, 8);
             if (depth < 16) { g_xret[g_nxret++] = p + h.size; int pk = exec((const uint8_t *)(uintptr_t)t, depth + 1); g_nxret--; if (pk) return 1; } else VRED_ONCE("command lists nested deeper than 16");
             break; }

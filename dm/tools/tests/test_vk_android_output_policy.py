@@ -55,7 +55,7 @@ typedef struct { struct { unsigned char mask; } att[8]; } vka_gkey;
 typedef struct { int rast_discard, depth, memory; } vka_dstate;
 typedef int vka_shader;
 typedef uintptr_t VkPipeline;
-static struct { unsigned cf[8], full_w,full_h,layers; float rsf; vka_img *trace_att[9]; uint32_t trace_lv[9],trace_l0[9],trace_nl[9]; } R;
+static struct { unsigned cf[8], full_w,full_h,layers; float rsf; vka_img *output_att[9]; uint32_t output_lv[9],output_l0[9],output_nl[9]; } R;
 static vkpg_state *g_producer;
 static int allocs, fail_alloc;
 static void *tracked_calloc(size_t n,size_t s) { allocs++; return fail_alloc ? NULL : calloc(n,s); }
@@ -84,10 +84,10 @@ int main(int argc,char **argv) {
     assert(argc==2);
     fail_alloc=!strcmp(argv[1],"fail");
     if (*argv[1]) setenv("DM_VK_PSO_PROTECT_OUTPUTS",fail_alloc?"1":argv[1],1); else unsetenv("DM_VK_PSO_PROTECT_OUTPUTS");
-    int on=!strcmp(argv[1],"1") || fail_alloc;
+    int on=*argv[1] ? !strcmp(argv[1],"1") || fail_alloc : DM_GAME_PSO_PROTECT_OUTPUTS;
     vka_img color={1},depth={2};
-    R.cf[0]=44; R.cf[1]=50; R.trace_att[0]=&color; R.trace_att[1]=&color; R.trace_att[8]=&depth;
-    R.trace_nl[0]=R.trace_nl[1]=R.trace_nl[8]=1; R.full_w=896; R.full_h=504; R.layers=1; R.rsf=1;
+    R.cf[0]=44; R.cf[1]=50; R.output_att[0]=&color; R.output_att[1]=&color; R.output_att[8]=&depth;
+    R.output_nl[0]=R.output_nl[1]=R.output_nl[8]=1; R.full_w=896; R.full_h=504; R.layers=1; R.rsf=1;
     state_key.att[0].mask=state_key.att[1].mask=15;
     assert(lookup(1,0,0)==(on?77u:0u));
     assert(waits==on && (!on || reason==VKPS_MRT) && allocs==on);
@@ -105,7 +105,7 @@ int main(int argc,char **argv) {
         frame=7; old=waits;
         assert(lookup(1,0,0)==(fail_alloc?77u:0u));
         assert(waits==old+fail_alloc); // initialized single-color work can still be skipped
-        R.trace_lv[0]=1; assert(lookup(1,0,0)==77 && reason==VKPS_FRESH);
+        R.output_lv[0]=1; assert(lookup(1,0,0)==77 && reason==VKPS_FRESH);
     }
     // Existing small-target and shader-memory guards retain precedence in every mode.
     R.full_w=R.full_h=32; assert(lookup(1,0,0)==77 && reason==VKPS_SMALL);
@@ -115,10 +115,32 @@ int main(int argc,char **argv) {
     return 0;
 }
 '''
-        for setting in ('', '0', '1', 'true', 'fail'):
-            self.c(code, [setting])
+        for default in (0, 1):
+            for setting in ('', '0', '1', 'true', 'fail'):
+                self.c(f'#define DM_GAME_PSO_PROTECT_OUTPUTS {default}\n' + code, [setting])
         # Commit history only after the actual draw recording path, not at lookup.
-        self.assertIn('producer_why(d, &k, 1);\n    psot_bindings(sh, 0);', src)
+        self.assertIn('producer_why(d, &k, 1);', src)
+
+    def test_profile_default_is_explicit_and_does_not_change_pack_inputs(self):
+        import sys
+        sys.path.insert(0, str(ROOT / 'dm/games'))
+        import game
+        ark = game.load('0100D4A00B284000')
+        self.assertIn('#define DM_GAME_PSO_PROTECT_OUTPUTS 1', game.header(ark))
+        self.assertEqual(ark.get('require_base_update'), 'v1114112')
+        self.assertFalse(ark.values('recommend'))
+        # The same real profile without its opt-in stays off; invalid rows fail closed.
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'game.tsv'
+            text = (ark.dir / 'game.tsv').read_text()
+            base = text.replace('pso_protect_outputs\ton\n', '')
+            for row, enabled in (('', 0), ('pso_protect_outputs\toff\n', 0), ('pso_protect_outputs\ton\n', 1)):
+                p.write_text(base + row)
+                self.assertIn(f'#define DM_GAME_PSO_PROTECT_OUTPUTS {enabled}', game.header(game.Game(tmp)))
+            for row in ('pso_protect_outputs\ttrue\n', 'pso_protect_outputs\ton\textra\n', 'pso_protect_outputs\ton\npso_protect_outputs\toff\n'):
+                p.write_text(base + row)
+                with self.assertRaises(SystemExit):
+                    game.header(game.Game(tmp))
 
     def test_worker_completion_race_does_not_count_a_rescued_draw_as_skipped(self):
         src = block((VKA / 'vka_pso.c').read_text(), 'VkPipeline vka_gfx_pipeline_now(')

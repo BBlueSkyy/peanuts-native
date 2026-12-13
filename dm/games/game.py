@@ -143,6 +143,10 @@ def header(g):
     required = g.get('require_base_update', '')
     if required and (len(g.values('require_base_update')) != 1 or not re.fullmatch(r'v[1-9][0-9]*', required) or set(g.builds()) != {required} or g.get('package') != required):
         sys.exit(f'{g.id}: require_base_update requires exactly one build, matching package: {required}')
+    protect = g.values('pso_protect_outputs')
+    ppo = g.get('pso_protect_outputs', 'off')
+    if protect and (len(protect) != 1 or protect[0] not in (['on'], ['off'])):
+        sys.exit(f'{g.id}: pso_protect_outputs takes one on or off row')
     mods = g.words('modules')
     vers = ', '.join('{' + q(b['main']) + ', ' + q(b['display']) + '}' for b in g.builds().values() if 'main' in b)
     pi = g.get('present_interval', 'game')   # present interval: game = as the game sets it (as on the Switch), display = one frame per display tick
@@ -446,6 +450,7 @@ def header(g):
          f'#define DM_GAME_UE_FPS_CVAR {q(ufc)}',
          f'#define DM_GAME_PRESENT_SNAP {int(ps == "on")}',
          f'#define DM_GAME_PSO_MTL4 {int(p4 == "on")}',
+         f'#define DM_GAME_PSO_PROTECT_OUTPUTS {int(ppo == "on")}',
          f'#define DM_GAME_ENC_THREAD {HOST_ON_VALUE[et]}',   # nvn_rec.h: 0 not set (the host's default, on), 1 on, 2 off
          f'#define DM_GAME_PAD_LAYOUT {("simple", "full", "touch").index(pl)}',
          f'#define DM_GAME_OPMODE {int(om == "console")}',

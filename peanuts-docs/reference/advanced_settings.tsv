@@ -509,7 +509,6 @@ DM_VK_PRESENT_TRACE	developer	Diagnostics			text			both
 DM_VK_PRETRANSFORM	developer	Graphics			text			both						
 DM_VK_PREWARM	developer	Graphics			text		4 threads; 0 (off) with Qualcomm's driver before 512.800	both						
 DM_VK_PREWARM_FILE	developer	Diagnostics			text			both						
-DM_VK_PREWARM_HISTORY	developer	Diagnostics			text			both						
 DM_VK_PREWARM_KEEP	developer	Graphics			text			both						
 DM_VK_PREWARM_MAX	developer	Graphics			text			both						
 DM_VK_PREWARM_MEM_MB	developer	Memory			text			both						
@@ -528,10 +527,8 @@ DM_VK_PSO_PREP_DEPTH0	developer	Performance			text			both
 DM_VK_PSO_PREP_GUARD	developer	Memory			text			both						
 DM_VK_PSO_PREP_MIN_AVAIL_MB	developer	Memory			text			both						
 DM_VK_PSO_PREP_THREADS	developer	Performance			text			both						
-DM_VK_PSO_PROTECT_OUTPUTS	developer	Diagnostics			text			both						Experimental policy; device validation pending
+DM_VK_PSO_PROTECT_OUTPUTS	developer	Diagnostics			text			both						Profile opt-in; validated on ARK, Moto G100
 DM_VK_PSO_SLOTS	developer	Performance			text		1 with Turnip, 4 with other drivers	both						
-DM_VK_PSO_SYNC_KEYS	developer	Diagnostics			text			both						
-DM_VK_PSO_TRACE	developer	Diagnostics			text			both						
 DM_VK_PUSH_DELTA	developer	Diagnostics			text		1 on Turnip and Qualcomm, 0 on other drivers	both						
 DM_VK_PUSH_DESC	developer	Diagnostics			text		Per profile: 0 (off) with Qualcomm's driver before 512.800 when the game profile asks for it, 1 (on) otherwise	both						
 DM_VK_QS_TRACE	developer	Diagnostics			text			both						
