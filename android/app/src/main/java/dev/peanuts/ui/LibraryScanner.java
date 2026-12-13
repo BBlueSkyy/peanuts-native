@@ -113,7 +113,7 @@ final class LibraryScanner {
         long version() { long v = base != null ? base.version : 0; for (Source u : updates) v = Math.max(v, u.version); return v; }
         /** The version in words: the Switch form when it is one (upper 16 bits = release), else the number */
         String versionText() { long v = version(); return v == 0 ? "" : (v & 0xFFFF) == 0 ? "v" + (v >> 16) : "v" + v; }
-        File workDir() { return home == null ? null : new File(home, titleId + "-work"); }
+        File workDir() { return home == null ? null : new File(home, titleId + ("dev.nxnative.android.peanutsexperimental".equals(dev.nxnative.android.BuildConfig.APPLICATION_ID) ? "-experimental-work" : "-work")); }
         /** Where the title's companions live: <work>/peanuts (beside android-pack) */
         File companionRoot() { return packDir != null ? new File(packDir.getParentFile(), "peanuts") : workDir() == null ? null : new File(workDir(), "peanuts"); }
     }
@@ -221,7 +221,7 @@ final class LibraryScanner {
         for (Upstream.Entry e : list) if (e.ready && samePath(e.gameDir, t.launch.getPath())) return new File(e.packDir);
         for (File h : new File[] {t.home, t.home == null ? null : t.home.getParentFile()}) {
             if (h == null) continue;
-            File[] kids = new File(h, t.titleId + "-work").listFiles(File::isDirectory);
+            File[] kids = new File(h, t.titleId + ("dev.nxnative.android.peanutsexperimental".equals(dev.nxnative.android.BuildConfig.APPLICATION_ID) ? "-experimental-work" : "-work")).listFiles(File::isDirectory);
             if (kids != null) for (File k : kids) if (new File(k, "pack.tsv").isFile()) return k;
         }
         // The build folder's own place (<build folder>/<title ID>/pack, where a build with that folder set writes): a pack put there that no finished build

@@ -1229,7 +1229,7 @@ public final class BuildService extends Service {
         if (parent != null && parent.getName().endsWith("-work")) return parent;
         File dump = r.base == null ? null : r.base.getAbsoluteFile();
         File dp = dump == null ? null : dump.getParentFile();
-        return new File(dp != null ? dp : new File("."), r.titleId + "-work");
+        return new File(dp != null ? dp : new File("."), r.titleId + ("dev.nxnative.android.peanutsexperimental".equals(dev.nxnative.android.BuildConfig.APPLICATION_ID) ? "-experimental-work" : "-work"));
     }
 
     /** Where the runtime looks (dm/peanuts/peanuts.c rt_find_package, dev.peanuts.Games.Entry.companionRoot): beside the pack, <pack>/../peanuts (the app's packs/peanuts for a pack
