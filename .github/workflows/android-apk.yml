@@ -64,9 +64,9 @@ jobs:
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
       - name: Test channel pack discovery
         run: python3 dm/tools/tests/test_android_packfind.py
-      - name: Test DOOM RES extraction
+      - name: Test DOOM extraction and counter reports
         if: github.ref == 'refs/heads/feat/doom-2016-support'
-        run: python3 -m unittest dm.tools.tests.test_doom_manifest dm.tools.tests.test_split_idtech_res dm.tools.tests.test_doom_res_extract peanuts.tests.test_shader_readers
+        run: python3 -m unittest dm.tools.tests.test_doom_manifest dm.tools.tests.test_split_idtech_res dm.tools.tests.test_doom_res_extract peanuts.tests.test_shader_readers dm.tools.tests.test_vulkan_counter_reports dm.tools.tests.test_vulkan_report_value
       - name: Test program launch HLE
         run: python3 peanuts/tests/test_program_launch.py
       - name: Compile launcher Java against the Android SDK

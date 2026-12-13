@@ -118,6 +118,7 @@ enum {
     OP_WAIT_EVENT, OP_WAIT_SYNC,   // GPU waits: the queue goes on past them once the event or sync is reached (vk_android/vka_qsched.h; the Metal replay passes them at once)
     OP_DLSS,   // NVN2's DLSS evaluation (p_dlss; hle_nvn.c "NVN2's DLSS")
     OP_PATCH_SIZE,   // PEANUTS(upstream-candidate): nvnCommandBufferSetPatchSize (p_patch_size), the control points of a tessellated draw's patches
+    OP_REPORT_VALUE,   // 16-byte NVNcounterData: zero-extended uint32 payload and GPU timestamp
     OP_COUNT_
 };
 // Payload (immediately follows op_hdr)
@@ -127,6 +128,7 @@ typedef struct { uint64_t h; NVNdrawTextureRegion d, s; } p_draw_tex;   // nvnCo
 typedef struct { int32_t mode, pad; uint64_t addr; } p_render_cond;   // mode 0 / 1: SetRenderEnableConditional (render if the 64-bit counters at addr and addr + 16 are equal / not equal), 2 / 3: SetRenderEnable(true / false)
 typedef struct { volatile uint32_t *val; uint32_t mode, value; } p_wait_event;   // nvnCommandBufferWaitEvent: the event's word, NVNeventWaitMode (0 EQUAL, 1 GEQUAL_WRAP), the value
 typedef struct { const sync_t *sync; } p_wait_sync;                                // nvnCommandBufferWaitSync
+typedef struct { uint64_t addr; uint32_t value, pad; } p_report_value;
 typedef struct { float depth; int32_t depth_mask, stencil, stencil_mask; } p_clear_ds;
 typedef struct { int32_t first, n; float v[16][6]; } p_viewports;          // x, y, w, h, near, far (near and far are overridden by DEPTH_RANGE)
 typedef struct { int32_t x, y, w, h; } p_scissor;

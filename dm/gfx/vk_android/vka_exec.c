@@ -36,6 +36,7 @@ static VkCommandPool g_pool;
 static VkCommandBuffer g_cb;   // the submission being recorded (NULL without a device)
 VkCommandBuffer vka_rp_cb(void) { return g_cb; }
 typedef struct { int kind; uint32_t mode, v, type; uint64_t addr, q0, q1; } pop;   // kind 1 event, 2 counter report, 3 frame span, 4 report marker (DM_VK_RC_LOG), 5 counted samples-passed report, 6 occlusion queries given back unread (q0..q1: their sequence numbers)
+// Counter records use mode=1 for ReportValue; q1 carries its uint32 payload.
 static pop *g_post; static int g_npost, g_postcap;
 static uint64_t g_frame, g_stat_ops, g_stat_draws, g_stat_skipped;
 static int g_origin_ll = 1, g_queue_origin_ll = 1, g_depth_zero;
@@ -48,12 +49,13 @@ static double ms_now(void) { return (now_ns() % 1000000000000ull) / 1e6; }
 // submission is being recorded or still on the GPU (rc_sub_done), a timestamp report's counter reads 0 (the time goes in the second field: Tears of the Kingdom's
 // conditional clears) and a counted samples-passed report (Occlusion queries, below) is unknown; once it is done, memory holds the answer. A report the replay writes as a
 // constant (another counter, or samples passed not counted: DM_VK_OCCLUSION=0, no query pool) is unknown for as long as it is the latest at its address.
+// An in-flight ReportValue has a known uint32 payload, independent of its timestamp.
 // An unknown condition keeps drawing: right for occlusion culling, which only saves work. Before 2026-11-08 only the timestamp reports of the submission being recorded
 // read 0 (an earlier submission's still on the GPU read old memory) and every address a non-timestamp report had ever written read unknown for good; before that a pair of
 // samples-passed reports both read the constant 1 and a RENDER_IF_NOT_EQUAL block on an occlusion query was skipped, and a table of 64 timestamp reports dropped the rest
 // (nvn_mtl.m: Splatoon Raiders' 285 ink queries came before its conditional clears, and the clears wiped the lit scene)
-enum { RCK_TS = 1, RCK_CONST = 2, RCK_OQ = 3 };   // a timestamp report; a counter written as a constant; a counted samples-passed report
-typedef struct { uint64_t addr, sub; uint32_t kind; } rc_ent;
+enum { RCK_TS = 1, RCK_CONST = 2, RCK_OQ = 3, RCK_VALUE = 4 };   // timestamp, unknown constant, occlusion query, explicit ReportValue payload
+typedef struct { uint64_t addr, sub; uint32_t kind, value; } rc_ent;
 enum { RCM_MAX = 1u << 20 };   // addresses kept at most (24 MB): a condition on a report at an address past it reads memory
 static rc_ent *g_rcm; static uint32_t g_rcm_cap, g_rcm_n;
 static uint64_t g_n_sub;   // (the submission count, below)
@@ -76,7 +78,7 @@ static void rc_note(uint64_t a, uint32_t kind) {   // a report recorded at a
         uint32_t i = (uint32_t)(a >> 4) & (g_rcm_cap - 1); while (g_rcm[i].addr) i = (i + 1) & (g_rcm_cap - 1);
         e = &g_rcm[i]; e->addr = a; g_rcm_n++;
     }
-    e->sub = g_n_sub; e->kind = kind;
+    e->sub = g_n_sub; e->kind = kind; e->value = 0;
 }
 static int rc_sub_done(uint64_t s) {   // submission s has completed (its reports are in memory)
     if (g_rc_rec && s == g_n_sub) return 0;
@@ -434,7 +436,7 @@ static void post_run(void *ops_, int n) {   // the completion thread, in submiss
         if (ops[i].kind == 2 && ops[i].v) {   // a segment timestamp: the completion time less the GPU time from this report to the last
             uint64_t back = (uint64_t)((double)(tmax - gq[q++]) * g_sq_ns); uint64_t tk = nvn_timestamp_from_ns(g > back ? g - back : 0), tt = ops[i].type;
             (void)tt;
-            counter_publish(ops[i].addr, DM_GAME_RENDER_COND ? 0 : tk, tk); continue;
+            counter_publish(ops[i].addr, ops[i].mode ? ops[i].q1 : DM_GAME_RENDER_COND ? 0 : tk, tk); continue;
         }
         if (ops[i].kind == 1) { volatile uint32_t *v = (volatile uint32_t *)(uintptr_t)ops[i].addr; if (ops[i].mode == NVN_EVENT_SIGNAL_MODE_ADD) *v += ops[i].v; else *v = ops[i].v;
                                 vka_qtrace(QT_LAND, 0, vka_done(), 0, ops[i].mode, ops[i].v, *v, 0, v); }
@@ -443,7 +445,7 @@ static void post_run(void *ops_, int n) {   // the completion thread, in submiss
             // pool, no GPU): 1, so occlusion culling keeps everything visible
             uint64_t t = ops[i].type;
             uint64_t value = t == NVN_COUNTER_TYPE_TIMESTAMP || t == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? (DM_GAME_RENDER_COND ? 0 : ticks) : t == NVN_COUNTER_TYPE_SAMPLES_PASSED ? 1 : 0;
-            counter_publish(ops[i].addr, value, ticks);
+            counter_publish(ops[i].addr, ops[i].mode ? ops[i].q1 : value, ticks);
         }
     }
     free(ops);
@@ -1680,9 +1682,9 @@ static void not_yet(uint32_t op) {
 }
 static int rc_known(uint64_t a, uint64_t *v) {   // a counter at a: 1 = known (*v), 0 = unknown (the condition draws; Render conditions, above)
     const rc_ent *e = rcm_find(a);
-    if (e && (e->kind == RCK_TS || VKA_ENV("DM_VK_RC_QUERY_MEM", 0) == 0)) {   // DM_VK_RC_QUERY_MEM=1: other counters' records read from memory, as before a9f7d1ac (A/B only)
+    if (e && (e->kind == RCK_TS || e->kind == RCK_VALUE || VKA_ENV("DM_VK_RC_QUERY_MEM", 0) == 0)) {   // DM_VK_RC_QUERY_MEM=1: other counters' records read from memory, as before a9f7d1ac (A/B only)
         if (e->kind == RCK_CONST) return 0;
-        if (!rc_sub_done(e->sub)) { if (e->kind != RCK_TS) return 0; *v = 0; return 1; }
+        if (!rc_sub_done(e->sub)) { if (e->kind != RCK_TS && e->kind != RCK_VALUE) return 0; *v = e->kind == RCK_VALUE ? e->value : 0; return 1; }
     }
     if (!vka_addr(a, 8, NULL, NULL, NULL)) return 0;
     memcpy(v, (const void *)(uintptr_t)a, 8); return 1;
@@ -1700,10 +1702,10 @@ _Static_assert((int)NSLOT == (int)VKA_RCG_SLOTS, "the predicate buffer has one r
 static int rcg_on(void) { static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_RC_GPU", 0) == 1 && vka_rcg_ready(); return on; }
 static vka_rcs rc_side(uint64_t a, uint64_t *bda) {   // as rc_known; *bda: a memory side's device address (0: the GPU cannot read it)
     vka_rcs r = {VKA_RCS_UNKNOWN, 0}; *bda = 0;
-    const rc_ent *e = rcm_find(a); int tracked = e && (e->kind == RCK_TS || VKA_ENV("DM_VK_RC_QUERY_MEM", 0) == 0);
+    const rc_ent *e = rcm_find(a); int tracked = e && (e->kind == RCK_TS || e->kind == RCK_VALUE || VKA_ENV("DM_VK_RC_QUERY_MEM", 0) == 0);
     if (tracked) {
         if (e->kind == RCK_CONST) return r;
-        if (!rc_sub_done(e->sub)) { if (e->kind != RCK_TS) return r; r.kind = VKA_RCS_KNOWN; return r; }
+        if (!rc_sub_done(e->sub)) { if (e->kind != RCK_TS && e->kind != RCK_VALUE) return r; r.kind = VKA_RCS_KNOWN; r.v = e->kind == RCK_VALUE ? e->value : 0; return r; }
     }
     VkDeviceAddress d = 0;
     if (!vka_addr(a, 8, NULL, NULL, &d)) return r;
@@ -1899,7 +1901,7 @@ void vka_memu_stop_stats(char *b, size_t n, double frames) {
 static int memu_allowed(uint32_t op) {
     switch (op) {
     case OP_END: case OP_JUMP: case OP_BEGIN: case OP_CALL: case OP_DRAW: case OP_DRAW_IDX: case OP_SCISSOR: case OP_COPY_STRIDE: case OP_CLEAR_COLOR: case OP_CLEAR_DS:
-    case OP_REPORT_COUNTER: case OP_RESET_COUNTER: case OP_FENCE_SYNC: case OP_VIEWPORTS: case OP_DEPTH_RANGE: case OP_BIND_PROGRAM: case OP_BIND_STATE: case OP_BIND_VATTR:
+    case OP_REPORT_COUNTER: case OP_REPORT_VALUE: case OP_RESET_COUNTER: case OP_FENCE_SYNC: case OP_VIEWPORTS: case OP_DEPTH_RANGE: case OP_BIND_PROGRAM: case OP_BIND_STATE: case OP_BIND_VATTR:
     case OP_BIND_VSTREAM: case OP_BIND_VBUF: case OP_BIND_VBUF1: case OP_BIND_UBO: case OP_BIND_UBO_SMALL: case OP_BIND_SSBO: case OP_BIND_TEX: case OP_BIND_TEX1: case OP_BIND_SAMP:
     case OP_BIND_IMG: case OP_STENCIL: case OP_POLY_OFFSET: case OP_SET_TEX_POOL: case OP_SET_SAMP_POOL: case OP_BLEND_COLOR: case OP_DEPTH_CLAMP: case OP_TF_BIND: case OP_TF_STATE:
     case OP_RAST_DISCARD: case OP_VP_SWIZZLE: case OP_PRIM_RESTART: case OP_ALPHA_REF: case OP_PUSH_CONST: return 1;
@@ -1952,6 +1954,26 @@ static void memu_before_draw(const uint8_t *p, const p_draw *d) {
 }
 
 static void seg_write(const void *a) { struct { VkCommandBuffer cb; VkPipelineStageFlagBits st; uint32_t q; } w; memcpy(&w, a, sizeof w); qf.write(w.cb, w.st, g_sqp, w.q); }
+// mode 1 is ReportValue: q1 retains its uint32 payload while v/q0 identify
+// the actual Vulkan timestamp query. Both kinds publish only after GPU completion.
+static void report_counter(uint64_t t, uint64_t ad, uint32_t mode, uint32_t value) {
+    uint32_t q = 0;
+    if (g_sqp && g_cb && g_sq_n < SEGQ && (t == NVN_COUNTER_TYPE_TIMESTAMP || t == NVN_COUNTER_TYPE_TIMESTAMP_TOP)) {
+        q = (uint32_t)(g_sq_base + g_sq_n++) + 1;
+        struct { VkCommandBuffer cb; VkPipelineStageFlagBits st; uint32_t q; } w = {g_cb, t == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, q - 1};
+        if (!vka_enc_call(seg_write, &w, sizeof w)) seg_write(&w);
+        vka_rp_note_ts();
+    }
+    int counted = !mode && t == NVN_COUNTER_TYPE_SAMPLES_PASSED && oq_report(ad, (uint32_t)t);
+    if (q) g_slot_nq[g_sq_base / SEGQ] = g_sq_n;
+    if (!counted) post((pop){2, mode, q, (uint32_t)t, ad, q ? atomic_load(&g_slot_use[g_sq_base / SEGQ]) : 0, value});
+    if (DM_GAME_RENDER_COND) {
+        rc_note(ad, mode ? RCK_VALUE : t == NVN_COUNTER_TYPE_TIMESTAMP || t == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? RCK_TS : counted ? RCK_OQ : RCK_CONST);
+        if (mode) { rc_ent *e = rcm_find(ad); if (e) e->value = value; }
+    }
+    if (atomic_load_explicit(&g_synclog, memory_order_relaxed) > 0) VLOG("sync report: frame %llu type %llu at draw %llu of the submission, part %d, recording at %.2f ms", (unsigned long long)g_frame,
+                                                                   (unsigned long long)t, (unsigned long long)(g_stat_draws - g_sub_draws0), g_nx + 1, ms_now());
+}
 // NVN queue waits (vka_qsched.h): the replay worker answers whether a wait holds (vka_wait_pass); one that does not ends the replay of this submission here, and its continuation
 // (the record after the wait and the return points of the lists that called it) is written to g_pk for vka_rp_resume. Replays outside the worker pass every wait
 int vka_wait_pass(uint32_t op, const void *a, const uint8_t *rec);   // vka_worker.c
@@ -1970,7 +1992,7 @@ static const uint8_t *pso_ahead(const uint8_t *p) {
     for (unsigned n = 0; n < 256; n++) {
         op_hdr h; memcpy(&h, p, sizeof h); const void *a = p + 8;
         if (h.size < 8) return p;
-        if (h.op == OP_END || h.op == OP_JUMP || h.op == OP_CALL || h.op == OP_REPORT_COUNTER || h.op == OP_RESET_COUNTER || h.op == OP_FENCE_SYNC || !memu_allowed(h.op)) return p + h.size;
+        if (h.op == OP_END || h.op == OP_JUMP || h.op == OP_CALL || h.op == OP_REPORT_COUNTER || h.op == OP_REPORT_VALUE || h.op == OP_RESET_COUNTER || h.op == OP_FENCE_SYNC || !memu_allowed(h.op)) return p + h.size;
         if (h.op == OP_BIND_PROGRAM) { if (!vka_draw_pso_ahead_bind(bst, a)) return p + h.size; changed = 1; }
         else if (changed && (h.op == OP_DRAW || h.op == OP_DRAW_IDX)) { vka_draw_pso_ahead(bst); changed = 0; }
         p += h.size;
@@ -1989,7 +2011,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         if (S.rcg.on && S.rcg.sub != g_n_sub && (h.op == OP_UPDATE_UB || h.op == OP_COPY_B2B || h.op == OP_CLEAR_BUF || h.op == OP_COPY_T2B || h.op == OP_TF_STATE)) rcg_settle();   // PEANUTS: DM_VK_RC_GPU: the predicate reads memory before the block's own writes
         switch (h.op) {   // GPU work other than a dispatch: after the barrier the dispatches before it left pending (vka_draw.c "Dispatch order"), and before a part ends at a draw
         case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_TEX: case OP_CLEAR_COLOR: case OP_CLEAR_DS: case OP_CLEAR_TEX: case OP_CLEAR_BUF: case OP_COPY_B2B: case OP_COPY_B2T:
-        case OP_COPY_T2B: case OP_COPY_T2T: case OP_REPORT_COUNTER: vka_disp_settle(g_cb); break;   // PEANUTS: OP_UPDATE_UB settles only on fallback / flush
+        case OP_COPY_T2B: case OP_COPY_T2T: case OP_REPORT_COUNTER: case OP_REPORT_VALUE: vka_disp_settle(g_cb); break;   // PEANUTS: OP_UPDATE_UB settles only on fallback / flush
         default: break;
         }
         // PEANUTS begin: flush outside-pass deferred inline uniform updates before the next GPU consumer.
@@ -2009,7 +2031,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         // PEANUTS end
         if (h.op == OP_DRAW || h.op == OP_DRAW_IDX) chunk_check();   // before a draw that opens a new pass
         switch (h.op) {   // a render pass a draw opened stays open across draws and state; anything else closes it first
-        case OP_END: case OP_BEGIN: case OP_JUMP: case OP_CALL: case OP_SIGNAL_EVENT: case OP_REPORT_COUNTER: case OP_FENCE_SYNC: case OP_RENDER_COND: case OP_RESET_COUNTER: case OP_WAIT_EVENT: case OP_WAIT_SYNC:
+        case OP_END: case OP_BEGIN: case OP_JUMP: case OP_CALL: case OP_SIGNAL_EVENT: case OP_REPORT_COUNTER: case OP_REPORT_VALUE: case OP_FENCE_SYNC: case OP_RENDER_COND: case OP_RESET_COUNTER: case OP_WAIT_EVENT: case OP_WAIT_SYNC:
         case OP_SCISSOR: case OP_COPY_STRIDE: case OP_UPDATE_UB: case OP_DRAW: case OP_DRAW_IDX: break;
         case OP_SET_RT: if (g_cb && !vka_pass_keep()) vka_rp_end(); else if (g_cb) vka_rp_set_rt((const p_set_rt *)a); break;
         case OP_BARRIER: if (g_cb) { int32_t bits; memcpy(&bits, a, 4); bar_kept = vka_rp_game_barrier((uint32_t)bits); if (!bar_kept) vka_rp_end(); }
@@ -2035,19 +2057,10 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
             }
             break;
         case OP_REPORT_COUNTER: { uint64_t t, ad; memcpy(&t, a, 8); memcpy(&ad, (const uint8_t *)a + 8, 8);
-            uint32_t q = 0;
-            if (g_sqp && g_cb && g_sq_n < SEGQ && (t == NVN_COUNTER_TYPE_TIMESTAMP || t == NVN_COUNTER_TYPE_TIMESTAMP_TOP)) {
-                q = (uint32_t)(g_sq_base + g_sq_n++) + 1;
-                struct { VkCommandBuffer cb; VkPipelineStageFlagBits st; uint32_t q; } w = {g_cb, t == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, q - 1};
-                if (!vka_enc_call(seg_write, &w, sizeof w)) seg_write(&w);
-                vka_rp_note_ts();
-            }
-            int counted = t == NVN_COUNTER_TYPE_SAMPLES_PASSED && oq_report(ad, (uint32_t)t);   // (Occlusion queries: its record is written by oq_done)
-            if (q) g_slot_nq[g_sq_base / SEGQ] = g_sq_n;
-            if (!counted) post((pop){2, 0, q, (uint32_t)t, ad, q ? atomic_load(&g_slot_use[g_sq_base / SEGQ]) : 0});
-            if (DM_GAME_RENDER_COND) rc_note(ad, t == NVN_COUNTER_TYPE_TIMESTAMP || t == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? RCK_TS : counted ? RCK_OQ : RCK_CONST);
-            if (atomic_load_explicit(&g_synclog, memory_order_relaxed) > 0) VLOG("sync report: frame %llu type %llu at draw %llu of the submission, part %d, recording at %.2f ms", (unsigned long long)g_frame,
-                                                                           (unsigned long long)t, (unsigned long long)(g_stat_draws - g_sub_draws0), g_nx + 1, ms_now());
+            report_counter(t, ad, 0, 0); break; }
+        case OP_REPORT_VALUE: { const p_report_value *rv = a;
+            report_counter(NVN_COUNTER_TYPE_TIMESTAMP, rv->addr, 1, rv->value);
+            vka_event_replayed((volatile uint32_t *)(uintptr_t)rv->addr, NVN_EVENT_SIGNAL_MODE_WRITE, rv->value);
             break; }
         case OP_FENCE_SYNC: { sync_t *s; memcpy(&s, a, 8); s->fence = g_cur_fence ? g_cur_fence : vka_fence_last() + 1; s->fenced = 1; break; }   // the fence this submission commits with
         case OP_RENDER_COND: { const p_render_cond *rc = a;

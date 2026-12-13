@@ -155,7 +155,7 @@ int main(int argc,char **argv) {
             self.assertEqual(len(data), gen.layout_size(), g.id)
             if gen.as_int(gen.parse_defines(gen.gamepy.header(g))['PSO_PROTECT_OUTPUTS']):
                 enabled.append(g.id)
-        self.assertEqual(enabled, ['0100D4A00B284000'])
+        self.assertEqual(enabled, ['0100416004C00000', '0100D4A00B284000'])
 
     def test_worker_completion_race_does_not_count_a_rescued_draw_as_skipped(self):
         src = block((VKA / 'vka_pso.c').read_text(), 'VkPipeline vka_gfx_pipeline_now(')
