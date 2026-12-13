@@ -13,6 +13,7 @@ JOB = 'IDTECH_RES'
 
 def jobs(ss, files):
     # Other formats keep their existing scan path.
+    all_files = files
     candidates = [(p, r) for p, r in files if os.path.splitext(p)[1] in ('.index', '.pindex', '.resources', '.patch')]
     heads = {}
     for path, _ in candidates:
@@ -58,6 +59,14 @@ def jobs(ss, files):
             path = paths[patch]
             members.sort(key=lambda entry: entry[1])  # read each patch in file order
             jobs.append((path, labels[path], (JOB, members)))
+        # id Tech's virtualtextures/*.mega2 are texture pages, not shader blobs.
+        # Claim them only with a successfully parsed RES family: the shader
+        # programs are its indexed renderProg members. A whole-file probe of
+        # DOOM's multi-GB pages found a spurious Big Ant compute record and
+        # exhausted phone memory. No texture bytes need to be read here.
+        taken.update(p for p, r in all_files
+                     if '/virtualtextures/' in '/' + r.replace('\\', '/').lower()
+                     and os.path.splitext(r)[1].lower() == '.mega2')
     # An orphan RES data archive must not fall through to a multi-GB whole-file scan.
     for path, rel in files:
         if path not in taken and heads[path] == idtech_res.MAGIC and os.path.splitext(path)[1] in ('.resources', '.patch'):

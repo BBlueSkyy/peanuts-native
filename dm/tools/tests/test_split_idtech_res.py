@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 from dm.tools.tests.test_split_gzip import fz, ss
 import ssr_idtech_res
@@ -26,6 +27,52 @@ def index(*entries):
 
 
 class IdTechRes(unittest.TestCase):
+    def test_texture_pages_are_not_probed_as_shader_blobs(self):
+        from dm.tools.tests.test_split_bigant import blob
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'romfs'; root.mkdir()
+            program = fz.glslc([fz.VS, fz.PS])
+            shader = struct.pack('>II', 1, len(program)) + program
+            files = {
+                'base/game.index': index((0, b'generated/nx/a.sb', len(shader), len(shader))),
+                'base/game.resources': idtech_res.MAGIC + shader,
+                # A synthetic valid-looking record proves the old probe finds
+                # shaders in texture bytes; no game payload is used.
+                'virtualtextures/_vmtr_q1.mega2': blob(),
+                'other/source.bin': program,
+                'other/keep.mega2': program,
+            }
+            for name, data in files.items():
+                path = root / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
+            image = root.with_suffix('.img'); romfs_image.pack(root, image)
+            for base in (root, image):
+                with self.subTest(base=base):
+                    paths = [(str(romfs.Path(base) / name), name) for name in files]
+                    original_open = ss.open
+                    def guarded_open(path, *args, **kwargs):
+                        if str(path).endswith('_vmtr_q1.mega2'):
+                            self.fail('texture payload was opened by shader scan')
+                        return original_open(path, *args, **kwargs)
+                    with mock.patch.object(ss, 'open', guarded_open):
+                        jobs, loose = ss.scan_jobs(paths)
+                        self.assertEqual([r for _, r in loose], ['other/source.bin', 'other/keep.mega2'])
+                        self.assertEqual(len(jobs), 1)
+                        _, keys, pairs, _ = ss.scan_file(jobs[0])
+                    self.assertEqual(set(keys), {ss.skey(*fz.VS), ss.skey(*fz.PS)})
+                    self.assertEqual(len(pairs), 1)
+
+    def test_texture_extension_without_valid_res_family_keeps_normal_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            texture = root / '_vmtr_q1.mega2'; texture.write_bytes(b'ordinary file')
+            files = [(str(texture), 'virtualtextures/_vmtr_q1.mega2')]
+            self.assertEqual(ss.scan_jobs(files), ([], files))
+            idx = root / 'game.index'; idx.write_bytes(idtech_res.MAGIC)
+            data = root / 'game.resources'; data.write_bytes(idtech_res.MAGIC)
+            jobs, loose = ss.scan_jobs(files + [(str(idx), idx.name), (str(data), data.name)])
+            self.assertEqual(loose, files)
+            self.assertIsNone(jobs[0][2][1])
+
     def test_latest_index_can_reference_both_patch_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'romfs'
