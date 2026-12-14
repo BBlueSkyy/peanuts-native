@@ -52,3 +52,55 @@ static int h264_sps_colour(const uint8_t *sps, size_t n, int *cs, int *full) {
     *cs = mat == 9 ? 2 : mat == 1 && prim == 1 && (trc == 1 || trc == 13) ? 1 : 0; *full = (int)range;
     return 1;
 }
+
+// The SDK's frame-rate key is Int32. For fixed progressive AVC, VUI gives
+// time_scale / (2 * num_units_in_tick); round fractional rates to that integer
+// interface only. Unknown, variable or field-coded timing is not a guessed rate.
+// Stop at timing_info: HRD parameters after it need not be rewritten or rejected.
+static int h264_sps_frame_rate(const uint8_t *sps, size_t n) {
+    if (!sps || n < 4 || n > 512 || (sps[0] & 0x9f) != 7) return 0;
+    vui_bits b = {sps, n, 8, 0};
+    unsigned profile = vui_u(&b, 8); vui_u(&b, 16);
+    if (vui_ue(&b) > 31) return 0;
+    switch (profile) {
+    case 44: case 83: case 86: case 100: case 110: case 118: case 122:
+    case 128: case 134: case 135: case 138: case 139: case 144: case 244: {
+        unsigned chroma = vui_ue(&b); if (chroma > 3) return 0;
+        if (chroma == 3) vui_u(&b, 1);
+        if (vui_ue(&b) > 6 || vui_ue(&b) > 6) return 0;
+        vui_u(&b, 1);
+        if (vui_u(&b, 1)) for (unsigned i = 0; i < (chroma == 3 ? 12u : 8u) && !b.bad; i++) {
+            if (!vui_u(&b, 1)) continue;
+            unsigned last = 8, next = 8;
+            for (unsigned j = 0; j < (i < 6 ? 16u : 64u) && !b.bad; j++) {
+                if (next) { unsigned u = vui_ue(&b); if (u > 256) return 0; next = (last + (u & 1 ? u / 2 + 1 : 256 - u / 2)) & 255; }
+                if (next) last = next;
+            }
+        }
+        break;
+    }
+    }
+    if (vui_ue(&b) > 12) return 0;
+    unsigned poc = vui_ue(&b);
+    if (poc == 0) { if (vui_ue(&b) > 12) return 0; }
+    else if (poc == 1) {
+        vui_u(&b, 1); vui_ue(&b); vui_ue(&b);
+        unsigned k = vui_ue(&b); if (k > 255) return 0;
+        for (unsigned i = 0; i < k && !b.bad; i++) vui_ue(&b);
+    } else if (poc != 2) return 0;
+    vui_ue(&b); vui_u(&b, 1); vui_ue(&b); vui_ue(&b);
+    if (!vui_u(&b, 1)) return 0; // frame_mbs_only_flag: do not infer frame rate from field timing
+    vui_u(&b, 1);
+    if (vui_u(&b, 1)) { vui_ue(&b); vui_ue(&b); vui_ue(&b); vui_ue(&b); }
+    if (!vui_u(&b, 1)) return 0;
+    if (vui_u(&b, 1) && vui_u(&b, 8) == 255) vui_u(&b, 32);
+    if (vui_u(&b, 1)) vui_u(&b, 1);
+    if (vui_u(&b, 1)) { vui_u(&b, 4); if (vui_u(&b, 1)) vui_u(&b, 24); }
+    if (vui_u(&b, 1)) { vui_ue(&b); vui_ue(&b); }
+    if (!vui_u(&b, 1)) return 0;
+    uint32_t tick = vui_u(&b, 32), scale = vui_u(&b, 32);
+    unsigned fixed = vui_u(&b, 1);
+    if (b.bad || !tick || !scale || !fixed) return 0;
+    uint64_t den = (uint64_t)tick * 2, fps = ((uint64_t)scale + den / 2) / den;
+    return fps > 0 && fps <= INT32_MAX ? (int)fps : 0;
+}

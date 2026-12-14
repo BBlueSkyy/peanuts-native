@@ -69,15 +69,20 @@ static size_t tw_nal(tw *w, uint8_t head, uint8_t *o) {
     for (size_t i = 0; i < w->bit / 8; i++) { if (zeros >= 2 && w->b[i] <= 3) { o[n++] = 3; zeros = 0; } o[n++] = w->b[i]; zeros = w->b[i] ? 0 : zeros + 1; }
     return n;
 }
-typedef struct { unsigned profile, level, poc, refs, wmb, hmu, restrict_reorder; } sps_t;   // restrict_reorder: 0 none, else bitstream_restriction with max_num_reorder_frames - 1
+typedef struct { unsigned profile, level, poc, refs, wmb, hmu, restrict_reorder, fps; } sps_t;   // restrict_reorder: 0 none, else bitstream_restriction with max_num_reorder_frames - 1
 static size_t mk_sps(const sps_t *s, uint8_t *o) {
     tw w; memset(&w, 0, sizeof w);
     tw_u(&w, s->profile, 8); tw_u(&w, 0, 8); tw_u(&w, s->level, 8); tw_ue(&w, 0);
     tw_ue(&w, 0); tw_ue(&w, s->poc); if (s->poc == 0) tw_ue(&w, 4);   // log2_max_frame_num 4, log2_max_pic_order_cnt_lsb 8
     tw_ue(&w, s->refs); tw_u(&w, 0, 1); tw_ue(&w, s->wmb - 1); tw_ue(&w, s->hmu - 1); tw_u(&w, 1, 1); tw_u(&w, 1, 1); tw_u(&w, 0, 1);
-    tw_u(&w, s->restrict_reorder != 0, 1);
-    // VUI: aspect ... timing absent, no HRD, no pic_struct; bitstream_restriction with motion_vectors_over_pic_boundaries and the inferred limits
-    if (s->restrict_reorder) { tw_u(&w, 0, 5); tw_u(&w, 0, 3); tw_u(&w, 1, 1); tw_u(&w, 1, 1); tw_ue(&w, 2); tw_ue(&w, 1); tw_ue(&w, 16); tw_ue(&w, 16); tw_ue(&w, s->restrict_reorder - 1); tw_ue(&w, s->refs); }
+    tw_u(&w, s->restrict_reorder != 0 || s->fps != 0, 1);
+    // VUI: optional fixed timing, no HRD/pic_struct; optional reorder restriction.
+    if (s->restrict_reorder || s->fps) {
+        tw_u(&w, 0, 4); tw_u(&w, s->fps != 0, 1);
+        if (s->fps) { tw_u(&w, 1, 32); tw_u(&w, 2 * s->fps, 32); tw_u(&w, 1, 1); }
+        tw_u(&w, 0, 3); tw_u(&w, s->restrict_reorder != 0, 1);
+        if (s->restrict_reorder) { tw_u(&w, 1, 1); tw_ue(&w, 2); tw_ue(&w, 1); tw_ue(&w, 16); tw_ue(&w, 16); tw_ue(&w, s->restrict_reorder - 1); tw_ue(&w, s->refs); }
+    }
     return tw_nal(&w, 0x67, o);
 }
 static size_t mk_pps(uint8_t *o) { tw w; memset(&w, 0, sizeof w); tw_ue(&w, 0); tw_ue(&w, 0); tw_u(&w, 1, 1); tw_u(&w, 0, 1); tw_ue(&w, 0); tw_ue(&w, 0); tw_ue(&w, 0); tw_u(&w, 0, 3); tw_ue(&w, 0); tw_ue(&w, 0); tw_ue(&w, 0); tw_u(&w, 1, 1); tw_u(&w, 0, 2); return tw_nal(&w, 0x68, o); }
@@ -186,10 +191,26 @@ static void t_env_off(void) {
     int st = 0; waitpid(p, &st, 0);
     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "DM_AVC_REORDER_AUTO=0: configured at the first packet with the stream's SPS, every picture in order");
 }
+static void t_metadata(void) {
+    mavc *m = mavc_new(); CHECK(!mavc_frame_rate(NULL) && !mavc_frame_rate(m), "no SPS: unknown frame-rate");
+    sps_t s = {.profile = 77, .level = 40, .poc = 0, .refs = 4, .wmb = 120, .hmu = 68, .fps = 25};
+    uint8_t buf[600] = {0, 0, 0, 1}; size_t n = mk_sps(&s, buf + 4);
+    mavc_param_sets(m, buf, n + 4); CHECK(mavc_frame_rate(m) == 25 && !m->c, "Annex B timing available before decoder startup");
+    s.fps = 60; n = mk_sps(&s, buf + 4);
+    buf[0] = (uint8_t)(n >> 24); buf[1] = (uint8_t)(n >> 16); buf[2] = (uint8_t)(n >> 8); buf[3] = (uint8_t)n;
+    mavc_param_sets(m, buf, n + 4); CHECK(mavc_frame_rate(m) == 60, "length-prefixed SPS update");
+    s.fps = 24; uint8_t avcc[600] = {1, 77, 0, 40, 255, 225}; n = mk_sps(&s, avcc + 8);
+    avcc[6] = (uint8_t)(n >> 8); avcc[7] = (uint8_t)n; avcc[8 + n] = 0;
+    mavc_avcc(m, avcc, n + 9); CHECK(mavc_frame_rate(m) == 24, "avcC timing");
+    mavc_drop(m); CHECK(mavc_frame_rate(m) == 24, "seek preserves stream timing");
+    s.fps = 0; n = mk_sps(&s, avcc + 8); avcc[6] = (uint8_t)(n >> 8); avcc[7] = (uint8_t)n; avcc[8 + n] = 0;
+    mavc_avcc(m, avcc, n + 9); CHECK(!mavc_frame_rate(m), "new SPS without timing: no invented rate");
+    mavc_free(m);
+}
 int main(int argc, char **argv) {
     (void)argc; self = argv[0];
     const char *e = getenv("DM_AVC_REORDER_AUTO"); if (e && e[0] == '0') return env_off_child();
-    t_measured(); t_unchanged(); t_env_off();
+    t_metadata(); t_measured(); t_unchanged(); t_env_off();
     mavc_free(a);
     if (fails) { printf("t_android_mavc: %d failures\n", fails); return 1; }
     printf("t_android_mavc: ok\n");

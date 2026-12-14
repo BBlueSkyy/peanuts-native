@@ -4,6 +4,13 @@ The SDK's movie library (`movie::Decoder`, `movie::Extractor`), which the host t
 
 ## Decoder lifecycle
 
+### Video output omits frame-rate
+
+- **Symptom:** a video player's `MediaData::FindInt32("frame-rate")` returns false although dimensions and NV12 plane metadata are present.
+- **Cause:** the HLE decoder did not propagate this stream field through `GetOutputFormat` / `GetOutputBufferFormat`.
+- **Fix:** keep a positive Configure rate and publish it as Int32. Without it, the AVC backends read fixed progressive SPS VUI timing (`time_scale / (2 * num_units_in_tick)`), rounded only for the integer metadata interface. Absent, invalid, variable or field-coded SPS timing remains unknown; no constant rate is invented. HRD after timing does not disqualify it. Publish an atomic rate/source snapshot, rather than having format readers access a worker's mutable SPS. Seek preserves it; Stop/Reset and Configure reset it. Audio, timestamps, decoder pixels and presentation pacing are unaffected.
+- **Found on:** [Resident Evil 5](../../dm/games/010018100CD46000/README.md#diagnostic-run-62c7ce3e-missing-frame-rate), Moto G100 / Android 12 / Turnip. The missing lookup is observed; whether correcting it restores the black cutscene remains unvalidated. Synthetic production-path, SPS and Android-backend tests pass under ASan/UBSan.
+
 <!-- PEANUTS: SDK 1.3.1's movie module -->
 ### SDK 1.3.1's movie::Buffer getters without const
 

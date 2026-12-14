@@ -18,3 +18,4 @@ void mavc_drop(mavc *a);   // a flush / seek: queued pictures are discarded
 // PEANUTS(upstream-candidate): the colour space the stream's SPS declares, by the rule of the SDK's decoder (movie_vui.h): 1 with *bt709 (0 BT.601, 1 BT.709, 2 BT.2020) and
 // *full set, 0 while no SPS has been read
 int mavc_colour(const mavc *a, int *bt709, int *full);
+int mavc_frame_rate(const mavc *a); // fixed progressive SPS rate, rounded for MediaData::FindInt32; 0 if unknown

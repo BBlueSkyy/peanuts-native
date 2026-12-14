@@ -51,6 +51,7 @@ void mavc_drop(mavc *a) {
 }
 void mavc_free(mavc *a) { if (!a) return; mavc_drop(a); close_codec(a); free(a->held); free(a->au); free(a); }
 int mavc_queued(const mavc *a) { return a->nq; }
+int mavc_frame_rate(const mavc *a) { return a && a->nsps ? h264_sps_frame_rate(a->sps, (size_t)a->nsps) : 0; }
 void mavc_set_rgba(mavc *a) { if (a) a->rgba = 1; }   // converted at mavc_take: the decoder stays as it is
 int mavc_colour(const mavc *a, int *bt709, int *full) { return a && a->nsps && h264_sps_colour(a->sps, (size_t)a->nsps, bt709, full); }   // PEANUTS(upstream-candidate): hle_movie.c's nv12-colorspace, from the SPS as the SDK's decoder reads it (movie_vui.h), not MediaCodec's default by size
 
