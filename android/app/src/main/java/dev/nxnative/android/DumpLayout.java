@@ -28,7 +28,7 @@ final class DumpLayout {
                 for (Nup n : all)
                     for (Nup.Pkg p : n.packages) {
                         long v = p.kind == Nup.BASE ? 0L : p.version;
-                        if ((p.kind == Nup.BASE || p.kind == Nup.UPDATE) && isFile(n, p, "exefs/main") && !out.contains(v)) out.add(v);
+                        if ((p.kind == Nup.BASE || p.kind == Nup.UPDATE) && p.program() == 0 && isFile(n, p, "exefs/main") && !out.contains(v)) out.add(v);
                     }
             } else {
                 if (new File(root(new File(dump, "base")), "exefs/main").isFile()) out.add(0L);   // a one-version folder (exefs/ at its top) has no version number: not here
@@ -76,6 +76,7 @@ final class DumpLayout {
                 all.addAll(Nup.companions(dump));   // the DLC and other versions beside an NSP game, each an NSP of its own
                 for (Nup n : all)
                 for (Nup.Pkg p : n.packages) {
+                    if (p.program() != 0) continue;   // PEANUTS: another program of the game (NUP.md, Programs): its pack reads it
                     if (p.kind == Nup.BASE) out.add(new Item("base", "Base game", p.exefsDir == Nup.NONE ? "no game code of its own" : null));
                     else if (p.kind == Nup.UPDATE)
                         out.add(new Item("update", "Update " + versionLabel(prof, p.version), "version " + p.version + (supported.contains(p.version) ? ", a build this app supports" : "")
@@ -261,6 +262,23 @@ final class DumpLayout {
         }
     }
 
+    /** A mandatory update must supply its effective data; base-only fallback is unsafe. */
+    private static boolean ownsRomfs(File dump, long v) {
+        try {
+            if (Nup.isNup(dump)) {
+                String sel = Nup.versionSelector(v);
+                Nup n = Nup.open(Nup.holder(dump, sel));
+                Nup.Pkg p = n.find(sel);
+                return p != null && hasRomfs(n, p);
+            }
+            if (Direct.is(dump)) {
+                Direct.Manifest m = Direct.read(dump);
+                return m.version == v && m.update != null && Direct.filesExist(dump);
+            }
+            return nonEmpty(new File(dir(dump, v), "romfs"));
+        } catch (IOException e) { return false; }
+    }
+
     /** Whether a dump is one Prepare can start from: some version with exefs/main, exefs/main.npdm and a RomFS (its own or the base's) */
     static boolean preparable(File dump) {
         for (long v : versions(dump)) if (exists(dump, v, "exefs/main.npdm") && hasRomfs(dump, v)) return true;
@@ -306,6 +324,7 @@ final class DumpLayout {
         int dlc;
         boolean otherBuild;   // refused only because no version is one of the profile's builds: Try anyway (find with anyBuild) can prepare it untested
         boolean untested;     // found with anyBuild: the newest version, of a build the profile does not list
+        boolean strictBuild;
         String detail = "";   // the technical part of error (build IDs, what this app supports), for Details
     }
 
@@ -375,8 +394,25 @@ final class DumpLayout {
             return other.equals(f.titleId) ? Profile.missing(f.titleId, null) : Profile.notIncluded(f.titleId, null);
         }
         Map<Long, Map<String, String>> builds = prof.buildMap();
+        long required = -1;
+        if (!prof.requiredBaseUpdate.isEmpty()) {
+            f.strictBuild = true;
+            if (!prof.requiredBaseUpdate.matches("v[1-9][0-9]*")) return "The required update policy is invalid. Update this app.";
+            try { required = Long.parseLong(prof.requiredBaseUpdate.substring(1)); }
+            catch (RuntimeException e) { return "The required update policy is invalid. Update this app."; }
+            if (!have.contains(required) || !Direct.is(dump) && (!have.contains(0L)
+                    || !exists(dump, 0, "exefs/main.npdm")))
+                return "This game requires the base game and update " + prof.display(required)
+                        + " (" + prof.requiredBaseUpdate + "). Build anyway cannot skip this requirement.";
+            if (!ownsRomfs(dump, required)) return "The required update's effective game data is missing. Import the base game and required update together again.";
+            try {
+                if (!Direct.is(dump) && !npdmTitle(dump, 0).equals(f.titleId)) return "The base game belongs to another title.";
+            } catch (IOException e) { return "The required base game cannot be read. Dump the base game again."; }
+            anyBuild = false;
+        }
         for (int i = have.size() - 1; i >= 0 && f.version < 0; i--) {
             long v = have.get(i);
+            if (required >= 0 && v != required) continue;
             for (Map.Entry<Long, Map<String, String>> row : builds.entrySet()) {
                 Map<String, String> ids = ids(dump, v, row.getValue());
                 if (ids != null) { f.version = v; f.build = row.getKey(); f.buildIds.putAll(ids); break; }
@@ -403,6 +439,8 @@ final class DumpLayout {
             }
         }
         if (f.version < 0) {
+            if (required >= 0) return "The required update's executable modules do not match this app's supported build. Dump the base game and update "
+                    + prof.display(required) + " again. Build anyway cannot skip this requirement.";
             f.otherBuild = true;
             long newest = have.get(have.size() - 1);   // PEANUTS: build text in the player's words (0.1.8)
             String shown = shownVersion(dump, newest);

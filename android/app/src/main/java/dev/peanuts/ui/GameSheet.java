@@ -527,7 +527,7 @@ public final class GameSheet {
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.addView(PUi.button(a, "Remove from queue", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> PUi.confirmDanger(a, "Remove from the queue?",
                 name + " leaves the build queue and is not built. Its files do not change, and Build adds it again.", "Remove", () -> {
-                    if (!BuildPipeline.remove(a, queued.id)) Toast.makeText(a, name + " is being built now.", Toast.LENGTH_LONG).show();
+                    if (!BuildPipeline.remove(a, queued.id)) Toasts.makeText(a, name + " is being built now.", Toast.LENGTH_LONG).show();
                 }))), PUi.wrap());
         LinearLayout.LayoutParams ol = PUi.wrap();
         ol.setMarginStart(PUi.dp(a, 12));
@@ -720,12 +720,13 @@ public final class GameSheet {
         explain(up, () -> {
             if (probing != null) { show(start("update", "update", "Update", "Reading the update you picked: its version decides what the build makes, so Build waits "
                     + "for it.", probing.getName()), keys(yKey(), new String[] {"B", "Back"})); return; }
-            String text = (chosenUpdate == null ? (title.updates.isEmpty() ? "No update was found for this game. The base builds on its own." : "No update goes in, as you chose. Choose has the ones found.")
+            String text = (!title.requiredBaseUpdate.isEmpty() ? "The base game and exact update " + title.requiredBaseUpdate + " are required. DLC is optional."
+                    : chosenUpdate == null ? (title.updates.isEmpty() ? "No update was found for this game. The base builds on its own." : "No update goes in, as you chose. Choose has the ones found.")
                     : updateGone ? chosenUpdate.file.getName() + " is no longer where the app found it. Pick it again."
                     : (newest != null && chosenUpdate.version == newest.version ? "The newest update found in your folders." : "The update you picked."))
                     + (again ? " The game's .nup holds " + (inside(title) == 0 ? "no update" : "update " + versionWords(inside(title))) + " now: " + upLine + "." : "") + (title.supportedBuilds.isEmpty() ? ""
                     : " This app version builds " + supportedShortText() + "." + (vs == LibraryScanner.VersionState.SUPPORTED_OTHER ? " Its first build is slower: it looks at every shader."
-                    : vs == LibraryScanner.VersionState.UNSUPPORTED ? " " + (out ? "Choose" : "Choose another") + " has the others found and No update, or Build anyway below tries this one." : ""));
+                    : vs == LibraryScanner.VersionState.UNSUPPORTED && title.requiredBaseUpdate.isEmpty() ? " " + (out ? "Choose" : "Choose another") + " has the others found and No update, or Build anyway below tries this one." : ""));
             show(start("update", "update", "Update " + upValue, text, chosenUpdate == null ? null : chosenUpdate.file.getName()), keys(building ? null : new String[] {"A", chosenUpdate == null ? "Choose" : "Choose another"},
                     yKey(), new String[] {"B", "Back"}));
         });
@@ -830,7 +831,7 @@ public final class GameSheet {
 
     private void pickUpdateFile() { LibrarySettings.pickFile(a, REQ_UPDATE, "Pick the update (.nsp, .nsz, .xci or .xcz)"); }
     private void pickDlcFile() {
-        new AlertDialog.Builder(a).setTitle("Add DLC").setItems(new String[] {"Select DLC files", "Select DLC folder"}, (d, which) -> {
+        new Sheet(a).setTitle("Add DLC").setItems(new String[] {"Select DLC files", "Select DLC folder"}, (d, which) -> {
             if (which == 0) LibrarySettings.pickFile(a, REQ_DLC, "Select DLC files (.nsp, .nsz, .xci or .xcz)");
             else LibrarySettings.pickFolder(a, LibrarySettings.REQ_DLC_FOLDER, "Choose a DLC folder");
         }).show();
@@ -849,7 +850,7 @@ public final class GameSheet {
         }
         long base = LibraryScanner.baseVersion(title);
         labels[ups.size()] = "No update" + "\nThe base game, " + versionWords(base) + stateWord(base);
-        new AlertDialog.Builder(a).setTitle("Update").setSingleChoiceItems(labels, at, (d, w) -> {
+        new Sheet(a).setTitle("Update").setSingleChoiceItems(labels, at, (d, w) -> {
             d.dismiss();
             Haptics.play(a.getWindow().getDecorView(), Haptics.Word.TICK);
             chooseUpdate(w < ups.size() ? ups.get(w) : null, w == 0);
@@ -875,7 +876,7 @@ public final class GameSheet {
         CharSequence[] labels = new CharSequence[all.size()];
         boolean[] in = new boolean[all.size()];
         for (int i = 0; i < in.length; i++) { labels[i] = dlcName(all.get(i), all); in[i] = c.dlc(all.get(i).titleId); }
-        new AlertDialog.Builder(a).setTitle("DLC that goes in").setMultiChoiceItems(labels, in, (d, w, on) -> in[w] = on)
+        new Sheet(a).setTitle("DLC that goes in").setMultiChoiceItems(labels, in, (d, w, on) -> in[w] = on)
                 .setPositiveButton("Done", (d, w) -> {
                     List<String> out = new ArrayList<>(c.without);   // one not found now stays left out
                     for (int i = 0; i < in.length; i++) { out.remove(all.get(i).titleId.toUpperCase(Locale.ROOT)); if (!in[i]) out.add(all.get(i).titleId); }
@@ -909,11 +910,11 @@ public final class GameSheet {
         int p = PUi.dp(a, wide ? 12 : 10);
         c.setPadding(p, PUi.dp(a, wide ? 12 : 8), p, PUi.dp(a, wide ? 10 : 8));
         c.setMinimumHeight(PUi.dp(a, wide ? 128 : 60));
-        c.setBackground(PUi.ripple(a, PUi.round(wide ? PUi.col(a, R.color.bn_card) : Color.TRANSPARENT, PUi.dp(a, wide ? 16 : 14), wide ? PUi.col(a, R.color.bn_card_stroke) : 0, wide ? PUi.dp(a, 1) : 0)));
+        c.setBackground(ThemeParts.pressable(a, wide ? ThemeParts.Part.CARD : ThemeParts.Part.ROW, wide ? PUi.col(a, R.color.bn_card) : Color.TRANSPARENT, PUi.dp(a, wide ? 16 : 14), wide ? PUi.col(a, R.color.bn_card_stroke) : 0, wide ? PUi.dp(a, 1) : 0));
         c.setFocusable(true);
         TextView tile = PUi.text(a, "", 17, R.color.bn_text, 400);
         tile.setGravity(Gravity.CENTER);
-        tile.setBackground(PUi.round(PUi.col(a, R.color.bn_tint), PUi.dp(a, 11), 0, 0));
+        tile.setBackground(ThemeParts.surface(a, ThemeParts.Part.TILE, PUi.col(a, R.color.bn_tint), PUi.dp(a, 11), 0, 0));
         tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         Icons.tile(tile, icon);
         LinearLayout col = new LinearLayout(a);
@@ -979,7 +980,7 @@ public final class GameSheet {
             TextView act = PUi.text(a, (String) action[0], 13, R.color.bn_accent, 700);
             act.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             if (wide) {
-                c.addView(PUi.spacer(a), new LinearLayout.LayoutParams(1, 0, 1));
+                c.addView(new android.widget.Space(a), new LinearLayout.LayoutParams(1, 0, 1));   // a Space asks for no height of its own (a View would take all a short page offers)
                 PUi.add(c, act, 6, PUi.wrap());
             } else c.addView(act, PUi.wrap());
             c.setClickable(true);
@@ -1126,7 +1127,7 @@ public final class GameSheet {
     // ---- The quiet ways, each with its reason ----
 
     private void quiet(boolean building, boolean nupBase) {
-        boolean unsupported = chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED && !fileGone();
+        boolean unsupported = title.requiredBaseUpdate.isEmpty() && chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED && !fileGone();
         boolean any = unsupported && !building && probing == null || nupBase || PackImportUi.offered(title);
         if (!any) return;
         section("More ways");
@@ -1151,7 +1152,7 @@ public final class GameSheet {
         LinearLayout r = new LinearLayout(a);
         r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(PUi.dp(a, 12), PUi.dp(a, 8), PUi.dp(a, 12), PUi.dp(a, 8));   // the text where the cards' starts, clear of the focus ring
-        r.setBackground(PUi.ripple(a, PUi.round(Color.TRANSPARENT, PUi.dp(a, 12), 0, 0)));
+        r.setBackground(ThemeParts.pressable(a, ThemeParts.Part.ROW, Color.TRANSPARENT, PUi.dp(a, 12), 0, 0));
         r.setFocusable(true);
         r.setClickable(true);
         r.setOnClickListener(Haptics.on(Haptics.Word.TICK, l));
@@ -1285,12 +1286,12 @@ public final class GameSheet {
     static void importAgain(Activity a, Library lib, LibraryScanner.Title t, CompanionPort.Item companion, Runnable started, UpdateFound.Found named, boolean anyway) {
         View anchor = a.getWindow().getDecorView();
         if (t == null || t.base == null || !t.base.isNup() || lib == null) return;
-        if (lib.building(t.titleId)) { Haptics.play(anchor, Haptics.Word.REJECT); Toast.makeText(a, "Building now: Builds shows how far it is.", Toast.LENGTH_LONG).show(); return; }
+        if (lib.building(t.titleId)) { Haptics.play(anchor, Haptics.Word.REJECT); Toasts.makeText(a, "Building now: Builds shows how far it is.", Toast.LENGTH_LONG).show(); return; }
         Reimport.Plan p = plan(a, t);
-        if (p.missing != null) { Haptics.play(anchor, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Import again").setMessage(p.missing).setPositiveButton("OK", null).show(); return; }
+        if (p.missing != null) { Haptics.play(anchor, Haptics.Word.REJECT); new Sheet(a).setTitle("Import again").setMessage(p.missing).setPositiveButton("OK", null).show(); return; }
         if (p.lowSpace()) {
             Haptics.play(anchor, Haptics.Word.REJECT);
-            AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("Not enough free space").setMessage(Reimport.lowSpace(p)).setNegativeButton("Close", null);
+            AlertDialog.Builder b = new Sheet(a).setTitle("Not enough free space").setMessage(Reimport.lowSpace(p)).setNegativeButton("Close", null);
             if (p.fitsWithoutOld()) b.setNeutralButton("Delete the old file first…", (d, w) -> PUi.confirmDanger(a, "Delete the old game file first?", Reimport.deleteFirst(p, t.name),
                     "Delete and import", () -> startImport(a, lib, t, companion, p, true, anyway, started)));
             b.show();
@@ -1319,7 +1320,7 @@ public final class GameSheet {
     private static void startImport(Activity a, Library lib, LibraryScanner.Title t, CompanionPort.Item companion, Reimport.Plan p, boolean deleteOldFirst, boolean anyway, Runnable started) {
         View anchor = a.getWindow().getDecorView();
         String why = reimport(a, lib, t, companion, p, deleteOldFirst, anyway);
-        if (why != null) { Haptics.play(anchor, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Import again").setMessage(why).setPositiveButton("OK", null).show(); return; }
+        if (why != null) { Haptics.play(anchor, Haptics.Word.REJECT); new Sheet(a).setTitle("Import again").setMessage(why).setPositiveButton("OK", null).show(); return; }
         if (lib.building(t.titleId) || Library.queued(t.titleId) != null) { Haptics.play(anchor, Haptics.Word.HEAVY); if (started != null) started.run(); }   // accepted (a refusal by the pipeline says so in its own dialog)
     }
 
@@ -1404,7 +1405,7 @@ public final class GameSheet {
         labels[0] = dirs.isEmpty() ? "Default location" : "Default: " + dirs.get(0);
         for (int i = 0; i < dirs.size(); i++) labels[i + 1] = dirs.get(i);
         String chosen = PeanutsPrefs.chosenBuildDir(a, titleId);
-        new AlertDialog.Builder(a).setTitle("Build destination").setSingleChoiceItems(labels, dirs.indexOf(chosen) + 1, (d, w) -> {
+        new Sheet(a).setTitle("Build destination").setSingleChoiceItems(labels, dirs.indexOf(chosen) + 1, (d, w) -> {
             d.dismiss();
             chooseBuildFolder(w == 0 ? null : dirs.get(w - 1));
         }).setPositiveButton("Add folder…", (d, w) -> LibrarySettings.addBuildFolder(a)).setNegativeButton("Cancel", null).show();
@@ -1421,6 +1422,8 @@ public final class GameSheet {
      */
     private void startBuild() {
         if (title == null || probing != null) return;   // probing: the picked update is still being read, and its version decides the request
+        String requirement = requiredUpdateProblem(title, chosenUpdate);
+        if (requirement != null) { Toasts.makeText(a, requirement, Toast.LENGTH_LONG).show(); return; }
         if (chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED) {
             PUi.confirmDanger(a, "Build anyway?", "Version " + versionText(chosenUpdate != null ? chosenUpdate.version : LibraryScanner.baseVersion(title))
                             + " is untested. This app version supports " + supportedShortText() + ". The build goes on without that check, so the game may not start, "
@@ -1430,6 +1433,7 @@ public final class GameSheet {
     }
 
     private void doStartBuild(boolean anyway) {
+        if (!title.requiredBaseUpdate.isEmpty()) anyway = false;
         View anchor = box != null ? box : a.getWindow().getDecorView();
         Library lib = Library.now();
         if (lib == null) return;
@@ -1439,10 +1443,10 @@ public final class GameSheet {
         }
         State s = state();
         s.buildAnyway = anyway;
-        if (s.base == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toast.makeText(a, "No base game found", Toast.LENGTH_SHORT).show(); return; }
-        if (s.home == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toast.makeText(a, "Set the game folder first in Settings › Library", Toast.LENGTH_LONG).show(); return; }
+        if (s.base == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toasts.makeText(a, "No base game found", Toast.LENGTH_SHORT).show(); return; }
+        if (s.home == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toasts.makeText(a, "Set the game folder first in Settings › Library", Toast.LENGTH_LONG).show(); return; }
         String why = lib.startBuild(s);
-        if (why != null) { Haptics.play(anchor, Haptics.Word.REJECT); new AlertDialog.Builder(a).setTitle("Build").setMessage(why).setPositiveButton("OK", null).show(); return; }
+        if (why != null) { Haptics.play(anchor, Haptics.Word.REJECT); new Sheet(a).setTitle("Build").setMessage(why).setPositiveButton("OK", null).show(); return; }
         if (lib.building(titleId) || Library.queued(titleId) != null) { Haptics.play(anchor, Haptics.Word.HEAVY); toTop = true; refresh(); }   // accepted or queued: the area shows its progress or its place
     }
 
@@ -1450,7 +1454,7 @@ public final class GameSheet {
     void pickDlcs(List<File> files) {
         if ((Library.now() != null && Library.now().building(titleId))) return;
         final GameSheet sheet = this;
-        Toast.makeText(a, "Checking DLC files…", Toast.LENGTH_SHORT).show();
+        dev.peanuts.ui.Toasts.makeText(a, "Checking DLC files…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             List<File> accepted = new ArrayList<>();
             LibraryScanner scanner = new LibraryScanner(a);
@@ -1475,7 +1479,7 @@ public final class GameSheet {
                 }
                 saveDlc();
                 refresh();
-                Toast.makeText(a, added + " DLC files added; " + (files.size() - accepted.size()) + " skipped", Toast.LENGTH_LONG).show();
+                dev.peanuts.ui.Toasts.makeText(a, added + " DLC files added; " + (files.size() - accepted.size()) + " skipped", Toast.LENGTH_LONG).show();
             });
         }, "dlc-probe").start();
     }
@@ -1515,7 +1519,7 @@ public final class GameSheet {
             }
         } else if (request == REQ_DLC) {
             if (!dev.peanuts.build.BuildRequest.isDlcFile(f)) {
-                Toast.makeText(a, "Choose a DLC file (.nsp, .nsz, .xci or .xcz). Unsupported file: " + f.getName(), Toast.LENGTH_LONG).show();
+                Toasts.makeText(a, "Choose a DLC file (.nsp, .nsz, .xci or .xcz). Unsupported file: " + f.getName(), Toast.LENGTH_LONG).show();
                 return;
             }
             if (!extraDlc.contains(f)) extraDlc.add(f);
@@ -1598,10 +1602,18 @@ public final class GameSheet {
      * profile's builds. The same rule as {@link #chosenVersionState}, from the stored choices.
      */
     static boolean wouldAsk(Activity a, LibraryScanner.Title t) {
+        if (!t.requiredBaseUpdate.isEmpty()) return false;
         if (t.supportedBuilds.isEmpty()) return false;
         LibraryScanner.Source chosen = storedUpdate(a, t);
         long have = chosen != null ? chosen.version : LibraryScanner.baseVersion(t);
         return !t.supportedBuilds.containsKey(have);
+    }
+
+    static String requiredUpdateProblem(LibraryScanner.Title t, LibraryScanner.Source update) {
+        if (t.requiredBaseUpdate.isEmpty()) return null;
+        long have = update != null ? update.version : LibraryScanner.baseVersion(t);
+        if (t.requiredBaseUpdate.equals("v" + have)) return null;
+        return "Requires the base game and update " + t.requiredBaseUpdate + ". Choose that update before building. DLC is optional.";
     }
 
     private static String versionText(long v) { return v == 0 ? "v0" : (v & 0xFFFF) == 0 ? "v" + (v >> 16) : "v" + v; }

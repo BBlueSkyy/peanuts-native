@@ -143,6 +143,11 @@ final class RuntimeShaders {
         File env = new File(od, "env.txt");
         String text = env.isFile() ? new String(Files.readAllBytes(env.toPath()), StandardCharsets.UTF_8) : "";
         Files.write(env.toPath(), withLine(text, ENV + "=" + captureDir(work).getPath()).getBytes(StandardCharsets.UTF_8));
+        reset(jobFile);
+    }
+
+    /** New owned capture inputs require a new split, not a rewrite or a save change. */
+    static void reset(File jobFile) throws IOException {
         try {
             JSONObject o = new JSONObject(new String(Files.readAllBytes(jobFile.toPath()), StandardCharsets.UTF_8));
             JSONObject steps = o.optJSONObject("steps");

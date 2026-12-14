@@ -38,7 +38,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('UpdateFound.of(parts, t.profileBuilds.keySet())', sheet)
         self.assertNotIn('UpdateFound.of(parts, t.supportedBuilds', sheet)
         scanner = (APP / 'main/java/dev/peanuts/ui/LibraryScanner.java').read_text(encoding='utf-8')
-        self.assertRegex(scanner, r'else \{\s*VersionInfo vi = versionInfo\(t\.titleId\);\s*t\.profileBuilds = vi\.builds;[^\n]*\n\s*if \(t\.status == Status\.BUILD\)')
+        self.assertRegex(scanner, r'else \{\s*VersionInfo vi = versionInfo\(t\.titleId\);\s*t\.profileBuilds = vi\.builds;[^\n]*\n\s*t\.requiredBaseUpdate = vi\.requiredBaseUpdate;\s*if \(t\.status == Status\.BUILD\)')
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')

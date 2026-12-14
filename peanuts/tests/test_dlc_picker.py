@@ -147,7 +147,7 @@ class DlcPicker(unittest.TestCase):
         select = block(sheet, match.start())
         program = 'package dev.peanuts.ui;\nimport java.io.File;\nimport java.util.*;\n' + STUBS + SHEET_FIELDS + select + '\n}\nclass LibrarySettings {\nstatic final int REQ_SHEET_DLC=66,REQ_DLC_FOLDER=63;\nstatic int errors; static void error(Activity a,String s){errors++;}\nstatic boolean result(Activity a,int request,int result,Intent data){\n' + route + '\nreturn false;}}\n' + RUNNER
         path = cls.root / 'DlcPickerTest.java'
-        path.write_text(program)
+        path.write_text(program.replace('dev.peanuts.ui.Toasts.makeText', 'Toast.makeText'))
         proc = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', str(cls.root), str(path)], text=True, capture_output=True)
         if proc.returncode:
             raise AssertionError(proc.stderr)

@@ -1,3 +1,9 @@
 # kit notes	format 1
-version	1.0.0	2026-12-03	0.1.11	2cc1dc6befeb91904b61a61b9a1570216e0a8949f26d7e52934a76e2ac1a1c6e
-new	Builds version 1.0.0.	BBlueSkyy
+version	1.0.1	2026-12-10	0.2.0	becace8277040ca6a0362703bc876e6cf5ebe08a3dbc2ca276dc244705842404
+fixed	The boot test route presses its buttons at the frames it was written for again, now that a phone counts each frame once.	igawa6	2479
+version	1.0.0	2026-12-10	0.2.0
+new	Builds version 1.0.0.	murizada1	2048,2223,2367
+
+# Original fork notes retained as provenance alongside the official version history.
+# version	1.0.0	2026-12-03	0.1.11	2cc1dc6befeb91904b61a61b9a1570216e0a8949f26d7e52934a76e2ac1a1c6e
+# new	Builds version 1.0.0.	BBlueSkyy

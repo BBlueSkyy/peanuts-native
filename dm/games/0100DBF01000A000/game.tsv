@@ -33,3 +33,5 @@ sys_resource	0x0
 # ---- Shader split ----
 shader_groups	/SOUND/=sound /VEHICLES/=vehicles /GUIAPT/=guiapt /WHEELS/=wheels /ENGINES/=engines /LUA/=lua /LANGUAGE/=language /ENVIRONMENTSETTINGS/=environmentsetti /VIDEOS/=videos /POSTFX/=postfx /DOWNLOADED/=downloaded /VDB/=vdb /VEHICLEDEFS/=vehicledefs /GPGPU/=gpgpu /PROPS/=props
 shader_note	Burnout Paradise Remastered shaders
+
+present_interval	display

@@ -43,7 +43,7 @@ PRELUDE = r'''
 typedef struct { VkFormat vk, view; int kind, srgb, bpb, bw, bh; } vka_fmt;
 typedef struct image {
  nvn_texdesc d; uint32_t base, levels, lvk, vmin, depth, layers, w, h, samples;
- int vtrack, inited, gpu_owned, mode; uint64_t serial; VkImageAspectFlags aspect; vka_fmt f;
+ VkImageCreateFlags cflags; int vtrack, inited, gpu_owned, mode; uint64_t serial; VkImageAspectFlags aspect; vka_fmt f;
 } vka_img;
 typedef struct { tex_t t; view_t v; int has_v, img; } treg_ent;
 static int g_nfb, t_view_sid; static uint32_t t_fb_loop, g_fb_lv[9]; static vka_img *g_fb_im[9];
@@ -75,7 +75,7 @@ static treg_ent entry(int target,int first,int count) {
 }
 static vka_img image(uint32_t layers) {
  vka_img im={0};im.d.target=NVN_TEXTURE_TARGET_2D_ARRAY;im.d.format=0x9a;im.layers=layers;im.w=im.h=64;im.depth=1;im.levels=7;im.samples=1;im.aspect=VK_IMAGE_ASPECT_COLOR_BIT;
- vka_fmt_of(0x9a,&im.f);im.gpu_owned=im.inited=1;return im;
+ vka_fmt_of(0x9a,&im.f);im.cflags=VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;im.gpu_owned=im.inited=1;return im;
 }
 '''
 MAIN = r'''
@@ -153,13 +153,14 @@ class CubeViews(unittest.TestCase):
     def test_offscreen_render_and_sample(self):
         source = (VK / 'vka_tex.c').read_text()
         draw = (VK / 'vka_draw.c').read_text()
+        execute = (VK / 'vka_exec.c').read_text()
         fixture = REPO / 'peanuts/tests/fixtures/vulkan'
         production = '\n'.join(function(source, s) for s in (
             'static VkImageViewType view_type(', 'static int dim_view_type(', 'static int fb_view_levels(', 'static VkImageView view_of('))
         attachment = draw.split('ca[i] = (VkRenderingAttachmentInfo)', 1)[1].split(';', 1)[0]
         gpu = (fixture / 'cube_render.c').read_text()
         gpu = gpu.replace('PRODUCTION_BARRIER', function(source, 'int vka_bar_scoped(void)') + '\n' + function(source, 'void vka_barrier_stages_at('))
-        gpu = gpu.replace('PRODUCTION_PASS_END', function(draw, 'void vka_rp_end(void)'))
+        gpu = gpu.replace('PRODUCTION_PASS_END', function(execute, 'void vka_rcg_close(void)') + '\n' + function(draw, 'void vka_rp_end(void)'))
         gpu = gpu.replace('PRODUCTION_ATTACHMENT', '(VkRenderingAttachmentInfo)' + attachment)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

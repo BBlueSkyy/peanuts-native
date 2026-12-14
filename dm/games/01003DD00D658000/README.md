@@ -201,11 +201,11 @@ author in handheld mode only; docked behavior remains unverified here too.
 
 ## Found on this game
 
-- [Empty video end-of-stream timestamp](../../../docs/reference/movies.md#empty-video-end-of-stream-timestamp). The generic correction is host-tested; the user reports successful campaign entry and 30 FPS gameplay after it. <!-- PEANUTS: correlated capture, SDK evidence and subsequent device report -->
-- [Reviewed community FPS timing plans](../../../docs/reference/frame-rate.md#reviewed-community-fps-timing-plans-on-android). One checked interval instruction, measured UE3 delta retained. <!-- PEANUTS -->
-- [Full-scan library rejected by a partial profile](../../../docs/reference/shaders.md#full-scan-shader-library-rejected-by-a-partial-profile). <!-- PEANUTS: generated versus sampled input stamps; device launch after the fix remains untested -->
-- [Aggregate shader split memory exhaustion and bounded storage](../../../docs/reference/memory.md#shader-split-runs-out-of-memory-while-unspilling-completed-files). <!-- PEANUTS: device log finding; full-RomFS/device fix validation remains open -->
-- [UE3 fully compressed LZ4 packages and LSLG caches](../../../docs/reference/shaders.md#ue3-fully-compressed-lz4-packages-and-lslg-caches).
+- [Empty video end-of-stream timestamp](../../../peanuts-docs/reference/movies.md#empty-video-end-of-stream-timestamp). The generic correction is host-tested; the user reports successful campaign entry and 30 FPS gameplay after it. <!-- PEANUTS: correlated capture, SDK evidence and subsequent device report -->
+- [Reviewed community FPS timing plans](../../../peanuts-docs/reference/frame-rate.md#reviewed-community-fps-timing-plans-on-android). One checked interval instruction, measured UE3 delta retained. <!-- PEANUTS -->
+- [Full-scan library rejected by a partial profile](../../../peanuts-docs/reference/shaders.md#full-scan-shader-library-rejected-by-a-partial-profile). <!-- PEANUTS: generated versus sampled input stamps; device launch after the fix remains untested -->
+- [Aggregate shader split memory exhaustion and bounded storage](../../../peanuts-docs/reference/memory.md#shader-split-runs-out-of-memory-while-unspilling-completed-files). <!-- PEANUTS: device log finding; full-RomFS/device fix validation remains open -->
+- [UE3 fully compressed LZ4 packages and LSLG caches](../../../peanuts-docs/reference/shaders.md#ue3-fully-compressed-lz4-packages-and-lslg-caches).
 
 ## Open
 

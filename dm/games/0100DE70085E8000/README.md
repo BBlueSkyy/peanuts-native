@@ -226,9 +226,9 @@ checks pass (35 tests, 3 unavailable checks skipped); Vulkan ABI checks pass
 (13 tests, 6 optional checks skipped), and all 181 profiles serialize with the
 current schema. Device testing is still required.
 
-- [UE3 512 KiB packages and inline LZ4 shader arrays](../../../docs/reference/shaders.md#ue3-512-kib-packages-and-inline-lz4-shader-arrays).
-- [Geometry ViewportIndex without its required capability](../../../docs/reference/shaders.md#geometry-viewportindex-without-its-required-capability).
-- [UE3 texture BulkData mistaken for package compression](../../../docs/reference/shaders.md#ue3-texture-bulkdata-mistaken-for-package-compression).
+- [UE3 512 KiB packages and inline LZ4 shader arrays](../../../peanuts-docs/reference/shaders.md#ue3-512-kib-packages-and-inline-lz4-shader-arrays).
+- [Geometry ViewportIndex without its required capability](../../../peanuts-docs/reference/shaders.md#geometry-viewportindex-without-its-required-capability).
+- [UE3 texture BulkData mistaken for package compression](../../../peanuts-docs/reference/shaders.md#ue3-texture-bulkdata-mistaken-for-package-compression).
 <!-- PEANUTS end -->
 
 ## Upstream 0.1.10 integration

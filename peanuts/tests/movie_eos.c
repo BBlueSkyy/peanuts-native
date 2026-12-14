@@ -7,6 +7,7 @@
 #include <assert.h>
 
 __thread _Atomic int dm_host_work;
+uint64_t dm_guest_unmapped(uintptr_t a, size_t n) { (void)a; (void)n; return 0; }
 uint64_t now_ns(void) { return 1000000000; }
 void dm_host_lock(pthread_mutex_t *m) { assert(!pthread_mutex_lock(m)); }
 void dm_host_helper_qos(plat_qos_t q) { (void)q; }

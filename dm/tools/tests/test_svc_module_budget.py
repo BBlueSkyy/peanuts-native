@@ -33,7 +33,7 @@ class ModuleBudget(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); host = root / 'host'; (host / 'tests').mkdir(parents=True); (host / 'plat').mkdir()
-            for name in ('dm.h', 'hle.h', 'hle_svc.c', 'hle_guestthread.c', 'hle_hooks.c'):
+            for name in ('dm.h', 'hle.h', 'hle_svc.c', 'guest_layout.h', 'map_limit.h', 'hle_guestthread.c', 'hle_hooks.c'):
                 shutil.copyfile(HOST / name, host / name)
             shutil.copyfile(HOST / 'plat/plat.h', host / 'plat/plat.h')
             shutil.copyfile(HOST / 'tests/memory_posix.h', host / 'tests/memory_posix.h')

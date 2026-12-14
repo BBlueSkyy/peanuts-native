@@ -1,4 +1,4 @@
-// libnximport — Peanuts Native's importer (peanuts/DESIGN-library.md "Importer C API"). Plain C11, no C++, no OpenSSL.
+// libnximport: Peanuts Native's importer (peanuts-docs/development/DESIGN-library.md "Importer C API"). Plain C11, no C++, no OpenSSL.
 // Reads the public Switch formats (PFS0/NSP, XCI/HFS0, NCA with the header key, key areas and title keys, PFS0/RomFS sections,
 // BKTR patch RomFS, CNMT, NACP) and writes a .nup container the host reads (dm/host/nup_image.h; SPEC 1.0-draft).
 // Every function returns 0 on success and -1 on failure with a reason in nximport_last_error() (thread-local).
@@ -30,6 +30,7 @@ typedef struct NxImportInfo {
     unsigned long long size;     // the title's content as the .nup will hold it, about: its program and data NCAs' sizes (from the CNMT: the uncompressed size)
     unsigned long long unpack;   // of that, the bytes of solid NCZs (an .nsz's): unpacked into a temporary file of this size while it imports
     unsigned long long check;    // and the bytes of block NCZs (an .xcz's mostly): read once more to check them, nothing written
+    unsigned programs;           // a base's or an update's program indices, bit n for program n: 1 for a game, more for a multi-program application
 } NxImportInfo;
 
 // Loads header_key, key_area_key_{application,ocean,system}_NN and titlekek_NN from a prod.keys; a title.keys beside it (rights id = key) is read too when present.
@@ -63,6 +64,13 @@ NXIMPORT_API void nximport_set_threads(int n);
 // (Yoshi's Crafted World: one 5.6 GB .pak, 10.6 GiB with the base, 5.3 GiB without). on != 0 keeps the base package (to play version 0 from the .nup).
 // Set before nximport_write_nup.
 NXIMPORT_API void nximport_set_keep_base(int on);
+// Which program of a multi-program application the base and its updates are read for: one Program and one Control record per program index in their CNMT
+// (Hotline Miami Collection: 0 the picker, 1 and 2 the games, which it starts with nn::oe::ExecuteProgram). The .nup then holds that program as a game of its
+// own: its main.npdm carries the program's ID (the application's with n in the low byte), which the launcher and the packer go by. 0, the default, is the
+// game itself, as for any single-program title; add-ons are not affected. Set before nximport_probe / nximport_write_nup.
+// PEANUTS: with 0, every other program (1-15) of the application also goes into the same .nup, as program/<n>/ packages of title ID + n (peanuts-docs/development/android/NUP.md,
+// Programs): one import, one file, one game in the library. A program n set here writes that program alone, as before.
+NXIMPORT_API void nximport_set_program(int n);
 // Stop: on != 0 makes a running nximport_write_nup end within about a second with -1 ("the import was stopped"), its partial output and temporary files
 // removed; any thread may call it. The flag is cleared when that import returns, and by on = 0 (a caller sets that before an import starts, so a Stop
 // meant for an earlier one does not stop it).
@@ -83,6 +91,11 @@ NXIMPORT_API int nximport_nup_extract(const char *nup, const char *path, const c
 // AES-XTS, or missing base for a BKTR patch), and writes out_dir/nsp-direct.tsv. Zero RomFS bytes are copied.
 NXIMPORT_API int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_inputs, const char *base_title_id,
                                         void (*progress)(void *user, const char *step, long long done, long long total), void *user);
+
+// Extract one matching offline HtmlDocument from an uncompressed base/update pair
+// into an empty, caller-owned private directory. Version is the selected CNMT version.
+NXIMPORT_API int nximport_extract_html(const char *out_dir, const char *base_file, const char *update_file,
+                                       const char *title_id, unsigned version, const char *page);
 
 // Direct read-only handle over an encrypted NSP/XCI RomFS ("nsp:<file>[|<file>...]" or "nsp:<file>|aoc/<index>"),
 // used by Python tools (dm/peanuts/nsp_romfs.py via ctypes) and Java RomfsCheck without creating a .nup.

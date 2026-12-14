@@ -220,6 +220,173 @@ static void extract_control_nacp(const NxTitle *t, const char *ver_dir) {
     nx_nca_close(&ctrl);
 }
 
+// HtmlDocument is CNMT type 4, NCA type 3 (Manual). Read only the CNMT
+// selected for this application/version, not arbitrary NCAs from the container.
+static int html_safe_name(const char *name) {
+    return name && *name && strcmp(name, ".") && strcmp(name, "..") && !strchr(name, '/') && !strchr(name, '\\');
+}
+static int html_safe_page(const char *page) {
+    if (!page || !*page || *page == '/' || strchr(page, '\\') || strchr(page, '?') || strchr(page, '#')) return 0;
+    const char *p = page;
+    while (*p) {
+        const char *end = strchr(p, '/');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        if (!n || (n == 1 && *p == '.') || (n == 2 && !memcmp(p, "..", 2))) return 0;
+        if (!end) return 1;
+        p = end + 1;
+    }
+    return 0;
+}
+static int html_write_tree(const NxNode *dir, const char *out, unsigned depth, unsigned *count, long long *done) {
+    if (depth > 32 || mkdirs_p(out)) return -1;
+    for (int i = 0; i < dir->nkids; ++i) {
+        const NxNode *k = dir->kids[i];
+        char path[1400];
+        if (!html_safe_name(k->name) || ++*count > 4096 ||
+            snprintf(path, sizeof path, "%s/%s", out, k->name) >= (int)sizeof path) {
+            nx_err("invalid or excessive HtmlDocument entries"); return -1;
+        }
+        if (k->is_dir) {
+            if (html_write_tree(k, path, depth + 1, count, done)) return -1;
+        } else {
+            if (k->size > (64u << 20) || (uint64_t)*done + k->size > (64u << 20)) {
+                nx_err("HtmlDocument exceeds the 64 MiB extraction budget"); return -1;
+            }
+            if (write_node_file(k, path, done, 64u << 20, NULL, NULL)) return -1;
+        }
+    }
+    return 0;
+}
+// Resolve program-index-zero HtmlDocument by CNMT type, not by NCA Manual
+// header alone: LegalInformation is also Manual but is not its base.
+static int html_open_title(const NxTitle *t, NxNca *doc) {
+    if (!t) return 0;
+    NxNca meta;
+    if (nx_nca_open(&meta, t->c, t->meta)) return -1;
+    int rc = -1, sec = nx_nca_find_section(&meta, NX_FS_PFS0);
+    NxNode *tree = sec >= 0 ? nx_pfs0_tree(&meta, sec) : NULL;
+    uint8_t *bytes = NULL;
+    if (!tree) { if (sec < 0) nx_err("HTML CNMT has no PFS0"); goto done; }
+    const NxNode *cnmt = NULL;
+    for (int i = 0; i < tree->nkids; ++i) {
+        const char *name = tree->kids[i]->name; size_t len = strlen(name);
+        if (len > 5 && !strcmp(name + len - 5, ".cnmt")) { cnmt = tree->kids[i]; break; }
+    }
+    if (!cnmt || cnmt->size < 0x20) { nx_err("missing or truncated HTML CNMT"); goto done; }
+    if (nx_node_read_whole(cnmt, &bytes, 1u << 20)) goto done;
+    unsigned ext = (unsigned)bytes[0xe] | (unsigned)bytes[0xf] << 8;
+    unsigned count = (unsigned)bytes[0x10] | (unsigned)bytes[0x11] << 8;
+    size_t at = 0x20u + ext;
+    if (at > cnmt->size || count > (cnmt->size - at) / 0x38) { nx_err("truncated HTML CNMT"); goto done; }
+    const uint8_t *row = NULL;
+    for (unsigned i = 0; i < count; ++i) {
+        const uint8_t *r = bytes + at + i * 0x38;
+        if (r[0x36] != 4 || r[0x37] != 0) continue;
+        if (row) { nx_err("ambiguous HtmlDocument records for program index zero"); goto done; }
+        row = r;
+    }
+    if (!row) { rc = 0; goto done; }
+    char id[33]; const char hex[] = "0123456789abcdef";
+    for (unsigned j = 0; j < 16; ++j) { id[2*j] = hex[row[0x20+j] >> 4]; id[2*j+1] = hex[row[0x20+j] & 15]; }
+    id[32] = 0;
+    if (open_direct_nca(doc, t, id, "HTML document")) goto done;
+    uint64_t size = 0;
+    for (int j = 5; j >= 0; --j) size = (size << 8) | row[0x30+j];
+    if (doc->content_type != 3) {
+        nx_err("HtmlDocument %s: NCA content type %d, expected Manual (3)", id, doc->content_type);
+        nx_nca_close(doc); goto done;
+    }
+    if (size != doc->size) {
+        nx_err("HtmlDocument %s: CNMT size %llu differs from NCA size %llu", id,
+               (unsigned long long)size, (unsigned long long)doc->size);
+        nx_nca_close(doc); goto done;
+    }
+    rc = 1;
+done:
+    free(bytes); nx_node_free(tree); nx_nca_close(&meta); return rc;
+}
+
+// Read the update's HtmlDocument over the base of the same CNMT content
+// type/index, using the existing checked BKTR reader. Never substitute
+// unpatched legal pages when the updated document fails verification.
+static int html_from_title(const NxTitle *t, const NxTitle *base_title, const char *page, const char *out) {
+    NxNca doc, base_doc;
+    int opened = html_open_title(t, &doc);
+    if (opened <= 0) return opened;
+    int rc = -1, has_base = 0, patch = 0;
+    NxNode *root = NULL;
+    int sec = nx_nca_find_section(&doc, NX_FS_ROMFS);
+    if (sec < 0) { nx_err("HtmlDocument %s: no readable RomFS section", doc.id); goto done; }
+    patch = doc.sec[sec].crypt_type == 4;
+    if (!crypt_supported(&doc, sec, 1, "HTML document")) goto done;
+    if (patch) {
+        int found = html_open_title(base_title, &base_doc);
+        if (found < 0) goto done;
+        if (!found) { nx_err("HtmlDocument %s: BKTR patch requires base HtmlDocument", doc.id); goto done; }
+        has_base = 1;
+        int bs = nx_nca_find_section(&base_doc, NX_FS_ROMFS);
+        // A sparse base can have no present ranges. Match its actual RomFS
+        // section; the patch reader will check any bytes it needs from it.
+        if (bs < 0) for (int i = 0; i < 4; ++i)
+            if (base_doc.sec[i].present && base_doc.sec[i].fs_type == NX_FS_ROMFS) { bs = i; break; }
+        if (bs < 0) { nx_err("base HtmlDocument %s: no RomFS for BKTR", base_doc.id); goto done; }
+        if (!crypt_supported(&base_doc, bs, 0, "base HTML document")) goto done;
+        if (nx_nca_set_base(&doc, sec, &base_doc, bs)) goto done;
+    }
+    if (nx_sec_prepare(&doc, sec) || nx_sec_verify(&doc, sec, "HTML document")) goto done;
+    root = nx_romfs_tree(&doc, sec);
+    if (!root) goto done;
+    NxNode *dir = nx_node_find(root, "html-document");
+    if (!dir || !dir->is_dir) dir = root;
+    NxNode *file = nx_node_find(dir, page);
+    if (!file || file->is_dir) {
+        if (patch) nx_err("patched HtmlDocument %s: requested page not found: %s", doc.id, page);
+        else rc = 0;
+        goto done;
+    }
+    unsigned entries = 0; long long written = 0;
+    if (html_write_tree(dir, out, 0, &entries, &written)) goto done;
+    rc = 1;
+done:
+    nx_node_free(root); nx_nca_close(&doc);
+    if (has_base) nx_nca_close(&base_doc);
+    return rc;
+}
+
+int nximport_extract_html(const char *out_dir, const char *base_file, const char *update_file,
+                          const char *title_id, unsigned version, const char *page) {
+    uint64_t tid = 0;
+    if (!out_dir || !*out_dir || !base_file || !*base_file || parse_tid16(title_id, &tid) || !html_safe_page(page)) {
+        nx_err("invalid offline HTML request"); return -1;
+    }
+    NxContainer cs[2]; NxTitle *titles[2] = {NULL, NULL}; int counts[2] = {0, 0}, opened = 0, rc = -1;
+    memset(cs, 0, sizeof cs);
+    const char *paths[] = {base_file, update_file};
+    pthread_mutex_lock(&g_direct_mu);
+    if (ensure_keys_locked()) goto done;
+    const NxTitle *base = NULL, *update = NULL;
+    for (int i = 0; i < 2; ++i) {
+        if (!paths[i] || !*paths[i] || (i && !strcmp(paths[0], paths[i]))) break;
+        if (nx_container_open_rt(&cs[i], paths[i], -1)) goto done;
+        ++opened;
+        if (nx_container_titles(&cs[i], &titles[i], &counts[i])) goto done;
+        for (int j = 0; j < counts[i]; ++j) {
+            const NxTitle *t = &titles[i][j];
+            if (!base && t->kind == 0 && t->title_id == tid) base = t;
+            if (!update && t->kind == 1 && t->app_id == tid && t->version == version) update = t;
+        }
+    }
+    if (!base || (version && !update)) { nx_err("selected HTML title/version is missing"); goto done; }
+    int found = update ? html_from_title(update, base, page, out_dir) : 0;
+    if (!found) found = html_from_title(base, NULL, page, out_dir);
+    if (found == 1) rc = 0;
+    else if (!found) nx_err("offline HTML document not found: %s", page);
+done:
+    for (int i = 0; i < opened; ++i) { free(titles[i]); nx_container_close(&cs[i]); }
+    pthread_mutex_unlock(&g_direct_mu);
+    return rc;
+}
+
 static int valid_manifest_path(const char *p) {
     if (!p || !*p) return 0;
     for (const char *s = p; *s; s++) {

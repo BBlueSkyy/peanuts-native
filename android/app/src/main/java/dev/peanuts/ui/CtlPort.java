@@ -121,6 +121,8 @@ public final class CtlPort {
         if (t.home == null) return new String[] {"no_game_dir", "Set the game folder first (Settings › Library)."};
         if (!PeanutsPrefs.hasKeys(a)) return new String[] {"no_keys", "Add your keys first (Settings › Console), then build."};
         if (!PeanutsPrefs.hasFonts(a)) return new String[] {"no_firmware", "Add your firmware first (Settings › Console), then build."};
+        String requirement = GameSheet.requiredUpdateProblem(t, GameSheet.storedUpdate(a, t));
+        if (requirement != null) return new String[] {"required_update", requirement};
         if (!anyway && GameSheet.wouldAsk(a, t))
             return new String[] {"wrong_version", "This version is not one of this app's versions of " + t.name + ": the game page asks \"Build anyway?\" first. The job command's try_anyway with this title_id gives that answer."};
         if (GameSheet.differs(a, t)) return new String[] {"refused", "The .nup of " + t.name + " does not hold what was chosen on its page: the reimport command makes it again."};
@@ -173,7 +175,7 @@ public final class CtlPort {
      * The sheet's Import pack… with a path instead of the picker (the control interface's import_pack): {code, sentence} when it cannot start, else null, and
      * answer gets {null, what "Pack imported" says} or {"refused", the sentence} once the import ended (both dialogs show, as from the sheet; PackImportUi.start
      * checks once more on the main thread, and a refusal there comes with its code). It never
-     * replaces a pack (peanuts/docs/CONTROL.md, "Not offered"): a game whose pack folder holds one already is refused with pack_there
+     * replaces a pack (peanuts-docs/development/CONTROL.md, "Not offered"): a game whose pack folder holds one already is refused with pack_there
      */
     public static String[] importPack(Activity a, String titleId, String path, java.util.function.Consumer<String[]> answer) {
         Library lib = Library.of(a);

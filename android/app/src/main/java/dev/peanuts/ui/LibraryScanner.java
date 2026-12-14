@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
  * updates from updates/&lt;version&gt;. Updates and DLC are listed under the base they name (the probe's application id; for an update without one, the title ID with
  * bit 11 cleared; for a DLC, the title ID minus 0x1000 with its low 12 bits cleared).
  * <p>
- * Status: NO_PROFILE when the APK has no profile for the title (BuildConfig.NX_PROFILES); READY when the game is a dump or .nup and upstream's list has it ready
+ * Status: NO_PROFILE when the APK has no profile for the title (BuildConfig.NX_PROFILES, and a build kit's added games: Upstream.profiles); READY when the game is a dump or .nup and upstream's list has it ready
  * (Game.ready) or a pack.tsv lies in &lt;home&gt;/&lt;title ID&gt;-work/&lt;any&gt;/ (home: the dump folder or the .nup's folder, or that folder's parent); else BUILD.
  * Names: the probe's NACP name, else the catalog's catalog.json name, else the profile's, else the title ID.
  * <p>
@@ -102,6 +102,7 @@ final class LibraryScanner {
         Map<Long, String> profileBuilds = Collections.emptyMap();
         /** The highest version in supportedBuilds (see the class doc's gap note); -1 without supportedBuilds */
         long recommendedVersion = -1;
+        String requiredBaseUpdate = "";
         /** The folder that holds (or will hold) the game and its <title ID>-work: the dump folder, the .nup's folder, or <game folder>/<name> for an NSP/XCI */
         File home;
         /** What upstream starts: the dump folder or the .nup (null before the import) */
@@ -172,6 +173,7 @@ final class LibraryScanner {
             else {
                 VersionInfo vi = versionInfo(t.titleId);
                 t.profileBuilds = vi.builds;   // a READY title's too: the cover asks about an update the profile knows (issue #120; found in review: it never did)
+                t.requiredBaseUpdate = vi.requiredBaseUpdate;
                 if (t.status == Status.BUILD) { t.supportedBuilds = vi.builds; t.recommendedVersion = vi.recommended; t.versionState = versionState(ctx, t); }
             }
         }
@@ -308,6 +310,7 @@ final class LibraryScanner {
     static final class VersionInfo {
         final Map<Long, String> builds = new LinkedHashMap<>();
         long recommended = -1;
+        String requiredBaseUpdate = "";
     }
 
     private static VersionInfo versionInfo(String titleId) {
@@ -317,6 +320,8 @@ final class LibraryScanner {
             Method of = profileClass.getDeclaredMethod("of", String.class); of.setAccessible(true);
             Object p = of.invoke(null, titleId);
             if (p == null) return info;
+            java.lang.reflect.Field required = profileClass.getDeclaredField("requiredBaseUpdate"); required.setAccessible(true);
+            info.requiredBaseUpdate = (String) required.get(p);
             Method buildMap = profileClass.getDeclaredMethod("buildMap"); buildMap.setAccessible(true);
             Method display = profileClass.getDeclaredMethod("display", long.class); display.setAccessible(true);
             Map<?, ?> bm = (Map<?, ?>) buildMap.invoke(p);

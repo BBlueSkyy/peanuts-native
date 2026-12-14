@@ -1,0 +1,20 @@
+title_id	01006C600E46E000
+program_id	01006C600E46E000
+name	Samurai Jack: Battle Through Time
+build	v0	1.0.0	main=387ddc1179cd3f0d7aceaf191f69b8e9	subsdk0=1bfa289d84f5608331f88deedf2005c1	sdk=6bfe1085ed54bdf0dcc5d0ea0262b7c3	rtld=39e10c07096696c9c4e228496c4bc44d
+build	v196608	1.0.3	main=6d5db3434ccf63f2bc0531e5a35c38ca	subsdk0=87a23da43d5578d6bbfe9051522bc961	sdk=b540b7722bf411f8d8a41e6c1457b73a	rtld=b3a9ec8c848106ca724f7893825e387d
+package	v196608
+shader_versions	v0 v196608
+modules	main subsdk0 sdk
+shader_scan	full
+shader_note	Samurai Jack: inventario provisório, base e update
+romfs_marker	SJGAME/Content/Paks/SJGAME-Switch.pak
+# Both original NPDMs declare 64 MiB system resource and a 39-bit address space.
+sys_resource	0x4000000
+address_space	39
+# guess: Unreal virtual address layout from profile_guess.py; no device heap check yet.
+# Reserve address space only; mapped pages remain bounded by the Switch application pool.
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000

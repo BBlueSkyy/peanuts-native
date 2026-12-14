@@ -113,6 +113,16 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_importer_Native_extractExefs(JNIEnv *env
     free(in); free(js); cfree(env, outDir, o); cfree(env, base, b); return rc;
 }
 
+JNIEXPORT jint JNICALL Java_dev_peanuts_importer_Native_extractHtml(JNIEnv *env, jclass cls, jstring out, jstring base, jstring update, jstring title, jlong version, jstring page) {
+    (void)cls;
+    const char *o = cstr(env, out), *b = cstr(env, base), *u = cstr(env, update), *t = cstr(env, title), *p = cstr(env, page);
+    int rc = -1;
+    if (o && b && t && p && version >= 0 && version <= 0xffffffffLL)
+        rc = nximport_extract_html(o, b, u, t, (unsigned)version, p);
+    cfree(env, out, o); cfree(env, base, b); cfree(env, update, u); cfree(env, title, t); cfree(env, page, p);
+    return rc;
+}
+
 JNIEXPORT jbyteArray JNICALL Java_dev_peanuts_importer_Native_readRomfsFile(JNIEnv *env, jclass cls, jstring spec, jstring relPath, jint maxBytes) {
     const char *s = cstr(env, spec), *p = cstr(env, relPath);
     jbyteArray out = NULL;

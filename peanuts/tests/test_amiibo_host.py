@@ -55,8 +55,9 @@ void dm_applet_leave(void) {}
 static int sig(int i) { return __atomic_load_n(&signals[i], __ATOMIC_SEQ_CST); }
 static int wait_for(int (*cond)(void), int ms) { for (int i = 0; i < ms / 10; i++) { if (cond()) return 1; usleep(10000); } return cond(); }
 static NfpDeviceHandle dev;
-static int state_is_removed(void) { return h_nfp_State(&dev) == ST_REMOVED; }
-static int state_is_found(void) { return h_nfp_State(&dev) == ST_FOUND; }
+// The worker changes state under its mutex, then signals outside it. Observe both before counting notifications.
+static int state_is_removed(void) { return h_nfp_State(&dev) == ST_REMOVED && sig(1) >= 1; }
+static int state_is_found(void) { return h_nfp_State(&dev) == ST_FOUND && sig(0) >= 2; }
 static char dir[512];
 static int file_size(const char *name) { char p[600]; struct stat st; snprintf(p, sizeof p, "%s/%s", dir, name); return stat(p, &st) == 0 ? (int)st.st_size : -1; }
 static int area_written(void) { return file_size("area-0a0b0c0d.bin") == 0xd8 && file_size("common.txt") > 0; }
@@ -298,6 +299,9 @@ class Host(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, mode + ': ' + run.stdout + run.stderr[-4000:])
                 self.assertIn(line, run.stdout)
                 self.assertIn('0 failed', run.stdout)
+                if mode == 'on':   # the placed line names the game data it brings, so a report's log shows whether it came along
+                    self.assertIn('placed (the game was searching); game data on it: 00000001', run.stderr)
+                    self.assertIn("placed (ready for the game's next search); no game data on it", run.stderr)
 
 
 if __name__ == '__main__':
