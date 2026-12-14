@@ -193,6 +193,43 @@ static void md_defer_body(void *arg) {
 }
 // log the first 12 calls one by one, then every 2^k-th (DM_MOVIE_TRACE=1: every call, with the calling thread and the decoder: Unity drives a movie's audio and video decoders from one thread)
 static int md_trace_all(void) { static int on = -1; if (on < 0) on = getenv("DM_MOVIE_TRACE") != NULL; return on; }
+// Output-format query trace: inspect the game's imported accessor calls, preserving the SDK's results.
+// Mark only objects filled for video output, not Configure/audio/other MediaData objects. No object layout is assumed.
+static _Atomic uintptr_t g_md_trace_formats[16];
+static _Atomic unsigned g_md_trace_format_next, g_md_trace_queries;
+static void md_trace_output_format(const void *md) {
+    if (!md || !md_trace_all()) return;
+    uintptr_t p = (uintptr_t)md;
+    for (unsigned i = 0; i < 16; i++) if (atomic_load_explicit(&g_md_trace_formats[i], memory_order_relaxed) == p) return;
+    unsigned i = atomic_fetch_add_explicit(&g_md_trace_format_next, 1, memory_order_relaxed) % 16;
+    atomic_store_explicit(&g_md_trace_formats[i], p, memory_order_relaxed);
+    LOG("[movie] video output format object %p: tracing imported FindInt32 queries (128 calls maximum)", md);
+}
+static int md_trace_format_known(const void *md) {
+    if (!md || !md_trace_all()) return 0;
+    for (unsigned i = 0; i < 16; i++) if (atomic_load_explicit(&g_md_trace_formats[i], memory_order_relaxed) == (uintptr_t)md) return 1;
+    return 0;
+}
+typedef int (*md_find_i32_fn)(const void *, const char *, int *);
+static _Atomic(md_find_i32_fn) g_md_find_i32_original;
+HLE_FORCE("_ZNK5movie9MediaData9FindInt32EPKcPi", "movie metadata accessor: original SDK result, with opt-in video format query diagnostics", int, h_movie_FindInt32,
+          const void *md, const char *key, int *value) {
+    md_find_i32_fn original = atomic_load_explicit(&g_md_find_i32_original, memory_order_relaxed);
+    if (!original) {
+        // guest_sym returns the SDK export, as in h_glslc_Compile and md_syms; do not call the forced import recursively.
+        original = msym("_ZNK5movie9MediaData9FindInt32EPKcPi");
+        atomic_store_explicit(&g_md_find_i32_original, original, memory_order_relaxed);
+    }
+    int result = original(md, key, value);
+    if (md_trace_format_known(md)) {
+        unsigned n = atomic_fetch_add_explicit(&g_md_trace_queries, 1, memory_order_relaxed);
+        if (n < 128) LOG("[movie] video format query %u object %p key %.64s: result %d value %d (value valid only on success)",
+            n + 1, md, key ? key : "(null)", result, result && value ? *value : 0);
+        else if (n == 128) LOG("[movie] video format query limit reached; SDK results remain unchanged");
+    }
+    return result;
+}
+// End output-format query trace.
 #define MD_TRACE(d, slot, fmt, ...) do { unsigned long n_ = ++(d)->ncall[slot]; if (md_trace_all()) LOG("[movie] [%p] [%p] " fmt, (void *)pthread_self(), (void *)(d), ##__VA_ARGS__); \
                                          else if (n_ <= 12 || !(n_ & (n_ - 1))) LOG("[movie] " fmt, ##__VA_ARGS__); } while (0)
 
@@ -855,6 +892,7 @@ static int md_colorspace(const mdec_t *d) {
 }
 static void md_format(mdec_t *d, void *md) {
     if (MD_AUDIO(d)) { G.set_i32(md, "channel-count", d->ch > 0 ? d->ch : 2); G.set_i32(md, "sample-rate", d->rate > 0 ? d->rate : 48000); return; }
+    md_trace_output_format(md);
     int w, h, stride, slice; md_dims(d, &w, &h, &stride, &slice);
     G.set_i32(md, "width", w); G.set_i32(md, "height", h);
     G.set_rect(md, "crop", 0, 0, w - 1, h - 1);

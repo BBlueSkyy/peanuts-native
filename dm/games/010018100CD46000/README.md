@@ -71,6 +71,14 @@ For the next run, add **`DM_MOVIE_TRACE=1`**, start the affected opening and sha
 
 The extra replay log samples 50 ms of each half-second while a decoder is handing out video pictures, with at most 2,048 metadata lines plus one limit notice per process. Existing render-pass logging has its own bounded line budget. Sampling reaches beyond an opening fade; a missing event outside the sampled windows is not proof it never happened. Recorded draws under GPU conditions are not proof of visible pixels. The trace does not resolve missing shaders, wait for compilation, add GPU readbacks/barriers or force conditions. It changes diagnostic work/timing only; unset the switch for normal runs. No rendering correction is claimed yet, and no FPS settings are changed.
 
+### Diagnostic run 5d6a229e
+
+`010018100CD46000-20261213-230550.log` confirms that tracing was enabled on the requested build. The decoder's Y/U/V ranges again vary, reaching Y 16..233, U 60..129 and V 127..181 at call 256. Eight sampled B2T copies resolve to real R8/RG8 Vulkan images, with 2,073,600 and 1,036,800-byte spans and no alignment bounce. This proves the copies were recorded, not that their GPU pixels are correct.
+
+The new distinction is the missing conversion work in the sampled command stream: all 12 selections of RGBX8_SRGB 960x540 serial 10448 are followed by a colour clear and another target selection, without a draw in that interval. The visible composition draw does exist: fragment `51c1e426fc776bfe` reads texture ID 6304 / serial 10448 with a valid view, culling/depth testing/raster discard off. All 92 complete sampled draw results report one recorded draw and zero skips; no conditional-render command was captured. These bounded observations point to why the conversion is not emitted, rather than evidence for another pipeline wait or GPU barrier. They do not prove that no unsampled conversion command exists.
+
+The next diagnostic remains **`DM_MOVIE_TRACE=1`**. It additionally marks the video output-format objects and forwards the game's imported `MediaData::FindInt32` calls to the original SDK export exactly once, then logs the key, success/failure and successful value. At most 128 queries plus a limit notice are logged per process, independently of the replay budget and before the first picture if needed. Failed queries leave the caller's output untouched. Configure/audio/unrelated metadata is not traced; inlined or module-internal direct accessor calls may not pass through the imported hook. The loader's `guest_sym` searches original module exports, so forwarding does not call the forced import again. No metadata key or result is supplied, changed or inferred. The purpose is to identify a failed engine-side check before conversion submission; its cause is still open.
+
 ## Open
 
 - Preserve the successful update Prepare/gameplay evidence; separate base validation, complete shader inventory and measured rewritten memory budget remain undocumented.
