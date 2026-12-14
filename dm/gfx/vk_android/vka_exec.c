@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 
 // PEANUTS: a render condition the GPU decides (DM_VK_RC_GPU, Render conditions below): flags (VKA_RCF_*), the memory sides' device addresses a / b, the known sides' values
 // ka / kb; its predicate word off, made in submission sub (0: not yet)
@@ -57,6 +58,36 @@ typedef struct { uint64_t addr, sub; uint32_t kind; } rc_ent;
 enum { RCM_MAX = 1u << 20 };   // addresses kept at most (24 MB): a condition on a report at an address past it reads memory
 static rc_ent *g_rcm; static uint32_t g_rcm_cap, g_rcm_n;
 static uint64_t g_n_sub;   // (the submission count, below)
+// Movie replay trace: metadata only. No readback, guest calls, pipeline resolution or waits.
+static _Atomic int g_movie_trace_enabled = -1;
+static _Atomic unsigned g_movie_trace_lines;
+static _Atomic uint64_t g_movie_trace_start;
+int dm_movie_playing(void);   // hle_movie.c; weak fallback in vka_tex.c
+static int movie_trace_enabled(void) {
+    int on = atomic_load_explicit(&g_movie_trace_enabled, memory_order_relaxed);
+    if (on < 0) {
+        on = getenv("DM_MOVIE_TRACE") != NULL;   // same presence-based contract as the decoder
+        atomic_store_explicit(&g_movie_trace_enabled, on, memory_order_relaxed);
+    }
+    return on;
+}
+int vka_movie_trace_on(void) {
+    if (!movie_trace_enabled() || atomic_load_explicit(&g_movie_trace_lines, memory_order_relaxed) > 2048 || !dm_movie_playing()) return 0;
+    uint64_t t = now_ns(), start = atomic_load_explicit(&g_movie_trace_start, memory_order_relaxed);
+    if (!start) { atomic_compare_exchange_strong_explicit(&g_movie_trace_start, &start, t, memory_order_relaxed, memory_order_relaxed); start = atomic_load_explicit(&g_movie_trace_start, memory_order_relaxed); }
+    return (t - start) % 500000000ull < 50000000ull;   // 50 ms in each half-second: reach past a black opening/fade
+}
+void vka_movie_log(const char *fmt, ...) {
+    if (!vka_movie_trace_on()) return;
+    unsigned n = atomic_fetch_add_explicit(&g_movie_trace_lines, 1, memory_order_relaxed);
+    if (n >= 2048) {
+        if (n == 2048) VLOG("movie replay: trace limit reached (2048 lines); decoder tracing remains independent");
+        return;
+    }
+    char line[768]; va_list ap; va_start(ap, fmt); vsnprintf(line, sizeof line, fmt, ap); va_end(ap);
+    VLOG("movie replay #%u: %s", n + 1, line);
+}
+// End movie replay trace gate.
 static int g_rc_rec;       // a submission (number g_n_sub) is being recorded: mtl_sub_begin to its commit
 static struct { uint64_t sub, fence; } g_rc_subf[64];   // the fences of the latest submissions by number (sub_commit)
 static rc_ent *rcm_find(uint64_t a) {
@@ -1276,6 +1307,9 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
             for (int z = 0; z < nz; z++) for (size_t y = 0; y < rows; y++) { VkBufferCopy bc = {s.off + (z * rows + y) * wb, o + z * simg + y * srow, wb}; vk.vkCmdCopyBuffer(g_cb, s.buf, b, 1, &bc); }
         }
     }
+    vka_movie_log("%s recorded: serial %llu VkImage %#llx VkFormat %u %ux%u VkBuffer %#llx offset %#llx span %llu bounce %d regions %d level %u layer %u",
+        to_tex ? "B2T" : "T2B", (unsigned long long)im->serial, (unsigned long long)(uintptr_t)im->img, (unsigned)im->f.vk, im->w, im->h,
+        (unsigned long long)(uintptr_t)(bounce ? s.buf : b), (unsigned long long)(bounce ? s.off : o), (unsigned long long)span, bounce, n, lv, l0);
     g_stat_ops++;
     vka_barrier(g_cb);
 }
@@ -1977,12 +2011,20 @@ static const uint8_t *pso_ahead(const uint8_t *p) {
     }
     return p;
 }
+#include "vka_movie_trace.inc"
 static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk holds where it goes on)
-    const uint8_t *ahead_end = NULL; int ahead = vka_draw_pso_ahead_on();
+    const uint8_t *ahead_end = NULL; int ahead = vka_draw_pso_ahead_on(), movie_trace = movie_trace_enabled();
     for (;;) {
         if (ahead && (!ahead_end || p == ahead_end)) ahead_end = pso_ahead(p);
         op_hdr h; memcpy(&h, p, sizeof h);
         const void *a = p + 8;
+        int movie = movie_trace && vka_movie_trace_on();
+        uint64_t movie_draws = 0, movie_skips = 0, movie_dispatches = 0;
+        if (movie) {
+            movie_record(h.op, a, h.size, depth);
+            if (h.op == OP_DRAW || h.op == OP_DRAW_IDX || h.op == OP_DISPATCH)
+                vka_draw_stats(&movie_draws, &movie_skips, &movie_dispatches, NULL);
+        }
         if ((h.op == OP_DRAW || h.op == OP_DRAW_IDX) && h.size >= 8 && mdi_rest(h.op, a, h.size)) { p += h.size; continue; }
         if (g_memu_cover && !memu_allowed(h.op) && !(h.op == OP_BARRIER && memu_cross())) g_memu_cover = 0;   // (mesh draws through compute: the look-ahead stopped here)
         int bar_kept = 0;   // a game barrier taken inside the open pass (vka_rp_game_barrier): no pass end, no full barrier
@@ -2081,6 +2123,17 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_TF_STATE: vka_tf_state(a, g_cb); break;   // PEANUTS: transform feedback's byte counts, and what was captured copied out at End / Pause (vka_tf.c); the state itself: vka_state_op above
         case OP_DRAW_TEX: not_yet(h.op); if (!draw_skip() && g_oq_count) { g_oq_lost++; g_oqs_skip++; } break;
         default: break;   // state: taken by vka_state_op above
+        }
+        if (movie && (h.op == OP_DRAW || h.op == OP_DRAW_IDX || h.op == OP_DISPATCH)) {
+            uint64_t dr = 0, sk = 0, dp = 0; vka_draw_stats(&dr, &sk, &dp, NULL);
+            vka_movie_log("frame %llu submission %llu op %u result: recorded draws %llu dispatches %llu skipped %llu render-skip %d GPU-condition %d cb %d",
+                (unsigned long long)g_frame, (unsigned long long)g_n_sub, h.op, (unsigned long long)(dr - movie_draws),
+                (unsigned long long)(dp - movie_dispatches), (unsigned long long)(sk - movie_skips), S.rc_skip, S.rcg.on, g_cb != 0);
+        }
+        if (movie && h.op == OP_RENDER_COND) {
+            vka_movie_log("condition result: render-skip %d GPU-condition %d", S.rc_skip, S.rcg.on);
+            if (S.rcg.on) vka_movie_log("GPU predicate flags %#x known-side metadata %llu/%llu", S.rcg.flags,
+                (unsigned long long)S.rcg.ka, (unsigned long long)S.rcg.kb);
         }
         if (g_rcl) rcl_op(h.op, a);
         if (h.size < 8) { VRED("command record of size %u at %p (op %u): the list is cut here", h.size, (const void *)p, h.op); return 0; }

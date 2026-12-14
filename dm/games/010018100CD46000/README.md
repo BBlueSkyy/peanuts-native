@@ -6,7 +6,7 @@ Experimental bring-up for 1.0.0 (v0) and 1.0.3 (v196608), not on the release lis
 
 ## Tested on
 
-The retained December 8 device logs cover v196608, main build `4e46401bf2fe53a44b69cc07fd951fe6`, on Moto G100 / Android 12 / Adreno 650 / Turnip v26.3.0-R1-OneUI. No separate base gameplay log or Qualcomm-driver validation is available. The main integration and pipeline metadata below have not yet been tested on the phone.
+The retained December 8 device logs cover v196608, main build `4e46401bf2fe53a44b69cc07fd951fe6`, on Moto G100 / Android 12 / Adreno 650 / Turnip v26.3.0-R1-OneUI. The owner subsequently validated build `beec7d46` on the Moto G100: FPS did not improve and cutscenes remain black. No separate base gameplay log or Qualcomm-driver validation is available. FPS optimization is suspended while the movie failure is investigated.
 
 ## Builds
 
@@ -56,10 +56,25 @@ The `235003` gameplay window ending at frame 4298 reports 38.7 FPS, GPU busy p50
 
 The branch now includes consolidated main `e6a653a0`, retaining the original controls, API 31 minimum, permanent signing and `dev.nxnative.android.peanutsexperimental` identity/storage. Only this branch includes RE5 in its test APK; the release catalogue is unchanged.
 
+## Focused cutscene investigation
+
+The opening sequence covered by the retained logs is pre-rendered H.264 video, decoded through `movie::Decoder` into CPU-mode NV12 and then composed by the engine. This does not classify every other story scene as a video. Decoding alone is not the remaining unknown: the existing range probes prove nonconstant Y/U/V output. The unresolved part is the chain from the plane uploads to the RGBX8_SRGB image read by composition and finally presentation.
+
+[NX Native commit 2803116d0da424765cdd795578911692b26adcd4](https://github.com/seedds/nxnative/tree/2803116d0da424765cdd795578911692b26adcd4) was compared at `hle_movie.c`, `nvn_queue.inc` and `nvn_mtl.m`. Its Metal path exposes plane-copy strides, targets, command ordering and conditional decisions in pass dumps. It also has upload snapshot machinery and a rewriter-detected colour-index contract for newer movie SDKs. Those differences do not prove an RE5 fault; neither a colour-index override nor a copy/synchronization workaround is applied here. Its only RE5 profile file remains the previously imported pipeline metadata.
+
+For the next run, add **`DM_MOVIE_TRACE=1`**, start the affected opening and share its normal run log. No new extraction or Prepare is required for this diagnostic. On Android the existing switch now also enables:
+
+- Decoder probes with the CPU output address and UV-plane offset, for correlation with B2T source addresses.
+- Replay metadata for target changes, texture copies/clears, cached shader keys, attempted draws/dispatches and their recorded/skipped counts, barriers, events, syncs, render conditions and presentation tickets. Source/destination formats, storage addresses, view levels/layers and row/image strides are included.
+- Existing render-pass/state/descriptor logging for movie passes of any size; the old 960x540-only filter could miss a producer with another render area, or a draw that returned before opening a pass. Early skip reasons are logged within the same diagnostic window.
+- Zero/nonzero-byte counts for at most the first 64 CPU-visible bytes of the first two bound uniform banks per vertex/fragment stage. These can flag an empty conversion input; they are explicitly CPU observations, not proof of GPU contents, and no uniform bytes or game pixels are dumped.
+
+The extra replay log samples 50 ms of each half-second while a decoder is handing out video pictures, with at most 2,048 metadata lines plus one limit notice per process. Existing render-pass logging has its own bounded line budget. Sampling reaches beyond an opening fade; a missing event outside the sampled windows is not proof it never happened. Recorded draws under GPU conditions are not proof of visible pixels. The trace does not resolve missing shaders, wait for compilation, add GPU readbacks/barriers or force conditions. It changes diagnostic work/timing only; unset the switch for normal runs. No rendering correction is claimed yet, and no FPS settings are changed.
+
 ## Open
 
 - Preserve the successful update Prepare/gameplay evidence; separate base validation, complete shader inventory and measured rewritten memory budget remain undocumented.
-- Identify the operation that should populate the movie composition image; black cutscenes remain unresolved. The first comparison is the integrated build with the usual settings, followed by a producer trace only if still needed.
-- Validate pipeline preparation and compare the same warm-cache gameplay scene on the integrated build. No FPS gain or movie correction is claimed before that check.
+- Identify the operation that should populate the movie composition image using the focused trace; black cutscenes remain unresolved after the integrated-build test. Do not repeat synchronous-compilation, shader extraction or pipeline-manifest experiments as movie fixes.
+- FPS work is paused. Retain the preparation metadata and functional support; its last on-device comparison showed no FPS improvement.
 - Qualcomm-driver coverage remains untested.
 - Keep the profile out of the stable release list until validated.

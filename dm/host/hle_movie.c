@@ -988,8 +988,8 @@ HLE_FORCE("_ZN5movie7Decoder15GetOutputBufferEiPNS_6BufferE", "movie decoder: ge
     if (d->fmt == MD_FMT_NV12 && md_trace_all() && (probe_n <= 4 || !(probe_n & (probe_n - 1)))) {
         md_nv12_ranges ranges;
         if (md_probe_nv12(p, need, w, h, stride, slice, &ranges))
-            LOG("[movie] NV12 probe decoder %p output %d call %lu: Y %u..%u U %u..%u V %u..%u, stride %d slice %d", (void *)d, i, probe_n,
-                ranges.lo[0], ranges.hi[0], ranges.lo[1], ranges.hi[1], ranges.lo[2], ranges.hi[2], stride, slice);
+            LOG("[movie] NV12 probe decoder %p output %d call %lu: Y %u..%u U %u..%u V %u..%u, stride %d slice %d, buffer %p bytes %zu UV offset %zu", (void *)d, i, probe_n,
+                ranges.lo[0], ranges.hi[0], ranges.lo[1], ranges.hi[1], ranges.lo[2], ranges.hi[2], stride, slice, (void *)p, need, (size_t)stride * slice);
     }
     MD_TRACE(d, 12, "GetOutputBuffer index %d → %zu bytes%s", i, need, d->out[i].pic ? "" : " (black frame)");
     return 0;
