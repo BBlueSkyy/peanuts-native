@@ -6,8 +6,9 @@ A candidate `game.tsv` is now registered for the **exact Yanu-merged v0
 container** with NACP display version 1.0.3. Its original NSO modules,
 Build IDs, SDK, NPDM and RomFS *inventory* have been inspected and validated.
 The original unmerged base v0 and the standalone update package have
-**not** been inspected, and no full RomFS or standalone shader binaries were
-provided. This is NOT yet a demonstrated playable game. Full shader scan
+**not** been inspected. The original full RomFS has not been supplied, but all
+71 standalone shader binaries have now been inspected in a second ZIP.
+This is NOT yet a demonstrated playable game. Full shader scan
 is selected so the user's own installed files determine the shader library.
 
 | Item | Evidence |
@@ -17,7 +18,7 @@ is selected so the user's own installed files determine the shader library.
 | Switch release | 2023-11-16, SNK |
 | Version from provided NACP | **1.0.3** (Yanu-merged NSP container reports CNMT v0) |
 | Graphics API | **NVN**, `main` imports `nvnBootstrapLoader` and GLSLC functions |
-| Shader sources | 19 valid BNSH records in `main` (17 unique keys); 71 candidate RomFS files, their contents NOT supplied |
+| Shader sources | 19 valid BNSH records in `main` (17 unique keys); 71 confirmed BNSH shaders from RomFS |
 | Runtime status | Not built, not tested on Moto G100 |
 
 Official patch source: https://www.snk-corp.co.jp/us/games/kof13gm/
@@ -64,13 +65,15 @@ may contain RomFS filenames and relative paths; inspect it before sharing.
 1. Confirm original base v0 and standalone update package metadata when
    available. **Do not** reuse the Yanu-fused build IDs for either one;
    the only registered candidate row is the merged CNMT v0 package.
-2. The renderer is NVN. Run the existing BNSH/GLSLC splitter and Android
-   Vulkan translation path against the user's *real* files. Record the
-   actual .pso/.vso formats, key counts and split failures before applying
-   a targeted compatibility fix. Do not invent shader pairs.
+2. The renderer is NVN. All 71 .pso/.vso files have been validated as
+   single-stage BNSH; the standard BNSH reader handles their layout.
+   The remaining checkpoint is executing the actual full split, SPIR-V
+   translator and Vulkan reflection against the game's own installed files.
+   Do not invent shader pairs or suppress translation errors.
 3. The exact merged-build `game.tsv` is registered with
-   `shader_scan full`. Supply the missing original shader payloads,
-   validate translated coverage and full Prepare before an Android build.
+   `shader_scan full`. The shader inputs have now been recovered. Validate
+   translated coverage and full Prepare before a testing build; do not
+   mistake a standalone BNSH audit for complete SPIR-V translation.
 4. Test on Moto G100 / Android 12 in this order: Prepare, boot, menus,
    offline Training, local Versus, graphics, input, audio and saves.
    Online rollback is out of scope until separately proven.
@@ -119,21 +122,74 @@ ExeFS code modules, NACP/NPDM, two inventories and no RomFS asset contents.
   `shader/` contains **60 .pso + 11 .vso**, combined **609,368 bytes
   (595 KiB)**. There are also 2,302 DDS textures, 4,114 PNG textures,
   21 MP4 videos, Wwise BNK/WEM audio and Lua resources.
-- The 71 shader files were **only listed**, not included in the ZIP.
-  Neither their binary formats nor the game's complete shader coverage
-  can be certified. The existing shader splitter has generic BNSH,
-  standalone GLSLC and stage-object readers, but actual payload checks
-  are required to establish which path takes these files.
+- The first ZIP listed but did not contain the 71 shader binaries.
+  The **second uploaded ZIP now contains all 71 files** (60 .pso, 11 .vso),
+  exactly matching the inventory's cumulative 609,368 bytes. All are
+  BNSH, not an unknown proprietary container. Neither this nor the
+  static executable scan proves that every shader requested at runtime
+  will be available, or that all 84 distinct programs translate to SPIR-V.
 
-### Smallest missing input
+### Shader-payload audit (uploaded on 2026-12-16)
 
-Provide **only the contents of the `shader/` directory** from that
-same Yanu-merged 1.0.3 RomFS, as a ZIP preserving filenames. Those 71
-files total only ~595 KiB before ZIP compression. Do **not** send
-the 2.9 GiB RomFS or repeat the original ExeFS extraction.
+Second uploaded archive: `KOF_XIII_Global_Match_shader_v1.0.3_Yanu.zip`.
+The file has exactly **71 shader/** entries with sizes matching the original
+RomFS inventory (60 `.pso`, 11 `.vso`, 609,368 bytes uncompressed).
+Every entry starts with `BNSH\\0\\0\\0\\0`, and its BNSH size matches
+the file's full length. The archive reader's section/variation/descriptor
+bounds, NVN control magic, code-size field, graphics header, SPH stage
+and runtime key hashing were checked without error.
 
-After that, compare the actual .pso/.vso bytes with the existing
-`shader_split.py` and establish the translated shader map before
-triggering a single Experimental Android 12 build.
+| Shader origin | BNSH records | Distinct keys |
+|---|---:|---:|
+| RomFS `shader/` | 71 | 67 |
+| Original `main` | 19 | 17 |
+| Combined | **90** | **84** |
 
-**No build, merge or monitoring** occurred while recording this survey.
+The unique union contains **15 vertex** and **69 pixel** shaders;
+no compute/geometry/tessellation stages were identified in these inputs.
+The combined key sets have zero overlap between RomFS and main.
+Six redundant records map to existing keys; all duplicates have
+identical stage and control+code content. No CRC, region or stage errors.
+
+All standalone files are **single-stage** BNSH archives. Thus,
+`shader_pairs.tsv` cannot be inferred by filename or by treating
+`.pso` and `.vso` with similar names as proven runtime pairings.
+The existing generic `shader_split.py` handles the identified BNSH
+format. Avoid a new KOF-only shader decoder.
+
+The original `main` imports `glslcCompile`, but a scan of `main`
+found no embedded `#version` GLSL source and the RomFS inventory
+contains no `.vert`, `.frag` or `.glsl` files. This lowers the
+likelihood of a missing runtime compilation input; it does not
+establish the absence of dynamically generated programs.
+
+A metadata-only audit utility is committed alongside this note:
+
+```sh
+python3 dm/games/0100DC701A388000/shader_audit.py \\
+  --exefs-zip "/path/to/KOF_XIII_Global_Match_Yanu_Extracao.zip" \\
+  --shader-zip "/path/to/KOF_XIII_Global_Match_shader_v1.0.3_Yanu.zip" \\
+  --expect-yanu-103 --output "/path/to/kof13-shaders.json"
+```
+
+The audit rechecks the original `main` via the repository's own
+`nso.load`, exports only keys and file names, and rejects conflicting
+programs sharing one runtime key. It is a verification and diagnostics
+tool, **not** a replacement for full shader translation.
+
+### Remaining validation before any Android build
+
+- Run the real splitter's full BNSH scan on the existing provided
+  shader payloads plus the original `main` and compare the **84 keys**.
+  The small ZIP alone is not the game's full RomFS; that limitation must
+  be stated if using a temporary scan view.
+- Run the unmodified translator, reflection and `spirv-val` against
+  the resulting 84 programs; document any failures before targeted changes.
+- Only with a validated, complete on-device Prepare path, trigger a
+  **single Experimental Android 12 build** of this Draft PR. Test
+  offline Training and Versus, input, movies/audio and save/load on
+  Moto G100, preserving async compilation, controls and signature.
+
+No extra ExeFS or shader extraction is necessary. The full RomFS is
+needed only on the user's device for Prepare. No merge, build or
+monitoring was performed in this audit.
