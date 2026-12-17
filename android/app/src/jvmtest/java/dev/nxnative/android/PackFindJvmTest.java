@@ -150,6 +150,17 @@ public final class PackFindJvmTest {
         check(same(best(null, null, game, root, true), xlate), "the ancestor's <id>-work/xlate2-pack (current library) beats the older android-pack");
         check(PackFind.best(PackFind.candidates(null, null, game, DKB, root), DKB, true, BUILD_AA).tier == PackFind.READY, "ready tier");
 
+        // The experimental channel must not discover stable packs even with the same source game.
+        check(PackFind.candidates(null, null, game, DKB, root, true).isEmpty(), "experimental does not discover stable work");
+        File experimental = pack(new File(sw, DKB + "-experimental-work/android-pack"), DKB, "aa", cur);
+        check(PackFind.candidates(null, null, game, DKB, root, true).equals(List.of(experimental.getAbsoluteFile())), "experimental discovers only its own work");
+        check(!PackFind.candidates(null, null, game, DKB, root).contains(experimental.getAbsoluteFile()), "stable does not discover experimental work");
+        File sharedLegacy = pack(new File(nupTest, "android-pack"), DKB, "aa", cur);
+        check(!PackFind.candidates(null, null, game, DKB, root, true).contains(sharedLegacy.getAbsoluteFile()), "experimental ignores shared android-pack");
+        check(PackFind.candidates(sharedLegacy, null, game, DKB, root, true).get(0).equals(sharedLegacy.getAbsoluteFile()), "explicit pick remains explicit");
+        // Remove the legacy fixture before continuing the existing stable ranking checks.
+        Files.delete(new File(sharedLegacy, "pack.tsv").toPath());
+
         // Another game build's pack, current and nearest (the .nup's own folder): never chosen
         File other = pack(new File(nupTest, DKB + "-work/android-pack"), DKB, "bb", cur);
         check(PackFind.candidates(null, null, game, DKB, root).get(0).equals(other.getAbsoluteFile()), "the nearest (Pack.find's place) is the first candidate");

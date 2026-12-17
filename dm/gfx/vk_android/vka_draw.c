@@ -2433,6 +2433,16 @@ static int draw_writes(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) {
     }
     return 0;
 }
+// Only a direct draw with no observable writes and an unread samples epoch.
+// Requiring the exact already-open attachments also preserves first-use clears,
+// uploads and pass load/store behavior. This never changes a shader or depth test.
+static int dead_query_draw(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], const p_set_rt *rt, int has_rt, uint64_t indirect, int mesh) {
+    if (!vka_oq_dead_epoch() || indirect || mesh || d->tf_on || sh[3] || sh[4]) return 0;
+    if (!has_rt || !rt || !rt->depth || rt->n < 0 || rt->n > 8 || !R.on || !R.has_rt || memcmp(&R.rt, rt, sizeof *rt)) return 0;
+    if ((d->ds.dt && d->ds.dw) || d->ds.st || draw_writes(sh, d)) return 0;
+    for (int i = 0; i < rt->n; i++) if (rt->color[i] && (d->chmask.mask >> (4 * i) & 15)) return 0;
+    return 1;
+}
 // After a game barrier taken inside the pass (vka_rp_game_barrier): this draw needs the pass ended first when it writes memory (earlier draws of the pass may read what it
 // overwrites), reads the texture pool directly (any texture, the pass's targets among them), or samples a texture whose image the pass draws into
 static int bar_hazard(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) {
@@ -3326,6 +3336,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     // Images first used by this draw are made (cleared or uploaded) outside the render pass, then the pass opens over the bound targets
     PT(2);
     walk_all(d, sh);
+    if (dead_query_draw(d, sh, rt, has_rt, ind, mesh)) { vka_oq_dead_note(); return; }
     {   // DM_VK_BIND_LOG: a draw whose vertex or pixel shader is one of those keys logs its stages' bindings too, as a dispatch does (the first 12 draws in all)
         // PEANUTS(upstream-candidate): the keys are parsed when a switch changes (vka_env_gen, as skip_fs), not read with getenv at every draw: that walk of the environment
         // was 5.6 % of the replay thread's CPU in Breath of the Wild (Thor, 2026-11-18, ~4,000 draws a frame) with the switch unset. At most 64 keys

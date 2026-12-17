@@ -204,7 +204,7 @@ SWITCH_BINDING = [
     ('present_snap', '', {'what': "present snapshots by default (the Apple launchers' Frame buffering)", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
      'why': "the default of a player setting (the Apple launcher's DM_PRESENT_SNAP, Frame buffering: up to one frame more display latency for a game that may run a frame ahead): a trade-off, not a fault of the host, so no default serves every game; the Metal hosts only (nvn_mtl.m mtl_snap_on), the Vulkan replay does not read it"}),
     ('pso_protect_outputs', '', {'what': 'preserve MRT, depth/stencil and first attachment-frame draws while graphics pipelines compile asynchronously', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
-     'why': 'generic structural policy in vka_draw.c; ARK owner validated commit 29bbe85511d6 on Moto G100 with both async paths enabled; other profiles remain opted out',
+     'why': 'generic structural policy in vka_draw.c; ARK owner validated commit 29bbe85511d6 on Moto G100 with both async paths enabled; DOOM experimental opt-in awaits device validation; other profiles remain opted out',
      'blocked': 'cross-game device validation required before enabling globally'}),
     ('pso_mtl4', '', {'what': "MTL4Compiler pipelines on iOS by default, and the offline pipeline archive and pulling libraries in the game's IPA", 'now': 'game', 'goal': 'game', 'purpose': 'shaders',
      'why': "the default of a player setting (the Apple launcher's DM_PSO_MTL4, Metal 4 pipelines: a pipeline archive kept, more memory; about 850 MB more for Breath of the Wild with the prebuild) and what build_ipa.sh packs into that game's app: a per-game memory and app-size choice on an iPhone, already the default on the Mac; the Vulkan replay does not read it"}),
@@ -259,6 +259,8 @@ OPTION_SETTINGS = {'pso_async': 'DM_VK_PSO_ASYNC'}   # `recommend` settings that
 OPTION_CLASSES, PATCH_CLASSES = ('choice', 'repair'), ('enhance', 'compat', 'repair')
 _PSO_ASYNC = "Background pipelines trade first-run stalls for draws skipped while their pipelines are made (vka_draw.c g_skip_warm); this game keeps what such draws would have made, so with them on its first run draws wrong until the pipeline cache is warm"
 OPTION_LEDGER = [   # (title ID, row, entry)
+    ('0100416004C00000', 'DM_VK_OQ_DEAD', {'class': 'choice', 'what': 'omit no-output draws only in a samples-passed epoch proven overwritten before any report by a bounded straight-line command scan',
+     'why': 'the Moto G100 trace shows resets and no samples reports; the DOOM-only recommendation evaluates an independent backend optimization without changing shader code, shadows or resolution; post-change phone performance and visual validation are pending'}),
     ('0100ACD0163D0000', 'DM_VK_ONE_LANE', {'class': 'choice', 'what': "the profile's subgroup_one_lane shaders run with one-invocation subgroups on any driver (vka_shader.c one_lane_env; by default only on Qualcomm's driver)",
      'why': "a player option since 2026-12-08, no longer recommended on Turnip: on Turnip 27.0.0-R2 with the default shuffle module the tile pass (752e5bf8b7496d94) and its helper (da62b52f4641ad83) run and the picture matches the option's (AYN Thor runs crow/cC; the earlier grey road squares were measured on an older Turnip build)"}),
     ('0100ACD0163D0000', 'DM_VK_TU_FLUSHALL', {'class': 'choice', 'what': "TU_DEBUG=flushall for Turnip: its caches flushed after every draw (GameActivity.settingsEnv; vka_dev.c logs it)",

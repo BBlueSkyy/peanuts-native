@@ -1,0 +1,33 @@
+# Experimental Android update-only profile, adapted from seedds/nxnative c0c465fa.
+# Keep stock 30 fps timing; no adaptive presenter or ticker patches.
+title_id	0100416004C00000
+program_id	0100416004C00000
+name	DOOM
+
+build	v327680	1.4.1	main=c638a0730217792b1ceaecf0d635f410	sdk=e29be8ad6778527aa248310d0c71a8a5
+package	v327680
+shader_versions	v327680
+require_base_update	v327680
+shader_scan	full
+
+modules	main sdk
+romfs_marker	base/gameresources.resources
+
+# The NPDM declares no system resource. Startup sets a 3.10 GiB heap.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+
+# The game sets near = 0 before its first NVN present.
+depth_mode	zero
+shader_groups	/base/=base /virtualtextures/=virtualtextures
+shader_note	DOOM shaders
+
+# Keep atlas/depth producers while both pipeline compilers remain asynchronous (README.md).
+pso_protect_outputs	on
+
+option	DM_VK_OQ_DEAD	Reduce unused visibility work	Avoids work whose visibility result is proven unused, preserving visible surfaces and shadows. Restart the game to apply.	restart
+# Performance review / Desm0nt comparison in README.md: bounded unread-epoch proof.
+recommend	any	option.DM_VK_OQ_DEAD=on
