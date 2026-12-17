@@ -1,15 +1,17 @@
 # THE KING OF FIGHTERS XIII GLOBAL MATCH (Nintendo Switch)
 
-## Status: experimental full-scan profile, no on-device validation
+## Status: 84 shaders translated and validated; awaiting device validation
 
 A candidate `game.tsv` is now registered for the **exact Yanu-merged v0
 container** with NACP display version 1.0.3. Its original NSO modules,
 Build IDs, SDK, NPDM and RomFS *inventory* have been inspected and validated.
 The original unmerged base v0 and the standalone update package have
 **not** been inspected. The original full RomFS has not been supplied, but all
-71 standalone shader binaries have now been inspected in a second ZIP.
-This is NOT yet a demonstrated playable game. Full shader scan
-is selected so the user's own installed files determine the shader library.
+71 standalone shader binaries have been supplied in a second ZIP. The original
+splitter and Vulkan translator now pass for **84/84 shaders, 86 SPIR-V modules**.
+Android module rewrite, local pack assembly and the native shader-library reader
+also pass. Boot and gameplay have not been demonstrated. Full shader scan stays
+enabled so the installed complete RomFS determines the device shader library.
 
 | Item | Evidence |
 |---|---|
@@ -19,7 +21,7 @@ is selected so the user's own installed files determine the shader library.
 | Version from provided NACP | **1.0.3** (Yanu-merged NSP container reports CNMT v0) |
 | Graphics API | **NVN**, `main` imports `nvnBootstrapLoader` and GLSLC functions |
 | Shader sources | 19 valid BNSH records in `main` (17 unique keys); 71 confirmed BNSH shaders from RomFS |
-| Runtime status | Not built, not tested on Moto G100 |
+| Runtime status | Desktop Prepare components validated; Moto G100 validation pending |
 
 Official patch source: https://www.snk-corp.co.jp/us/games/kof13gm/
 
@@ -67,13 +69,13 @@ may contain RomFS filenames and relative paths; inspect it before sharing.
    the only registered candidate row is the merged CNMT v0 package.
 2. The renderer is NVN. All 71 .pso/.vso files have been validated as
    single-stage BNSH; the standard BNSH reader handles their layout.
-   The remaining checkpoint is executing the actual full split, SPIR-V
-   translator and Vulkan reflection against the game's own installed files.
+   The original splitter, SPIR-V translator and Vulkan reflection passed
+   against all supplied shader files and the original main.
    Do not invent shader pairs or suppress translation errors.
 3. The exact merged-build `game.tsv` is registered with
-   `shader_scan full`. The shader inputs have now been recovered. Validate
-   translated coverage and full Prepare before a testing build; do not
-   mistake a standalone BNSH audit for complete SPIR-V translation.
+   `shader_scan full`. All supplied shaders translate without patches.
+   The on-device full Prepare and gameplay checks remain pending; the
+   desktop shader-only RomFS view is not the complete game inventory.
 4. Test on Moto G100 / Android 12 in this order: Prepare, boot, menus,
    offline Training, local Versus, graphics, input, audio and saves.
    Online rollback is out of scope until separately proven.
@@ -177,19 +179,80 @@ The audit rechecks the original `main` via the repository's own
 programs sharing one runtime key. It is a verification and diagnostics
 tool, **not** a replacement for full shader translation.
 
-### Remaining validation before any Android build
+## Translation and Prepare validation (2026-12-16)
 
-- Run the real splitter's full BNSH scan on the existing provided
-  shader payloads plus the original `main` and compare the **84 keys**.
-  The small ZIP alone is not the game's full RomFS; that limitation must
-  be stated if using a temporary scan view.
-- Run the unmodified translator, reflection and `spirv-val` against
-  the resulting 84 programs; document any failures before targeted changes.
-- Only with a validated, complete on-device Prepare path, trigger a
-  **single Experimental Android 12 build** of this Draft PR. Test
-  offline Training and Versus, input, movies/audio and save/load on
-  Moto G100, preserving async compilation, controls and signature.
+Continued from `85d56dc9d1da` using the two supplied ZIPs. No new game
+extraction, new shader reader, translator change or runtime override was needed.
+The work used a temporary RomFS view containing **only the 71 supplied shaders**,
+plus the supplied original ExeFS. It does not claim to scan all 7,899 RomFS files.
 
-No extra ExeFS or shader extraction is necessary. The full RomFS is
-needed only on the user's device for Prepare. No merge, build or
-monitoring was performed in this audit.
+- Unmodified `shader_split.py`: **84 keys**, exactly equal to `shader_audit.py`'s
+  audited set; 15 vertex + 69 pixel. Its five TSV outputs are committed unchanged.
+  Both pair tables contain only their generated headers: no BNSH variation holds
+  a vertex/pixel pair, so filename resemblance is not used to invent programs.
+- Unmodified `vk_android_build.py --target vulkan`, with
+  `DMSH_VK_REQUIRE_ALL=1`: **84/84 translated**, zero failures. Chain
+  `077302b21a05`, Vulkan chain `05ab4fd9e776`; locked portable translator DLLs
+  on Linux x64/.NET 10.0.0, SPIRV-Tools v2025.1.
+- **86 SPIR-V modules** (84 base + 2 unsigned-output variants) passed
+  `spirv-val --target-env vulkan1.3`, both during generation and when the saved
+  library was read back using `vk_android_build.py --check`. Fifteen vertex
+  shaders include the GL depth constant; no unsupported binding kinds or
+  undecoded slots. The tool-generated `vk_delta.tsv` contains only entry hashes,
+  84 successful entries and no `-` exclusions. No library or game bytes ship.
+- Repeated translation through the production full-scan local-profile mechanism:
+  **84/84**, local inputs `c8c48997afc0` (shipped survey inputs `aeaa8f24264a`).
+  `pack_android.py` rewrote main/subsdk0/subsdk1/sdk for Android, assembled the
+  pack and published `full-scan.tsv` with the actual local tables. No rewrite
+  errors. This checks pack construction, not execution of the game.
+- The production Vulkan reader/binding walker `t_android_shlib`, with
+  ASan/UBSan and the real local library, accepted **84/84 entries**, rejected
+  zero, and read all 84 base modules. Its observed descriptor maxima are
+  vertex 3 and pixel 9; integer variants were separately validated above.
+- 47 tests passed across full-scan Prepare/source identity/library publication,
+  shader split progress, original touch layout and program launch HLE.
+  Profile/API-31 suite: 29 passed, 2 SDK-dependent cases skipped (no Android SDK
+  locally). `ReadinessJvmTest`: 37 checks passed. `check-profiles.sh`, profile
+  header/runtime-profile generation and the publication guard also pass.
+  The documentation suite passes 20 tests after adding the missing KOF-only
+  index row found by its profile inventory test.
+
+## Tested on
+
+Desktop checks only: Linux x64, original Yanu-merged **1.0.3** modules and shaders.
+No device, GPU driver, boot, FPS or crash-free gameplay duration is claimed.
+
+## Builds
+
+The branch-only `android-kof13-experimental.yml` build includes only this title,
+uses Android minSdk 31, the permanent signing certificate check and package
+`dev.nxnative.android.peanutsexperimental`, independently of the main APK.
+It uses the existing packer, generic host, original controls and graphical/compute
+asynchronous defaults. It publishes no game files or prebuilt shader library.
+The workflow runs only when its own file is deliberately changed on this branch.
+
+## Open: Moto G100 validation
+
+Use the same Yanu-merged 1.0.3 package. The `v0` profile row identifies that merged
+container by all four full Build IDs; it does not register the original base v0
+or an independently installed update. Prepare scans the full installed RomFS,
+so additional programs, if found there, are translated locally without being
+restricted to this 84-key survey or its manifest.
+
+1. Finish Prepare and retain its build log; confirm shader translation completes.
+2. Start the game and check opening screens, movies, audio and menus.
+3. Enter **Training**, test both fighters, movement and effects, then exit normally.
+4. Enter **Versus offline**, complete a round and check input, graphics and sound.
+5. Restart and verify saved settings/progress; report driver/version, full log,
+   missing-shader warnings, FPS and any crash or visual defect.
+
+`pr_ready.py --base upstream/main` still reports the absent device-derived
+`smoke.tsv` and its rule requiring a separate PR for a workflow mixed with a
+profile. The workflow here is deliberately scoped to the owner-requested single
+Experimental build on this existing branch; no host, renderer or shader-chain
+code changed. These are recorded Draft/merge-readiness limitations, not passed
+checks. No smoke timings or gate-baseline validation were invented.
+
+Heap sizing, actual shader pairing/coverage during play, movies, audio, input,
+frame pacing and save/load remain device checks. No speculative FPS/graphics
+patches, online investigation, main merge or build monitoring are included.
