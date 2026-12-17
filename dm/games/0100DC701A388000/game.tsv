@@ -1,0 +1,49 @@
+# PEANUTS: experimental support candidate for THE KING OF FIGHTERS XIII GLOBAL MATCH.
+# Source: user's own Yanu-fused NSP survey (NACP 1.0.3, CNMT base version 0).
+# This registered v0 means ONLY the Yanu-merged package, NOT original unpatched base v0.
+# The original base and standalone update NCM/Build IDs are NOT known. Do not assume support for them.
+# Translation checks and the pending device validation are documented in README.md.
+
+# ---- Identity ----
+title_id	0100DC701A388000
+program_id	0100DC701A388000
+
+# ---- App ----
+name	THE KING OF FIGHTERS XIII GLOBAL MATCH
+ipa	KOFXIIIGlobalMatch.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# Build IDs taken from all five original NSO0 headers; each segment SHA-256 verified.
+# rtld is replaced by the host and does not belong in this row.
+build	v0	1.0.3	main=002972371bb1c36860c1257deb534fb7	subsdk0=1e3f59ac437a9dd4725b5107916ada7e	subsdk1=368f01d5cb42f06cd125dc739d036719	sdk=8618895246b420329b77746b960a66ab
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# main uses NVN and glslcCompile; subsdk0 defines GLSLC, subsdk1 has NVIDIA/Android service exports.
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	shader/battle_capture.pso
+zip_store	.dds:.png:.mp4:.bnk:.wem:.pcs:.gfx:.pso:.vso
+
+# ---- Memory ----
+# NPDM META flags 0x27: 64-bit ARM and 39-bit address space; sys_resource is zero.
+# 234.0 MiB total NSO images+BSS; 256 MiB provisional used-memory budget including rewrite.
+# These values are NOT measured against gameplay on Moto G100.
+address_space	39
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+mem_used	0x10000000
+sys_resource	0x0
+
+# ---- Shader discovery ----
+# The second uploaded ZIP confirms all 71 BNSH files (60 .pso + 11 .vso).
+# main contains 19 BNSH records / 17 distinct keys; combined sources yield
+# 84 distinct NVN shaders (15 vertex, 69 pixel); all translate and pass Vulkan 1.3 validation.
+# Tables and the hash-only manifest come from the original splitter/translator.
+# Prepare still scans the full installed RomFS; device gameplay remains unverified.
+shader_scan	full
+shader_groups	/shader/=shader /bg/=bg /fighter/=fighter /ui/=ui
+shader_note	KOF XIII Global Match NVN BNSH: 71 standalone programs, 19 main records
