@@ -128,6 +128,29 @@ jobs:
           actual="$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr 'A-F' 'a-f')"
           [[ "$actual" == "$expected" ]] || { echo "::error::Permanent signing certificate mismatch"; exit 1; }
           mv "$apk.signed" "$apk"
+      - name: Verify KOF XIII runtime profile in final APK
+        run: |
+          set -euo pipefail
+          apk=android/app/out/nxnative-android-peanuts.apk
+          title=0100DC701A388000
+          test -s "$apk" || { echo "::error::Consolidated APK was not produced"; exit 1; }
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          unzip -Z1 "$apk" > "$tmp/apk-list"
+          for path in "assets/profiles/${title}.profile.bin" "assets/pack/tools.zip"; do
+            grep -Fxq "$path" "$tmp/apk-list" || { echo "::error::APK misses $path"; exit 1; }
+          done
+          unzip -p "$apk" "assets/profiles/${title}.profile.bin" > "$tmp/profile.bin"
+          test -s "$tmp/profile.bin" || { echo "::error::KOF XIII runtime profile is empty"; exit 1; }
+          unzip -p "$apk" assets/pack/tools.zip > "$tmp/tools.zip"
+          unzip -Z1 "$tmp/tools.zip" > "$tmp/tools-list"
+          game="dm/games/${title}/game.tsv"
+          grep -Fxq "$game" "$tmp/tools-list" || { echo "::error::APK tools.zip misses $game"; exit 1; }
+          unzip -p "$tmp/tools.zip" "$game" > "$tmp/game.tsv"
+          grep -Eq '^title_id[[:space:]]+0100DC701A388000$' "$tmp/game.tsv" || { echo "::error::Wrong KOF XIII Title ID"; exit 1; }
+          grep -Eq '^build[[:space:]]+v0[[:space:]]+1[.]0[.]3[[:space:]]+main=002972371bb1c36860c1257deb534fb7' "$tmp/game.tsv" || { echo "::error::Wrong Yanu 1.0.3 build ID"; exit 1; }
+          grep -Eq '^shader_scan[[:space:]]+full$' "$tmp/game.tsv" || { echo "::error::KOF XIII full shader scan is not enabled"; exit 1; }
+          echo "KOF XIII consolidated APK: runtime profile present; tools.zip game.tsv and Yanu 1.0.3 verified."
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

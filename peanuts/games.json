@@ -208,7 +208,8 @@
     "010092B0091D0000",
     "010078D000F88000",
     "010030B01DC52000",
-    "0100AD10102B2000"
+    "0100AD10102B2000",
+    "0100DC701A388000"
   ],
   "games": [
     {
@@ -4237,6 +4238,28 @@
       "aka": [],
       "profile": "dm/games/010093C0215B4000/game.tsv",
       "note": "dm/games/010093C0215B4000/README.md"
+    },
+    {
+      "title_id": "0100DC701A388000",
+      "name": "The King of Fighters XIII Global Match",
+      "profile_name": "THE KING OF FIGHTERS XIII GLOBAL MATCH",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": "1.0.3"
+        }
+      ],
+      "readme_update": "1.0.3",
+      "package": "v0",
+      "companion": false,
+      "since": null,
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "aka": [],
+      "profile": "dm/games/0100DC701A388000/game.tsv",
+      "note": "dm/games/0100DC701A388000/README.md"
     },
     {
       "title_id": "01007B102141A000",
