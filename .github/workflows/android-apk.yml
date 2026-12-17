@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support, feat/separate-stable-experimental-apks]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -62,6 +62,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/main/java/dev/peanuts/online/OnlineEnv.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
+      - name: Test channel pack discovery
+        run: python3 dm/tools/tests/test_android_packfind.py
       - name: Test program launch HLE
         run: python3 peanuts/tests/test_program_launch.py
       - name: Compile launcher Java against the Android SDK
@@ -75,7 +77,7 @@ jobs:
       - name: Build native packer
         if: steps.stage.outputs.cache-hit != 'true'
         run: zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/peanuts-packer"
-      - name: Build consolidated APK
+      - name: Build channel APK
         working-directory: android/app
         run: |
           chmod +x gradlew
@@ -107,7 +109,28 @@ jobs:
           if [[ -f ../../dm/games/0100D4A00B284000/game.tsv && ",$games," != *",0100D4A00B284000,"* ]]; then
             games="$games,0100D4A00B284000"
           fi
-          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId=peanutsapi31 -PnxLabel="Peanuts Android 12" -PnxVersion=0.2.0 -PnxMinSdk=31 -PnxGenericHost=true apk
+          # Only a main build may update the existing stable installation.
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            app_id=peanutsapi31
+            app_label="Peanuts Android 12"
+            artifact=peanuts-android12-consolidated
+          else
+            app_id=peanutsexperimental
+            app_label="Peanuts Experimental"
+            artifact=peanuts-android12-experimental
+          fi
+          echo "PEANUTS_APK_ID=dev.nxnative.android.$app_id" >> "$GITHUB_ENV"
+          echo "PEANUTS_APK_ARTIFACT=$artifact" >> "$GITHUB_ENV"
+          ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId="$app_id" -PnxLabel="$app_label" -PnxVersion=0.2.0 -PnxMinSdk=31 -PnxGenericHost=true apk
+      - name: Verify APK channel identity
+        run: |
+          set -euo pipefail
+          apk=android/app/out/nxnative-android-peanuts.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          actual="$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          [[ "$actual" == "$PEANUTS_APK_ID" ]] || { echo "::error::APK package identity mismatch"; exit 1; }
+          grep -Fxq "sdkVersion:'31'" <<< "$badging" || { echo "::error::APK minimum SDK mismatch"; exit 1; }
       - name: Sign APK with permanent key
         env:
           PEANUTS_KEYSTORE_B64: ${{ secrets.PEANUTS_KEYSTORE_B64 }}
@@ -154,7 +177,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: peanuts-android12-consolidated
+          name: ${{ env.PEANUTS_APK_ARTIFACT }}
           path: android/app/out/nxnative-android-peanuts.apk
           if-no-files-found: error
       - name: Upload build diagnostics
