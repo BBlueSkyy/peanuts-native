@@ -234,12 +234,13 @@ have not been supplied, so no timings or smoke.tsv are invented.
 
 ## Builds
 
-The branch-only `android-kof13-experimental.yml` build includes only this title,
-uses Android minSdk 31, the permanent signing certificate check and package
-`dev.nxnative.android.peanutsexperimental`, independently of the main APK.
-It uses the existing packer, generic host, original controls and graphical/compute
-asynchronous defaults. It publishes no game files or prebuilt shader library.
-The workflow runs only when its own file is deliberately changed on this branch.
+The one-off Experimental workflow built only this title on Android minSdk 31,
+with the permanent signing certificate check and independent package
+`dev.nxnative.android.peanutsexperimental`. It used the existing packer,
+generic host, original controls and graphical/compute asynchronous defaults.
+It published no game files or prebuilt shader library.
+After the owner confirmed functional gameplay, this temporary workflow was
+**removed before merge**; only the game profile and its supporting tests remain.
 
 ## Device checklist and remaining evidence
 
@@ -257,11 +258,10 @@ restricted to this 84-key survey or its manifest.
    missing-shader warnings, FPS and any crash or visual defect.
 
 `pr_ready.py --base upstream/main` previously reported the absent device-derived
-`smoke.tsv` and its rule requiring a separate PR for a workflow mixed with a
-profile. The workflow here is deliberately scoped to the owner-requested single
-Experimental build on this existing branch; no host, renderer or shader-chain
-code changed. These remain documented evidence/process limitations, not tests that
-passed. No smoke timings or gate-baseline validation were invented.
+`smoke.tsv` and a workflow mixed with a game profile. The temporary workflow
+was removed before merge; no host, renderer or shader-chain code changed.
+The missing smoke evidence is still documented as an evidence limitation,
+not a passed test. No smoke timings or gate-baseline validation were invented.
 
 Heap sizing, actual shader pairing/coverage during play, movies, audio, input,
 frame pacing and save/load have not been independently checked from a log.
