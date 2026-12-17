@@ -147,56 +147,10 @@ jobs:
           game="dm/games/${title}/game.tsv"
           grep -Fxq "$game" "$tmp/tools-list" || { echo "::error::APK tools.zip misses $game"; exit 1; }
           unzip -p "$tmp/tools.zip" "$game" > "$tmp/game.tsv"
-          grep -Fxq         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: peanuts-android12-consolidated
-          path: android/app/out/nxnative-android-peanuts.apk
-          if-no-files-found: error
-      - name: Upload build diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: build-diagnostics
-          path: |
-            ${{ runner.temp }}/peanuts-packer/*.log
-            ${{ runner.temp }}/peanuts-packer/build/*.log
-            ${{ runner.temp }}/peanuts-packer/spvtools/*.log
-          if-no-files-found: ignore
-title_id\t0100DC701A388000' "$tmp/game.tsv" || { echo "::error::Wrong KOF XIII Title ID"; exit 1; }
-          grep -Fq         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: peanuts-android12-consolidated
-          path: android/app/out/nxnative-android-peanuts.apk
-          if-no-files-found: error
-      - name: Upload build diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: build-diagnostics
-          path: |
-            ${{ runner.temp }}/peanuts-packer/*.log
-            ${{ runner.temp }}/peanuts-packer/build/*.log
-            ${{ runner.temp }}/peanuts-packer/spvtools/*.log
-          if-no-files-found: ignore
-build\tv0\t1.0.3\tmain=002972371bb1c36860c1257deb534fb7' "$tmp/game.tsv" || { echo "::error::Wrong Yanu 1.0.3 build ID"; exit 1; }
-          grep -Fxq         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: peanuts-android12-consolidated
-          path: android/app/out/nxnative-android-peanuts.apk
-          if-no-files-found: error
-      - name: Upload build diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: build-diagnostics
-          path: |
-            ${{ runner.temp }}/peanuts-packer/*.log
-            ${{ runner.temp }}/peanuts-packer/build/*.log
-            ${{ runner.temp }}/peanuts-packer/spvtools/*.log
-          if-no-files-found: ignore
-shader_scan\tfull' "$tmp/game.tsv" || { echo "::error::KOF XIII full shader scan is not enabled"; exit 1; }
-          echo "KOF XIII consolidated APK: runtime profile present, tools.zip profile present, Yanu 1.0.3 Build ID correct."
-
+          grep -Eq '^title_id[[:space:]]+0100DC701A388000$' "$tmp/game.tsv" || { echo "::error::Wrong KOF XIII Title ID"; exit 1; }
+          grep -Eq '^build[[:space:]]+v0[[:space:]]+1[.]0[.]3[[:space:]]+main=002972371bb1c36860c1257deb534fb7' "$tmp/game.tsv" || { echo "::error::Wrong Yanu 1.0.3 build ID"; exit 1; }
+          grep -Eq '^shader_scan[[:space:]]+full$' "$tmp/game.tsv" || { echo "::error::KOF XIII full shader scan is not enabled"; exit 1; }
+          echo "KOF XIII consolidated APK: runtime profile present; tools.zip game.tsv and Yanu 1.0.3 verified."
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
