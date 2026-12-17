@@ -39,9 +39,11 @@ mem_used	0x10000000
 sys_resource	0x0
 
 # ---- Shader discovery ----
-# The supplied ZIP has only the inventory, not the 60 .pso and 11 .vso binaries.
-# main holds 19 valid BNSH records / 17 unique shader keys (5 vs, 14 ps records).
-# No shipped shader map is yet available. On-device Prepare must scan ALL user's files.
+# The second uploaded ZIP confirms all 71 BNSH files (60 .pso + 11 .vso).
+# main contains 19 BNSH records / 17 distinct keys; combined sources yield
+# 84 distinct NVN shaders (15 vertex, 69 pixel), structurally validated.
+# No translated shader map is shipped yet. Prepare scans the user's full RomFS.
+# This is not SPIR-V validation or proof of complete gameplay coverage.
 shader_scan	full
 shader_groups	/shader/=shader /bg/=bg /fighter/=fighter /ui/=ui
-shader_note	KOF XIII Global Match NVN shaders: main BNSH and RomFS .pso/.vso (unverified payload format)
+shader_note	KOF XIII Global Match NVN BNSH: 71 standalone programs, 19 main records
