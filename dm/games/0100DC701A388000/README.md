@@ -1,6 +1,6 @@
 # THE KING OF FIGHTERS XIII GLOBAL MATCH (Nintendo Switch)
 
-## Status: 84 shaders translated and validated; awaiting device validation
+## Status: 84 shaders validated; owner reports functional gameplay on Moto G100
 
 A candidate `game.tsv` is now registered for the **exact Yanu-merged v0
 container** with NACP display version 1.0.3. Its original NSO modules,
@@ -10,7 +10,8 @@ The original unmerged base v0 and the standalone update package have
 71 standalone shader binaries have been supplied in a second ZIP. The original
 splitter and Vulkan translator now pass for **84/84 shaders, 86 SPIR-V modules**.
 Android module rewrite, local pack assembly and the native shader-library reader
-also pass. Boot and gameplay have not been demonstrated. Full shader scan stays
+also pass. The owner reports full functionality on Moto G100, but no new
+run log or reproducible timing trace has been attached to this PR. Full shader scan stays
 enabled so the installed complete RomFS determines the device shader library.
 
 | Item | Evidence |
@@ -21,7 +22,7 @@ enabled so the installed complete RomFS determines the device shader library.
 | Version from provided NACP | **1.0.3** (Yanu-merged NSP container reports CNMT v0) |
 | Graphics API | **NVN**, `main` imports `nvnBootstrapLoader` and GLSLC functions |
 | Shader sources | 19 valid BNSH records in `main` (17 unique keys); 71 confirmed BNSH shaders from RomFS |
-| Runtime status | Desktop Prepare components validated; Moto G100 validation pending |
+| Runtime status | Desktop checks passed; owner reports KOF XIII fully functional on Moto G100 (log not attached) |
 
 Official patch source: https://www.snk-corp.co.jp/us/games/kof13gm/
 
@@ -40,7 +41,7 @@ From the repository root, on Termux or another Python environment:
 
 ```sh
 python3 -m pip install lz4
-python3 dm/games/0100DC701A388000/survey.py \
+python3 peanuts/tests/kof13/survey.py \
   --base-exefs "/path/to/base/exefs" \
   --update-exefs "/path/to/update/exefs" \
   --output "/sdcard/Download/KOF13_survey.json"
@@ -74,18 +75,20 @@ may contain RomFS filenames and relative paths; inspect it before sharing.
    Do not invent shader pairs or suppress translation errors.
 3. The exact merged-build `game.tsv` is registered with
    `shader_scan full`. All supplied shaders translate without patches.
-   The on-device full Prepare and gameplay checks remain pending; the
-   desktop shader-only RomFS view is not the complete game inventory.
+   Owner reports gameplay functional on Moto G100. A complete device log
+   is still unavailable; the desktop shader-only RomFS view is not the
+   complete game inventory.
 4. Test on Moto G100 / Android 12 in this order: Prepare, boot, menus,
    offline Training, local Versus, graphics, input, audio and saves.
    Online rollback is out of scope until separately proven.
 5. Preserve permanent APK signature, the fork's original virtual controls,
    graphical/compute asynchronous compilation and existing game profiles.
-   No global HLE changes, no speculative FPS patches and no main merge.
+   No global HLE changes or speculative FPS patches.
 
 A single Experimental Android 12 build is appropriate **only after a
 complete candidate profile and meaningful static checks exist**. This
-PR remains Draft until the user verifies it on the device.
+The owner has now verified functionality on the Moto G100 and authorized
+merge conditionally on the final regression review.
 
 ## Evidence from the user's Yanu extraction (2026-12-16)
 
@@ -168,13 +171,15 @@ establish the absence of dynamically generated programs.
 A metadata-only audit utility is committed alongside this note:
 
 ```sh
-python3 dm/games/0100DC701A388000/shader_audit.py \\
+python3 peanuts/tests/kof13/shader_audit.py \\
   --exefs-zip "/path/to/KOF_XIII_Global_Match_Yanu_Extracao.zip" \\
   --shader-zip "/path/to/KOF_XIII_Global_Match_shader_v1.0.3_Yanu.zip" \\
   --expect-yanu-103 --output "/path/to/kof13-shaders.json"
 ```
 
-The audit rechecks the original `main` via the repository's own
+The audit tool is retained under `peanuts/tests/kof13/`, outside the
+packaged game profile, so it does not change either the app or kit tools.zip.
+It rechecks the original `main` via the repository's own
 `nso.load`, exports only keys and file names, and rejects conflicting
 programs sharing one runtime key. It is a verification and diagnostics
 tool, **not** a replacement for full shader translation.
@@ -219,8 +224,13 @@ plus the supplied original ExeFS. It does not claim to scan all 7,899 RomFS file
 
 ## Tested on
 
-Desktop checks only: Linux x64, original Yanu-merged **1.0.3** modules and shaders.
-No device, GPU driver, boot, FPS or crash-free gameplay duration is claimed.
+Desktop tests: Linux x64, original Yanu-merged **1.0.3** modules and shaders.
+
+**Owner validation (Moto G100 / Android 12):** on 2026-12-16 the owner
+reported the Experimental build as "completamente funcional" and granted
+conditional merge authorization. This is an owner report, not an independently
+verified play log: specific driver, FPS, duration and save/load checkpoints
+have not been supplied, so no timings or smoke.tsv are invented.
 
 ## Builds
 
@@ -231,7 +241,7 @@ It uses the existing packer, generic host, original controls and graphical/compu
 asynchronous defaults. It publishes no game files or prebuilt shader library.
 The workflow runs only when its own file is deliberately changed on this branch.
 
-## Open: Moto G100 validation
+## Device checklist and remaining evidence
 
 Use the same Yanu-merged 1.0.3 package. The `v0` profile row identifies that merged
 container by all four full Build IDs; it does not register the original base v0
@@ -246,13 +256,14 @@ restricted to this 84-key survey or its manifest.
 5. Restart and verify saved settings/progress; report driver/version, full log,
    missing-shader warnings, FPS and any crash or visual defect.
 
-`pr_ready.py --base upstream/main` still reports the absent device-derived
+`pr_ready.py --base upstream/main` previously reported the absent device-derived
 `smoke.tsv` and its rule requiring a separate PR for a workflow mixed with a
 profile. The workflow here is deliberately scoped to the owner-requested single
 Experimental build on this existing branch; no host, renderer or shader-chain
-code changed. These are recorded Draft/merge-readiness limitations, not passed
-checks. No smoke timings or gate-baseline validation were invented.
+code changed. These remain documented evidence/process limitations, not tests that
+passed. No smoke timings or gate-baseline validation were invented.
 
 Heap sizing, actual shader pairing/coverage during play, movies, audio, input,
-frame pacing and save/load remain device checks. No speculative FPS/graphics
-patches, online investigation, main merge or build monitoring are included.
+frame pacing and save/load have not been independently checked from a log.
+No speculative FPS/graphics patches, online investigation or build
+monitoring are included.
