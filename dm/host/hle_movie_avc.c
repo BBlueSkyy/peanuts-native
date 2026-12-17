@@ -29,6 +29,7 @@ static void close_session(mavc *a) {
 void mavc_drop(mavc *a) { for (int i = 0; i < a->nq; i++) CVPixelBufferRelease(a->q[i].pb); a->nq = 0; a->sequence = 0; a->saw_picture = 0; }
 void mavc_free(mavc *a) { if (!a) return; close_session(a); mavc_drop(a); free(a->au); free(a); }
 int mavc_queued(const mavc *a) { return a->nq; }
+int mavc_frame_rate(const mavc *a) { return a && a->nsps ? h264_sps_frame_rate(a->sps, (size_t)a->nsps) : 0; }
 int mavc_colour(const mavc *a, int *bt709, int *full) { return a && a->nsps && h264_sps_colour(a->sps, (size_t)a->nsps, bt709, full); }   // PEANUTS(upstream-candidate): hle_movie.c's nv12-colorspace (movie_vui.h)
 
 // Read only the SPS prefix through pic_order_cnt_type (H.264 7.4.2.1.1, 8.2.1.3).

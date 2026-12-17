@@ -425,6 +425,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 
 ## Movies
 
+- a video player's `MediaData::FindInt32("frame-rate")` returns false although dimensions and NV12 plane metadata are present. → [Video output omits frame-rate](../reference/movies.md#video-output-omits-frame-rate)
 - `FATAL movie: missing SDK symbol _ZNK5movie6Buffer4DataEv` and an abort (`CRASH sig=6`) when the game's first movie starts. → [SDK 1.3.1's movie::Buffer getters without const](../reference/movies.md#sdk-131s-moviebuffer-getters-without-const)
 - abort in NVIDIA's video path (`NvRmChannelOpen` → `NvOsDrvOpen`). → [The SDK's hardware decoder opens nvdrv](../reference/movies.md#the-sdks-hardware-decoder-opens-nvdrv)
 - the game waits forever at a movie (Engage's 94 s opening `S01F.webm`; frames keep presenting, nothing happens). → [`movie::Decoder` taken over as a MediaCodec-style protocol](../reference/movies.md#moviedecoder-taken-over-as-a-mediacodec-style-protocol)

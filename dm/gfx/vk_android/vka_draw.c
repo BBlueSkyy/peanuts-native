@@ -49,7 +49,7 @@ static uint64_t g_skip_warm;   // PEANUTS: the skips while a pipeline is made in
 static uint64_t g_skip_dev[VKS_N];   // the skips whose cause is the device or its driver (vka_skipwarn.h), also counted in g_skipped; read by vka_draw_skips
 static uint32_t g_claim_words;   // the draw's claim words (an upper bound of its primitives): 0 = its geometry shader takes no claim
 #define SKIPD(c, ...) do { g_skip_dev[c]++; SKIP(__VA_ARGS__); } while (0)   // (SKIP, counted as a device cause)
-#define SKIP(...) do { g_skipped++; static _Atomic int n_; if (atomic_fetch_add(&n_, 1) < 4) VRED(__VA_ARGS__); return; } while (0)
+#define SKIP(...) do { g_skipped++; if (vka_movie_trace_on()) vka_movie_log(__VA_ARGS__); static _Atomic int n_; if (atomic_fetch_add(&n_, 1) < 4) VRED(__VA_ARGS__); return; } while (0)
 // PEANUTS begin: the uses of guest memory that is not placed, counted by kind. Each site's [RED] line prints its first one to four times only, so a log did not say
 // whether four draws were lost or every model for the rest of the session (Pokemon Brilliant Diamond after guest memory was given back inside a placed segment,
 // vka_mem.c vka_mem_release); the replay statistics print the counts while they move (vka_draw_unplaced, every 300 frames)
@@ -440,6 +440,7 @@ static int g_zdir, g_zlog_pass; static uint32_t g_zlog_n, g_zpart_d;
 // see why a small pass (Ocarina of Time's 213x120 light-volume tiles) leaves its target as cleared. DM_VK_RT_LOG_LINES (live, default 400): lines in a run, only logged ones count
 static uint32_t g_rtl_gen = UINT32_MAX, g_rtl_w, g_rtl_h, g_rtl_d; static int g_rtl_pass; static _Atomic int g_rtl_lines;
 static int rtl_size(uint32_t w, uint32_t h) {
+    if (vka_movie_trace_on()) return 1;   // movie producers need not have the composition texture's dimensions
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != g_rtl_gen) { g_rtl_gen = g; g_rtl_w = g_rtl_h = 0; char b[64]; unsigned a, c; if (vka_env_str("DM_VK_RT_LOG", b, sizeof b) && sscanf(b, "%ux%u", &a, &c) == 2) { g_rtl_w = a; g_rtl_h = c; } }
     return g_rtl_w && w == g_rtl_w && h == g_rtl_h;
@@ -2951,7 +2952,18 @@ static int bisect_drop(vka_shader *const *sh) {
     return 1;
 }
 
+static void movie_uniforms(const vka_dstate *d) {
+    if (!vka_movie_trace_on()) return;
+    for (int st = 0; st < 2; st++) for (int bank = 0, kept = 0; bank < 16 && kept < 2 && vka_movie_trace_on(); bank++) {
+        vka_range u = d->b.ubo[st][bank]; if (!u.addr || !u.size) continue;
+        uint8_t bytes[64]; size_t n = u.size < sizeof bytes ? (size_t)u.size : sizeof bytes; unsigned nonzero = 0;
+        int ok = vka_cpu_read(u.addr, bytes, n); if (ok) for (size_t j = 0; j < n; j++) nonzero += bytes[j] != 0;
+        vka_movie_log("CPU uniform sample stage %d bank %d address %#llx size %llu read %d nonzero %u/%zu (CPU observation, not GPU readback)",
+            st, bank, (unsigned long long)u.addr, (unsigned long long)u.size, ok, nonzero, n); kept++;
+    }
+}
 void vka_draw(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
+    movie_uniforms(d);
     static int tick;
     if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) { draw_body(d, rt, has_rt, sc, has_sc, dw, di); return; }
     tick = 0; g_prof = 1; g_pt_ph = -1;

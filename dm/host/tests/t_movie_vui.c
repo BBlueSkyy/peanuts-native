@@ -34,7 +34,69 @@ static void check(int high, int vui, int sig, int full, int desc, int prim, int 
     int ok = h264_sps_colour(b, n, &cs, &f);
     if (!ok || cs != want_cs || f != want_full) { printf("FAIL high %d vui %d sig %d full %d desc %d %d/%d/%d: ok %d cs %d full %d\n", high, vui, sig, full, desc, prim, trc, mat, ok, cs, f); assert(0); }
 }
+static size_t rate_sps(uint8_t *out, uint32_t tick, uint32_t scale, int fixed, int progressive, int high, int timing, int hrd) {
+    bw w = {0};
+    put(&w, high ? 100 : 66, 8); put(&w, 0, 8); put(&w, 40, 8); ue(&w, 0);
+    if (high) {
+        ue(&w, 1); ue(&w, 0); ue(&w, 0); put(&w, 0, 1); put(&w, 1, 1);
+        for (int i = 0; i < 8; i++) {
+            put(&w, i == 1, 1);
+            if (i == 1) for (int j = 0; j < 16; j++) ue(&w, 0);
+        }
+    }
+    ue(&w, 0); ue(&w, 0); ue(&w, 0); ue(&w, 4); put(&w, 0, 1);
+    ue(&w, 119); ue(&w, 67); put(&w, progressive, 1);
+    if (!progressive) put(&w, 0, 1);
+    put(&w, 1, 1); put(&w, 1, 1); ue(&w, 0); ue(&w, 0); ue(&w, 0); ue(&w, 4);
+    put(&w, 1, 1); // VUI
+    put(&w, 1, 1); put(&w, 255, 8); put(&w, 0x00010001, 32); // Extended_SAR; emulation prevention
+    put(&w, 1, 1); put(&w, 0, 1); // overscan
+    put(&w, 1, 1); put(&w, 5, 3); put(&w, 0, 1); put(&w, 1, 1);
+    put(&w, 1, 8); put(&w, 1, 8); put(&w, 1, 8); // BT.709
+    put(&w, 1, 1); ue(&w, 0); ue(&w, 0); // chroma location
+    put(&w, timing, 1);
+    if (timing) { put(&w, tick, 32); put(&w, scale, 32); put(&w, fixed, 1); }
+    put(&w, hrd, 1);
+    if (hrd) {
+        ue(&w, 0); put(&w, 0, 8); ue(&w, 0); ue(&w, 0); put(&w, 0, 1);
+        for (int i = 0; i < 4; i++) put(&w, 23, 5);
+    }
+    put(&w, 0, 1); put(&w, 0, 1); put(&w, 0, 1);
+    return nal(&w, out);
+}
+static void rates(void) {
+    uint8_t b[300]; size_t n;
+    const int fps[] = {24, 25, 30, 50, 60};
+    for (int high = 0; high < 2; high++) for (int hrd = 0; hrd < 2; hrd++) {
+        for (size_t i = 0; i < sizeof fps / sizeof *fps; i++) {
+            n = rate_sps(b, 1, 2u * fps[i], 1, 1, high, 1, hrd);
+            assert(h264_sps_frame_rate(b, n) == fps[i]);
+            int cs, full; assert(h264_sps_colour(b, n, &cs, &full) && cs == 1 && !full);
+        }
+        n = rate_sps(b, 1001, 60000, 1, 1, high, 1, hrd); assert(h264_sps_frame_rate(b, n) == 30);
+        n = rate_sps(b, 1001, 48000, 1, 1, high, 1, hrd); assert(h264_sps_frame_rate(b, n) == 24);
+    }
+    n = rate_sps(b, 1, 60, 0, 1, 1, 1, 1); assert(!h264_sps_frame_rate(b, n)); // variable
+    n = rate_sps(b, 1, 60, 1, 0, 1, 1, 1); assert(!h264_sps_frame_rate(b, n)); // fields
+    n = rate_sps(b, 1, 60, 1, 1, 1, 0, 1); assert(!h264_sps_frame_rate(b, n)); // no timing
+    n = rate_sps(b, 0, 60, 1, 1, 1, 1, 1); assert(!h264_sps_frame_rate(b, n));
+    n = rate_sps(b, 1, 0, 1, 1, 1, 1, 1); assert(!h264_sps_frame_rate(b, n));
+    n = rate_sps(b, UINT32_MAX, UINT32_MAX, 1, 1, 1, 1, 1); assert(h264_sps_frame_rate(b, n) == 1); // no denominator overflow
+    n = rate_sps(b, 1, UINT32_MAX, 1, 1, 1, 1, 1); assert(!h264_sps_frame_rate(b, n)); // rounded rate exceeds Int32
+    n = sps(b, 1, 0, 0, 0, 0, 0, 0, 0); assert(!h264_sps_frame_rate(b, n)); // no VUI
+    n = rate_sps(b, 1001, 60000, 1, 1, 1, 1, 0);
+    for (size_t i = 0; i + 2 < n; i++) assert(!h264_sps_frame_rate(b, i)); // truncated timing
+    b[0] = 0x68; assert(!h264_sps_frame_rate(b, n));
+    assert(!h264_sps_frame_rate(NULL, 0));
+    uint32_t seed = 1;
+    for (int i = 0; i < 10000; i++) {
+        for (size_t j = 0; j < sizeof b; j++) { seed = seed * 1664525u + 1013904223u; b[j] = (uint8_t)(seed >> 24); }
+        b[0] = 0x67; (void)h264_sps_frame_rate(b, i % sizeof b);
+    }
+    puts("movie frame-rate: fixed SPS timing, fractional Int32 rounding, High/scaling, HRD, unknown/variable/field rejection, malformed input passed");
+}
 int main(void) {
+    rates();
     for (int high = 0; high < 2; high++) {
         check(high, 0, 0, 0, 0, 0, 0, 0, 0, 0);       // no VUI: BT.601 limited, whatever the size (the SDK's decoder; MediaCodec says BT.709 for HD; Devil May Cry 3's movies, #975)
         check(high, 1, 1, 1, 0, 0, 0, 0, 0, 1);       // full range, no colour description: BT.601 full

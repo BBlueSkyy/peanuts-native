@@ -10,6 +10,7 @@
 #include "vpx/vp8dx.h"
 #include "hle_movie_avc.h"   // H.264 on VideoToolbox
 #include "hle_movie_yuv.h"   // md_nv12 / md_rgba, shared with hle_codec_video.c
+#include "hle_movie_probe.h" // trace-only visible NV12 ranges
 #include "android/aac_android.h"         // AAC on AMediaCodec
 // Vorbis (movie audio tracks, Link's Awakening): stb_vorbis, built into this file (dm/third_party/stb_vorbis); only its push-data API, floats out
 #define STB_VORBIS_NO_STDIO
@@ -67,6 +68,7 @@ typedef struct {
     void **evc;                                  // the client's DecoderEvents: {input, output, format, error} EventType*, read at signal time as the SDK does (md_event)
     void *ev[4];                                 // the entries that were events at registration: used when the client's entry no longer is one (by Metroid Dread's second movie its struct had been overwritten and Start crashed signalling)
     int w, h, fmt_sent, started, in_eos;          // in_eos: an end-of-stream packet was sent; no input until Flush / Stop (h_movie_AcqIn)
+    _Atomic uint64_t frame_rate;                 // low 32: positive Int32 fps; high 32: 1 Configure, 2 SPS (0 unknown); published to format readers
     uint8_t *in[MD_NIN]; int infree[MD_NIN], ninfree;                     // queue of free input indices
     int inown[MD_NIN]; uint64_t instale[MD_NIN];                          // inown: acquired by the client and not sent yet; instale: when a Flush / Stop found it held (the client may still send it), 0 if not
     struct { int used, pic, cli, rnd; int64_t pts; uint32_t flags; uint8_t *frm; size_t cap, bytes; } out[MD_NOUT];   // pic: frm holds a decoded picture (audio: bytes of PCM); cli: acquired by the client and not released; rnd: written into the client's texture, waiting for the client's release (md_rendered); cap: bytes in frm
@@ -192,6 +194,43 @@ static void md_defer_body(void *arg) {
 }
 // log the first 12 calls one by one, then every 2^k-th (DM_MOVIE_TRACE=1: every call, with the calling thread and the decoder: Unity drives a movie's audio and video decoders from one thread)
 static int md_trace_all(void) { static int on = -1; if (on < 0) on = getenv("DM_MOVIE_TRACE") != NULL; return on; }
+// Output-format query trace: inspect the game's imported accessor calls, preserving the SDK's results.
+// Mark only objects filled for video output, not Configure/audio/other MediaData objects. No object layout is assumed.
+static _Atomic uintptr_t g_md_trace_formats[16];
+static _Atomic unsigned g_md_trace_format_next, g_md_trace_queries;
+static void md_trace_output_format(const void *md) {
+    if (!md || !md_trace_all()) return;
+    uintptr_t p = (uintptr_t)md;
+    for (unsigned i = 0; i < 16; i++) if (atomic_load_explicit(&g_md_trace_formats[i], memory_order_relaxed) == p) return;
+    unsigned i = atomic_fetch_add_explicit(&g_md_trace_format_next, 1, memory_order_relaxed) % 16;
+    atomic_store_explicit(&g_md_trace_formats[i], p, memory_order_relaxed);
+    LOG("[movie] video output format object %p: tracing imported FindInt32 queries (128 calls maximum)", md);
+}
+static int md_trace_format_known(const void *md) {
+    if (!md || !md_trace_all()) return 0;
+    for (unsigned i = 0; i < 16; i++) if (atomic_load_explicit(&g_md_trace_formats[i], memory_order_relaxed) == (uintptr_t)md) return 1;
+    return 0;
+}
+typedef int (*md_find_i32_fn)(const void *, const char *, int *);
+static _Atomic(md_find_i32_fn) g_md_find_i32_original;
+HLE_FORCE("_ZNK5movie9MediaData9FindInt32EPKcPi", "movie metadata accessor: original SDK result, with opt-in video format query diagnostics", int, h_movie_FindInt32,
+          const void *md, const char *key, int *value) {
+    md_find_i32_fn original = atomic_load_explicit(&g_md_find_i32_original, memory_order_relaxed);
+    if (!original) {
+        // guest_sym returns the SDK export, as in h_glslc_Compile and md_syms; do not call the forced import recursively.
+        original = msym("_ZNK5movie9MediaData9FindInt32EPKcPi");
+        atomic_store_explicit(&g_md_find_i32_original, original, memory_order_relaxed);
+    }
+    int result = original(md, key, value);
+    if (md_trace_format_known(md)) {
+        unsigned n = atomic_fetch_add_explicit(&g_md_trace_queries, 1, memory_order_relaxed);
+        if (n < 128) LOG("[movie] video format query %u object %p key %.64s: result %d value %d (value valid only on success)",
+            n + 1, md, key ? key : "(null)", result, result && value ? *value : 0);
+        else if (n == 128) LOG("[movie] video format query limit reached; SDK results remain unchanged");
+    }
+    return result;
+}
+// End output-format query trace.
 #define MD_TRACE(d, slot, fmt, ...) do { unsigned long n_ = ++(d)->ncall[slot]; if (md_trace_all()) LOG("[movie] [%p] [%p] " fmt, (void *)pthread_self(), (void *)(d), ##__VA_ARGS__); \
                                          else if (n_ <= 12 || !(n_ & (n_ - 1))) LOG("[movie] " fmt, ##__VA_ARGS__); } while (0)
 
@@ -447,10 +486,25 @@ static void md_aac_close(mdec_t *d) { maac_free(d->aac); d->aac = NULL; }
 // The H.264 decoder, made by Configure (when the stream's parameter sets come with it) or by the first packet; RGBA pictures in the native texture mode either way.
 // Absolum's movies bring csd-0 / csd-1 to Configure, and a decoder made there used to stay NV12: the frames' bytes went into the RGBA texture as they were
 static void md_avc_open(mdec_t *d) { if (!d->avc) { d->avc = mavc_new(); if (d->fmt == MD_FMT_ABGR) mavc_set_rgba(d->avc); } }
+// Configure's stream metadata is authoritative. SPS fills a missing rate, even
+// before the first picture when csd/avcc was supplied; in-band SPS updates it on
+// the decoding thread. Format readers never touch the decoder's mutable SPS.
+static void md_rate_from_sps(mdec_t *d) {
+    uint64_t old = atomic_load_explicit(&d->frame_rate, memory_order_relaxed);
+    if ((old >> 32) == 1) return;
+    int fps = mavc_frame_rate(d->avc);
+    uint64_t rate = fps > 0 ? (2ull << 32) | (unsigned)fps : 0;
+    while ((old >> 32) != 1 && old != rate) {
+        if (atomic_compare_exchange_weak_explicit(&d->frame_rate, &old, rate, memory_order_relaxed, memory_order_relaxed)) {
+            MD_TRACE(d, 14, "video frame-rate %d (from SPS; 0 means unknown)", fps); break;
+        }
+    }
+}
 // H.264: decode the packet (if any) and hand out the next picture in presentation order (with jflush every queued one in turn); 1 = a picture is in the slot, its time in jpts_out
 static int md_avc(mdec_t *d, const uint8_t *p, int n, int slot, int take_only) {
     md_avc_open(d);
     if (!take_only && n > 0) mavc_decode(d->avc, p, n, d->jpts);
+    md_rate_from_sps(d);
     if (d->w <= 0 || d->h <= 0) return 0;
     size_t need = (size_t)d->w * d->h * (d->fmt == MD_FMT_ABGR ? 4 : 3) / (d->fmt == MD_FMT_ABGR ? 1 : 2);
     if (d->out[slot].cap < need) { free(d->out[slot].frm); d->out[slot].frm = malloc(need); d->out[slot].cap = need; }
@@ -689,15 +743,21 @@ HLE_FORCE("_ZN5movie7Decoder9ConfigureEPNS_9MediaDataE", "movie decoder configur
         return 0;
     }
     d->cs_known = 0;   // PEANUTS(upstream-candidate): a new stream declares its own colour space (md_colorspace)
+    int fps = 0;
+    if (md && (!G.find_i32(md, "frame-rate", &fps) || fps <= 0)) fps = 0;
+    atomic_store_explicit(&d->frame_rate, fps > 0 ? (1ull << 32) | (unsigned)fps : 0, memory_order_relaxed);
     if (d->type == MD_TYPE_AVC && md) {   // SPS / PPS: csd-0 / csd-1 (Annex B, as Android's MediaCodec takes them) or, from this SDK's MP4 demuxer (Super Mario Odyssey), "avcc" = the avcC box
         md_avc_open(d);
         void *b = NULL;
         for (int k = 0; k < 2; k++) { char key[8]; snprintf(key, sizeof key, "csd-%d", k); if (G.find_buf(md, key, &b) && b && G.data(b) && G.size(b)) mavc_param_sets(d->avc, G.data(b), G.size(b)); }
         if (G.find_buf(md, "avcc", &b) && b && G.data(b) && G.size(b)) mavc_avcc(d->avc, G.data(b), G.size(b));
+        md_rate_from_sps(d);
     }
     int w = 0, h = 0; if (md) { G.find_i32(md, "width", &w); G.find_i32(md, "height", &h); }
     dm_host_mutex_lock(&d->mu); if (w > 0 && h > 0 && !d->fmt_sent) { d->w = w; d->h = h; } pthread_mutex_unlock(&d->mu);
-    MD_TRACE(d, 0, "Configure: MediaData width %d height %d", w, h);
+    uint64_t rate = atomic_load_explicit(&d->frame_rate, memory_order_relaxed);
+    MD_TRACE(d, 0, "Configure: MediaData width %d height %d frame-rate %u (%s)", w, h, (unsigned)rate,
+             (rate >> 32) == 1 ? "from Configure" : (rate >> 32) == 2 ? "from SPS" : "unknown");
     return 0;
 }
 HLE_FORCE("_ZN5movie7Decoder20RegisterClientEventsEPNS_13DecoderEventsE", "movie decoder: register client events", int, h_movie_RegEv, void **self, void **ev) {
@@ -719,6 +779,7 @@ HLE_FORCE("_ZN5movie7Decoder5StartEv", "movie decoder start: all inputs empty, n
 static void md_reset(mdec_t *d, int close) {
     dm_host_lock(&d->dmu);   // wait for the packet being decoded
     if (close) md_job(d, MDJ_CLOSE);
+    if (close) atomic_store_explicit(&d->frame_rate, 0, memory_order_relaxed);
     if (d->avc) mavc_drop(d->avc);   // H.264 pictures waiting for their turn belong to the old position
     dm_host_mutex_lock(&d->mu);
     // Every input goes back to the free list, as with MediaCodec, but one the client holds may still be sent: Big Brain Academy: Brain vs. Brain's event thread acquires inputs while its
@@ -854,8 +915,11 @@ static int md_colorspace(const mdec_t *d) {
 }
 static void md_format(mdec_t *d, void *md) {
     if (MD_AUDIO(d)) { G.set_i32(md, "channel-count", d->ch > 0 ? d->ch : 2); G.set_i32(md, "sample-rate", d->rate > 0 ? d->rate : 48000); return; }
+    md_trace_output_format(md);
     int w, h, stride, slice; md_dims(d, &w, &h, &stride, &slice);
     G.set_i32(md, "width", w); G.set_i32(md, "height", h);
+    int fps = (int)(uint32_t)atomic_load_explicit(&d->frame_rate, memory_order_relaxed);
+    if (fps > 0) G.set_i32(md, "frame-rate", fps);
     G.set_rect(md, "crop", 0, 0, w - 1, h - 1);
     G.set_i32(md, "stride", stride); G.set_i32(md, "slice-height", slice);
     G.set_i32(md, "nv12-y-stride", stride); G.set_i32(md, "nv12-y-offset", 0); G.set_i32(md, "nv12-uv-offset", stride * slice);
@@ -982,6 +1046,14 @@ HLE_FORCE("_ZN5movie7Decoder15GetOutputBufferEiPNS_6BufferE", "movie decoder: ge
     if (d->out[i].pic && d->out[i].frm) memcpy(p, d->out[i].frm, need);
     else { memset(p, 16, (size_t)stride * slice); memset(p + (size_t)stride * slice, 128, need - (size_t)stride * slice); }
     G.set_range(buf, 0, (int)need);
+    // Trace only the first four output calls and powers of two; never dump game pixels.
+    unsigned long probe_n = d->ncall[12] + 1;
+    if (d->fmt == MD_FMT_NV12 && md_trace_all() && (probe_n <= 4 || !(probe_n & (probe_n - 1)))) {
+        md_nv12_ranges ranges;
+        if (md_probe_nv12(p, need, w, h, stride, slice, &ranges))
+            LOG("[movie] NV12 probe decoder %p output %d call %lu: Y %u..%u U %u..%u V %u..%u, stride %d slice %d, buffer %p bytes %zu UV offset %zu", (void *)d, i, probe_n,
+                ranges.lo[0], ranges.hi[0], ranges.lo[1], ranges.hi[1], ranges.lo[2], ranges.hi[2], stride, slice, (void *)p, need, (size_t)stride * slice);
+    }
     MD_TRACE(d, 12, "GetOutputBuffer index %d → %zu bytes%s", i, need, d->out[i].pic ? "" : " (black frame)");
     return 0;
 }

@@ -26,11 +26,11 @@ static void *data(const void *p) { return (void *)((const buffer *)p)->data; }
 static size_t capacity(const void *p) { (void)p; return 384; }
 static void range(void *p, int off, int size) { ((buffer *)p)->off = off; ((buffer *)p)->size = size; }
 
-struct mavc { int64_t time[64]; int n, delayed; };
+struct mavc { int64_t time[64]; int n, delayed, fps; };
 mavc *mavc_new(void) { return calloc(1, sizeof(mavc)); }
 void mavc_free(mavc *a) { free(a); }
-void mavc_param_sets(mavc *a, const uint8_t *p, size_t n) { (void)a; (void)p; (void)n; }
-void mavc_avcc(mavc *a, const uint8_t *p, size_t n) { (void)a; (void)p; (void)n; }
+void mavc_param_sets(mavc *a, const uint8_t *p, size_t n) { assert(n == 1); a->fps = p[0]; }
+void mavc_avcc(mavc *a, const uint8_t *p, size_t n) { mavc_param_sets(a, p, n); }
 void mavc_set_rgba(mavc *a) { (void)a; }
 int mavc_decode(mavc *a, const uint8_t *p, int n, int64_t pts) {
     assert(n == 1 && a->n < 64); if (p[0]) a->time[a->n++] = pts; return 0;
@@ -41,6 +41,7 @@ int mavc_take(mavc *a, int flush, uint8_t *dst, int w, int h, int64_t *pts) {
     memset(dst, 23, (size_t)w * h * 3 / 2); return 1;
 }
 int mavc_queued(const mavc *a) { return a->n; }
+int mavc_frame_rate(const mavc *a) { return a ? a->fps : 0; }
 void mavc_drop(mavc *a) { a->n = 0; }
 int mavc_colour(const mavc *a, int *bt709, int *full) { (void)a; (void)bt709; (void)full; return 0; }
 maac *maac_new(int *r, int *c, const uint8_t *p, int n) { (void)r; (void)c; (void)p; (void)n; abort(); }
@@ -179,6 +180,70 @@ static void vpx_video(int type) {
     int i = take(&d, 4567, 1, 0); assert(d.out[i].frm[0] >= 80 && d.out[i].frm[0] <= 83);
     release(&d, i); send(&d, 0, 0, 4); release(&d, take(&d, 4567, 0, 4)); finish(&d);
 }
+// Run the real Configure and both format entry points, before any decoded image.
+// The fake backend supplies only its parsed-SPS result; SPS parsing itself is in
+// t_movie_rate, and the existing EOS/ownership cases still use this same worker.
+typedef struct { int fps, have_fps, fps_reads, fps_writes, w, h, ch, rate; buffer *csd, *avcc; } format;
+static int find_i32(const void *p, const char *k, int *v) {
+    format *f = (format *)p;
+    if (!strcmp(k, "frame-rate")) { f->fps_reads++; *v = f->fps; return f->have_fps; }
+    if (!strcmp(k, "width")) { *v = f->w; return 1; }
+    if (!strcmp(k, "height")) { *v = f->h; return 1; }
+    if (!strcmp(k, "channel-count")) { *v = f->ch; return 1; }
+    if (!strcmp(k, "sample-rate")) { *v = f->rate; return 1; }
+    return 0;
+}
+static void set_i32(void *p, const char *k, int v) {
+    format *f = p;
+    if (!strcmp(k, "frame-rate")) { f->have_fps = 1; f->fps = v; f->fps_writes++; }
+    if (!strcmp(k, "channel-count")) f->ch = v;
+    if (!strcmp(k, "sample-rate")) f->rate = v;
+}
+static void set_rect(void *p, const char *k, int l, int t, int r, int b) { (void)p; (void)k; (void)l; (void)t; (void)r; (void)b; }
+static int find_buf(const void *p, const char *k, void **out) {
+    const format *f = p; *out = !strcmp(k, "csd-0") ? f->csd : !strcmp(k, "avcc") ? f->avcc : NULL; return *out != NULL;
+}
+static size_t buf_size(const void *p) { return (size_t)((const buffer *)p)->size; }
+static void check_rate(mdec_t *d, int fps) {
+    void *self[2] = {NULL, d}; format out = {0};
+    assert(!h_movie_OutFmt(self, &out));
+    assert(out.have_fps == (fps > 0) && out.fps == fps && out.fps_writes == (fps > 0));
+    out = (format){0}; assert(!h_movie_BufFmt(self, 0, &out));
+    assert(out.have_fps == (fps > 0) && out.fps == fps && out.fps_writes == (fps > 0));
+}
+static void video_metadata(void) {
+    G.find_i32 = find_i32; G.set_i32 = set_i32; G.set_rect = set_rect; G.find_buf = find_buf; G.size = buf_size;
+    mdec_t d; init(&d, 2); d.fmt_sent = 0; void *self[2] = {NULL, &d};
+    buffer csd = {.data = {24}, .size = 1};
+    format in = {.have_fps = 1, .fps = 25, .w = 16, .h = 16, .csd = &csd};
+    assert(!h_movie_Configure(self, &in) && in.fps_reads == 1); check_rate(&d, 25); // metadata wins over SPS
+    send(&d, 1, 1000, 0); release(&d, take(&d, 1000, 1, 0)); check_rate(&d, 25);
+    md_reset(&d, 0); check_rate(&d, 25); // seek retains the same stream's metadata
+    md_reset(&d, 1); check_rate(&d, 0); // Stop/Reset cannot leak the previous rate
+    in = (format){.fps = 99, .w = 16, .h = 16}; // failed lookup may leave garbage in the caller's output
+    assert(!h_movie_Configure(self, &in)); check_rate(&d, 0); // never a default 30
+    for (int invalid = -1; invalid <= 0; invalid++) {
+        in = (format){.have_fps = 1, .fps = invalid, .csd = &csd};
+        assert(!h_movie_Configure(self, &in)); check_rate(&d, 24); // Configure's CSD, before decoding
+    }
+    in = (format){.avcc = &csd}; csd.data[0] = 50;
+    assert(!h_movie_Configure(self, &in)); check_rate(&d, 50); // avcC path
+    d.avc->fps = 60; send(&d, 1, 2000, 0); release(&d, take(&d, 2000, 1, 0)); check_rate(&d, 60); // in-band SPS update
+    d.avc->fps = 0; send(&d, 1, 3000, 0); release(&d, take(&d, 3000, 1, 0)); check_rate(&d, 0); // unknown timing stays absent
+    for (int type = MD_TYPE_VP8; type <= MD_TYPE_VP9; type++) {
+        d.type = type; in = (format){.have_fps = 1, .fps = 50};
+        assert(!h_movie_Configure(self, &in) && in.fps_reads == 1); check_rate(&d, 50);
+        in = (format){0}; assert(!h_movie_Configure(self, &in)); check_rate(&d, 0);
+    }
+    for (int type = MD_TYPE_AAC; type <= MD_TYPE_VORBIS; type++) {
+        d.type = type; in = (format){.have_fps = 1, .fps = 60, .ch = 2, .rate = 44100};
+        assert(!h_movie_Configure(self, &in) && !in.fps_reads);
+        format out = {0}; assert(!h_movie_OutFmt(self, &out));
+        assert(!out.have_fps && out.ch == 2 && out.rate == 44100);
+    }
+    finish(&d);
+    puts("movie metadata: Configure precedence, CSD/avcC, in-band SPS, unknown rate, seek/reset, VP8/VP9 and audio passed");
+}
 int main(void) {
     G.data = data; G.cap = capacity; G.set_range = range;
     for (int slots = 1; slots <= 16; slots *= 2)
@@ -186,5 +251,6 @@ int main(void) {
             for (int data = 0; data <= 1; data++) terminal(slots, delayed, data);
     negative_time(); seek_time(); zero_times(); consecutive_players(); audio_unchanged();
     vpx_video(MD_TYPE_VP8); vpx_video(MD_TYPE_VP9);
+    video_metadata();
     puts("movie EOS: passed 20 drain/reset cases, invalid PTS, seek, two players, 16 held slots, VP8/VP9 and audio");
 }
