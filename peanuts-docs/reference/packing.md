@@ -546,3 +546,29 @@ resumed outputs. `test_crash4_prepare.py` covers archive-only paks, mixed inline
 sources and unknown formats. The dedicated Experimental workflow verifies its
 selected catalog entry, runtime profile and complete bundled tables/tools inside
 the signed APK before upload. Device Prepare and gameplay require separate tests.
+
+
+## A resumed job still targets another app's private pack
+
+A shared game work folder can contain a job created by a different APK package.
+Its saved `pack` path may still name that app's `Android/data/<package>/files/packs`
+folder. Android 12 refuses the finishing step's attempt to update converted-code
+metadata there, even when the split and all shader translation have completed.
+
+Before recovery or output checks, the service retargets an app-owned, non-adopted
+job whose destination has that exact foreign-app pack layout. It uses the current
+app's configured destination, persists it, and marks only rewrite and pack pending.
+It never copies, deletes or changes the other app's folder. Custom/shared pack
+paths, current-package paths, adopted packs and unrelated title paths keep their
+existing behavior.
+
+The shared work folder's completed split, translated library, progress and shader
+identity stamps are retained. If an explicit shader-cache path also points into
+the former private pack, output validation uses the local work library instead;
+a missing library still triggers the ordinary missing-output recovery. This does
+not grant access to another app's private storage. Converted code inaccessible in
+that storage must be regenerated in the new destination.
+
+`test_job_pack_paths.py` executes the production retargeting and missing-output
+methods on the JVM, checking completed shader retention, missing-library recovery,
+private-cache fallback, idempotence and unchanged custom/current/adopted jobs.
