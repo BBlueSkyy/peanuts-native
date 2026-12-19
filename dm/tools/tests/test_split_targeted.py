@@ -235,6 +235,58 @@ class Targeted(unittest.TestCase):
                 self.assertEqual(set(actual), {key})
                 self.assertEqual(actual[key][0], expected)
 
+    def test_archive_duplicates_keep_the_observed_profile_source(self):
+        ctl, code = vs(10)
+        key = ss.skey(ctl, code)
+        path = self.prof / 'shader_map.tsv'
+        first = '/ue_shaders/ShaderArchive-Global-GLSL_SWITCH.ushaderbytecode#UE0'
+        last = '/ue_shaders/ShaderArchive-Lava-GLSL_SWITCH.ushaderbytecode#UE18'
+        copies = [(first, 'vs', ctl, code), (last, 'vs', ctl, code)]
+        for source, expected in [(last, last), (first, first), (last + 'missing', first)]:
+            with self.subTest(source=source):
+                path.write_text(f'vs_game.bin\t0\tvertex\t{key}\t{source}\n')
+                with mock.patch.object(ss.GAME, 'table', return_value=str(path)):
+                    actual = ss.main_entries(copies)
+                self.assertEqual(actual[key][0], expected)
+                self.assertEqual(actual[key][2:4], (ctl, code))
+
+    def test_unreal_duplicate_archives_targeted_full_and_resume_agree(self):
+        # The profile was produced by the older last-copy deduplicator.
+        # Every unique stage must survive; source, package index and bytes stay fixed.
+        shutil.rmtree(self.rom); self.rom.mkdir()
+        archives = self.tmp / 'ue_shaders'; archives.mkdir()
+        def archive(records):
+            data, entries = bytearray(), bytearray()
+            for tag, (ctl, code), frequency in records:
+                raw = b'LSLG' + tag + bytes(8) + struct.pack('<I', len(code)) + code + struct.pack('<I', len(ctl)) + ctl
+                entries += struct.pack('<QIIB', len(data), len(raw), len(raw), frequency)
+                data += raw
+            n = len(records)
+            return struct.pack('<III', 2, 0, n) + bytes(20 * n) + struct.pack('<II', 0, n) + entries + struct.pack('<II', 0, 0) + data
+        for name, records in [('Global', [(b'SV', vs(10), 0), (b'SP', ps(10), 3)]),
+                              ('Lava', [(b'SV', vs(10), 0), (b'SV', vs(11), 0), (b'SP', ps(10), 3), (b'SV', vs(10), 0)])]:
+            (archives / f'ShaderArchive-{name}-GLSL_SWITCH.ushaderbytecode').write_bytes(archive(records))
+        # Preserve the old full split's actual occurrence choice, as Crash 4's profile does.
+        env = dict(os.environ, DM_GAME=GAME, DM_GAMES_DIR=str(self.tmp / 'profiles'), J='1', DM_SPLIT_STREAM='0')
+        script = "import shader_split as s; s.main_entries=s.last_entries; s.main()"
+        out = self.tmp / 'old'
+        env['PYTHONPATH'] = str(REPO / 'dm/gfx/tools')
+        r = subprocess.run([sys.executable, '-c', script, self.rom, self.main, out / 'pkg', *[out / t for t in TABLES]], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.profile_from(out)
+        full, _ = self.split('ue-full', False)
+        self.same(out, full)
+        resume = self.tmp / 'ue-resume'
+        targeted, said = self.split('ue-targeted', True, resume)
+        self.assertIn("its tables are the profile's, byte for byte", said)
+        self.assertNotIn('every file is scanned', said)
+        self.same(full, targeted)
+        resumed, said = self.split('ue-resumed', True, resume)
+        self.assertNotIn('every file is scanned', said)
+        self.same(targeted, resumed)
+        rows = [ln for ln in (full / 'shader_map.tsv').read_text().splitlines() if '.bin\t' in ln]
+        self.assertEqual(len(rows), 3)
+
     def test_older_comment_lines_still_take_the_targeted_scan(self):   # Orbitals Deluxe Edition: its map's first line named the title ID; the split now writes the game's name
         full, _ = self.split('full', False); self.profile_from(full)
         m = self.prof / 'shader_map.tsv'

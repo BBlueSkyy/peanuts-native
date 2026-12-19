@@ -789,6 +789,10 @@ public final class PackService extends Service {
                 }
                 j.tryAnyway(false);
             }
+            if (j.rehomePack(getPackageName(), () -> AppStorage.pack(this, j.titleId()))) {
+                stepLog(j, "the shared job belonged to another app: using this app's pack folder and keeping completed shader work");
+                save(j, true);   // commit the new destination before recovery, output checks or any tool can run
+            }
             dropOtherSplitScans(j);
             boolean recovered = recoverFullScan(j);   // PEANUTS: validate completed shaders before any restart can discard their work
             if (stopReason != null || autoReason != null) { j.state("paused", stopReason != null ? stopReason : autoReason, null); save(j, true); return; }

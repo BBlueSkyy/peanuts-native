@@ -521,3 +521,54 @@
 - **Fix:** both write with a `FileOutputStream`, which an interrupt does not stop. The file is written beside itself and moved into place as before, and the interrupt stays set for the worker's loop.
 - **Check:** on an emulator with the fake pack engine, Stop 1 to 3 s into a build: before, the two errors, `running` and the restart that built again; after, the queue `stopped`, the history "stopped, cancelled", and nothing builds after a restart. Pause and Resume and a build that ends ready write both files. `BuildQueueJvmTest`/`BuildHistoryJvmTest` `interrupted()`, `peanuts/tests/test_build_queue.py` `test_written_after_a_stop`. Not run on a device.
 - **Found on:** the 0.1.11 test build on an AYN Thor (Tomodachi Life, Stop and Pause in the shader step); the same code is in 0.1.10. Applies to every game.
+
+
+## Decoded Unreal archives falling back to raw pak scans
+
+The split's initial input combines executable shaders, GLSLC captures and decoded
+Unreal archives. Checked deduplication must retain an occurrence registered in the
+profile only when that key, stage and exact source were actually found. Restricting
+this choice to executable labels makes identical archive duplicates move source
+labels, groups or package indices relative to an older last-copy profile. The
+resulting table mismatch can force a redundant full scan and decoder fallback.
+
+Archive-only Unreal paks belong to the decoded-archive reader, so the file-job
+planner claims them even when they generate no inline jobs. The raw-file scanner
+must not load those enclosing paks again. Mixed inline/shared paks still produce
+all inline jobs; unknown file formats remain available to other readers. Decoded
+archives are mapped read-only, and initial executable/duplicate lists are released
+before scanning the file jobs. Existing decoded-archive stamps and validated
+payloads remain reusable; changed scan metadata still obeys source-digest checks.
+
+The synthetic duplicate-archive fixture in `test_split_targeted.py` compares the
+old last-copy profile's four tables and package bytes with full, targeted and
+resumed outputs. `test_crash4_prepare.py` covers archive-only paks, mixed inline
+sources and unknown formats. The dedicated Experimental workflow verifies its
+selected catalog entry, runtime profile and complete bundled tables/tools inside
+the signed APK before upload. Device Prepare and gameplay require separate tests.
+
+
+## A resumed job still targets another app's private pack
+
+A shared game work folder can contain a job created by a different APK package.
+Its saved `pack` path may still name that app's `Android/data/<package>/files/packs`
+folder. Android 12 refuses the finishing step's attempt to update converted-code
+metadata there, even when the split and all shader translation have completed.
+
+Before recovery or output checks, the service retargets an app-owned, non-adopted
+job whose destination has that exact foreign-app pack layout. It uses the current
+app's configured destination, persists it, and marks only rewrite and pack pending.
+It never copies, deletes or changes the other app's folder. Custom/shared pack
+paths, current-package paths, adopted packs and unrelated title paths keep their
+existing behavior.
+
+The shared work folder's completed split, translated library, progress and shader
+identity stamps are retained. If an explicit shader-cache path also points into
+the former private pack, output validation uses the local work library instead;
+a missing library still triggers the ordinary missing-output recovery. This does
+not grant access to another app's private storage. Converted code inaccessible in
+that storage must be regenerated in the new destination.
+
+`test_job_pack_paths.py` executes the production retargeting and missing-output
+methods on the JVM, checking completed shader retention, missing-library recovery,
+private-cache fallback, idempotence and unchanged custom/current/adopted jobs.

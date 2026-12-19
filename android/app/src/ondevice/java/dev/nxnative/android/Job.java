@@ -302,6 +302,20 @@ final class Job {
             throw new IllegalStateException(e);
         }
     }
+    /** A shared work folder can outlive its originating app. Retarget only an owned foreign-app pack; keep the split and translated library. */
+    synchronized boolean rehomePack(String packageName, java.util.function.Supplier<File> destination) throws JSONException {
+        if (!ownsPack() || !JobPackPaths.foreignAppPack(pack(), packageName, titleId())) return false;
+        File previous = pack(), target = destination.get();
+        if (previous.equals(target) || JobPackPaths.foreignAppPack(target, packageName, titleId()))
+            throw new IllegalArgumentException("the build destination is another app's private pack folder");
+        boolean foreignShaders = shaderCache().getAbsoluteFile().toPath().normalize().startsWith(previous.getAbsoluteFile().toPath().normalize());
+        pack(target);
+        if (foreignShaders) o.remove("shader_cache");   // dropMissing checks the local library before deciding whether any translation is needed
+        for (String s : new String[] {"rewrite", "pack"})
+            o.getJSONObject("steps").put(s, new JSONObject().put("state", "pending").put("done", 0).put("total", 0).put("stage", ""));
+        return true;
+    }
+
     File dir() { return file.getParentFile(); }
     /** The pack folder this job took over as it was (Job.adopt), "" when the job makes its own */
     synchronized String adopted() { return o.optString("adopted", ""); }
