@@ -1,0 +1,36 @@
+{
+  "title_id": "01001C700873E000",
+  "source": "user-provided GOD_EATER_3_Extracao.zip; no proprietary binaries published",
+  "versions": {
+    "v0": {
+      "display": "1.0.0",
+      "main": "3887159ca9306230fcd177d9dd6a35e8",
+      "subsdk0": "16577266bb9797abf6029f85025f6d35",
+      "sdk": "184751379007f9c50fc96ba4d26a5dca",
+      "nso_segment_sha256_validated": 9,
+      "npdm_flags": "0x07",
+      "sys_resource": 0,
+      "module_min_virtual_bytes": 195129344,
+      "embedded_bnsh_records": 1759,
+      "byte_distinct_bnsh_records": 1756
+    },
+    "v720896": {
+      "display": "2.5.1",
+      "main": "c0f144f5139f542ef1aedc8cdfe34251",
+      "subsdk0": "16577266bb9797abf6029f85025f6d35",
+      "sdk": "184751379007f9c50fc96ba4d26a5dca",
+      "nso_segment_sha256_validated": 9,
+      "npdm_flags": "0x07",
+      "sys_resource": 0,
+      "module_min_virtual_bytes": 196673536,
+      "embedded_bnsh_records": 1759,
+      "byte_distinct_bnsh_records": 1756
+    }
+  },
+  "bnsh_byte_digest_overlap": {
+    "both": 986,
+    "base_only": 770,
+    "update_only": 770
+  },
+  "shader_translation": "not attempted; PK files not provided"
+}
