@@ -95,7 +95,7 @@ The shader chain, Vulkan ABI and translator are unchanged (`077302b21a05`,
 `shader_audit.json`. The registry, bounded decoder, profile coverage and targeted
 scan regression tests pass; other games' profiles and renderer code are unchanged.
 
-## Experimental APK and open validation
+## Open
 
 The branch push requests one Android 12 Experimental APK with the permanent
 signer, original controls, existing save paths and both asynchronous pipeline
