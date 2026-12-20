@@ -1,0 +1,71 @@
+{
+  "title_id": "01001C700873E000",
+  "update": "v720896",
+  "source": "user-supplied GOD_EATER_3_Shader_Manifest.zip; full PKH traversal via BKTR",
+  "zip_sha256": "ed2d77291ebb9b7f31ff2b4fba22afb4c7c1f6a604b3f813aaf9232fb68cb2fe",
+  "zip_integrity": "passed; no bad members",
+  "archives": {
+    "archive_patch10": {
+      "pkh_entries": 23310,
+      "kpky_prefixes": 446,
+      "valid_six_bnsh_groups": 111,
+      "valid_bnsh_slots": 666,
+      "stage_slots": {
+        "vertex": 333,
+        "pixel": 333
+      },
+      "distinct_bnsh_byte_digests": 539,
+      "unrecognized_layout": 335,
+      "oversize": 0
+    },
+    "archive00": {
+      "pkh_entries": 42175,
+      "kpky_prefixes": 1188,
+      "valid_six_bnsh_groups": 392,
+      "valid_bnsh_slots": 2352,
+      "stage_slots": {
+        "vertex": 1176,
+        "pixel": 1176
+      },
+      "distinct_bnsh_byte_digests": 1788,
+      "unrecognized_layout": 796,
+      "oversize": 0
+    },
+    "archive01": {
+      "pkh_entries": 23370,
+      "kpky_prefixes": 1112,
+      "valid_six_bnsh_groups": 0,
+      "valid_bnsh_slots": 0,
+      "stage_slots": {},
+      "distinct_bnsh_byte_digests": 0,
+      "unrecognized_layout": 1111,
+      "oversize": 1
+    }
+  },
+  "totals": {
+    "pkh_entries": 88855,
+    "kpky_prefixes": 2746,
+    "valid_six_bnsh_groups": 503,
+    "valid_bnsh_slots": 3018,
+    "vertex_slots": 1509,
+    "pixel_slots": 1509,
+    "unique_bnsh_byte_digests_all_archives": 2326,
+    "unique_vertex_pixel_byte_digest_pairs": 1307,
+    "unrecognized_layout": 2242,
+    "oversize": 1,
+    "shared_bnsh_byte_digests_between_patch10_and_archive00": 1
+  },
+  "samples_verified": [
+    "samples/archive_patch10_041edf45_367.bin",
+    "samples/archive_patch10_056f3085_489.bin",
+    "samples/archive00_0038576d_32.bin",
+    "samples/archive00_00eba06a_132.bin"
+  ],
+  "limitations": [
+    "Only the six-slot KPKy variant has been decoded; KPKy may contain different asset types or shader arrangements.",
+    "Unrecognized layout is not a proven missing shader or defective archive.",
+    "Archive01 has zero proven six-slot BNSH groups, not evidence of no shaders.",
+    "SHA-256 hashes compare full BNSH bytes; not equivalent to runtime NVN code hashes.",
+    "No shader translation, complete shader map, Vulkan validation, Prepare or Android APK has been performed."
+  ]
+}
