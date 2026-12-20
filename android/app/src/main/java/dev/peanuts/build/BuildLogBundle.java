@@ -286,6 +286,24 @@ public final class BuildLogBundle {
             raw += b.length;
         }
 
+        /** The shader diagnostic's own small zip (ShaderDiagRun.ZIP), added whole and uncut as shader-diag/<name>; refused when it is not that file or is over ShaderDiag.MAX_ZIP */
+        public boolean diag(File f) {
+            if (f == null || !f.isFile() || !f.getName().equals(ShaderDiagRun.ZIP) || f.length() > ShaderDiag.MAX_ZIP) return false;
+            try {
+                byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
+                if (raw + b.length > total) { left.add("shader-diag/" + f.getName() + " (" + size(b.length) + "): the bundle was full"); return false; }
+                z.putNextEntry(entry("shader-diag/" + f.getName(), f.lastModified()));
+                z.write(b);
+                z.closeEntry();
+                files++;
+                raw += b.length;
+                return true;
+            } catch (IOException | RuntimeException e) {
+                unreadable.add("shader-diag/" + f.getName() + ": " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+                return false;
+            }
+        }
+
         /** A file, as it is now (its length when opened) and cut when long; false when it was not added (left out, not allowed, unreadable: said in the lists) */
         public boolean file(String path, File f) {
             if (f == null || !f.isFile()) return false;

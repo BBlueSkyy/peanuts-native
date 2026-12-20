@@ -13,6 +13,11 @@ public final class Native {
     public static native int extractHtml(String out, String base, String update, String titleId, long version, String page);
     public static native byte[] readRomfsFile(String spec, String relPath, int maxBytes); // direct NSP/XCI: one-shot read for RomfsCheck
     public static native int    firmwareFonts(String firmwareDir, String outDir);     // writes <outDir>/standard.ttf and nintendo_ext.ttf
+    // Ranged direct RomFS reads over base + update (BKTR applied), for the shader diagnostic: one handle, bounded reads, nothing copied
+    public static native long     romfsOpen(String spec);                                // "nsp:<base>|<update>"; 0 on failure (lastError)
+    public static native void     romfsClose(long handle);
+    public static native String[] romfsFiles(long handle, String suffix);                // "path\tindex\tsize" of every file ending in suffix (at most 4096)
+    public static native byte[]   romfsRead(long handle, long index, long off, int len); // at most 8 MiB; null on failure
     public static native String lastError();
     public static native void   setThreads(int n);                                   // worker threads for writeNup (0 = online CPUs capped at 6)
     public static native void   cancel(boolean on);                                  // Stop: a running writeNup returns -1 within a second; false before an import starts

@@ -107,9 +107,12 @@ public final class BuildLogShare {
         File logDir = dir(c);
         File log = BuildLog.file(logDir, t), older = BuildLog.older(logDir, t);
         List<String> where = new ArrayList<>();
-        List<BuildLogBundle.Job> jobs = BuildLogBundle.jobs(t, workDirs(c, t, where), jobFiles(c));
+        List<File> works = workDirs(c, t, where);
+        List<BuildLogBundle.Job> jobs = BuildLogBundle.jobs(t, works, jobFiles(c));
+        File diag = null;   // the shader diagnostic's zip (ShaderDiagRun), the newest of the work folders'
+        for (File w : works) { File d = new File(w, ShaderDiagRun.ZIP); if (d.isFile() && (diag == null || d.lastModified() > diag.lastModified())) diag = d; }
         for (BuildLogBundle.Job j : jobs) if (j.mods) m.modJobs++; else m.jobs++;
-        m.anything = log.isFile() || older.isFile() || !jobs.isEmpty();
+        m.anything = log.isFile() || older.isFile() || !jobs.isEmpty() || diag != null;
         m.name = name != null && !name.isEmpty() ? name : nameOf(jobs, log, t);
         if (!m.anything) return m;
         File out = new File(outDir, BuildLogBundle.zipName(t, now));
@@ -130,6 +133,7 @@ public final class BuildLogShare {
                     for (File f : logs) z.file(p + "logs/" + f.getName(), f);
                 }
             }
+            if (diag != null) z.diag(diag);
             String lc = logcat();
             z.text("logcat.txt", lc);
             List<String> exits = new ArrayList<>();

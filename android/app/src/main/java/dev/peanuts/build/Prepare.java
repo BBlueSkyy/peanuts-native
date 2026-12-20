@@ -54,6 +54,8 @@ final class Prepare {
     private static final String[] STEPS = {"identify", "rewrite", "split", "shaders", "pack"};
     private static final String[] STEP_TEXT = {"Checking the game files", "Converting the game's code", "Finding the shaders", "Making shaders for this phone", "Finishing up"};
     /** What to do after a stop with no known cause (PrepareText.RETRY_SHARE's words) */
+    private static final String DIAG_NEXT = " This game is still being brought up, so nothing else is built for it yet. "
+            + "Open the game's Build log and tap Share to send the small diagnostic zip it holds (no keys, game files or saves).";
     static final String RETRY_SHARE = "Tap Retry. If it stops again, share the build log with a bug report.";
     /** Where a build with mods is started again (it has no card of its own) */
     private static final String MODS_AGAIN = "Try again from the game's Mods section: hold the cover, then open the Game tab.";
@@ -122,6 +124,31 @@ final class Prepare {
         }
     }
 
+    /** The diagnostic's step: runs (or finds the fresh zip of) ShaderDiagRun and returns the failure that ends the build with its words; a failure to run says why instead */
+    private BuildListener.Failure diagnostic(File dumpR, String id, Progress p) {
+        try {
+            File work = Upstream.workOf(dumpR, id);
+            BuildLogShare.remember(c, id, work);
+            if (ShaderDiagRun.fresh(work, dumpR)) {
+                log("shader diagnostic: " + new File(work, ShaderDiagRun.ZIP).length() + " bytes already made for these game files");
+                return new BuildListener.Failure("The shader diagnostic of these game files is ready." + DIAG_NEXT, BuildListener.OTHER);
+            }
+            log("shader diagnostic: reading the game's .pk/.pkh archives selectively (at most " + ShaderDiag.MAX_ENTRY + " bytes an entry, " + ShaderDiag.MAX_SAMPLE + " a sample)");
+            p.on(percent.percent(), "Reading the game's shader archives");
+            long t0 = SystemClock.elapsedRealtime();
+            ShaderDiag.Result res = ShaderDiagRun.run(c, dumpR, work, id, (pct, detail) -> {
+                p.on(percent.percent(), "Reading the game's shader archives: " + detail);
+                return !cancelled && !Thread.currentThread().isInterrupted();
+            });
+            log("shader diagnostic: " + res.line() + "; " + res.zip.length() + " bytes in " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s");
+            return new BuildListener.Failure("The shader diagnostic is ready (" + res.line() + ")." + DIAG_NEXT, BuildListener.OTHER);
+        } catch (IOException | ReflectiveOperationException | RuntimeException e) {
+            log("shader diagnostic: " + e);
+            String m = e.getMessage() == null ? e.toString() : e.getMessage();
+            return new BuildListener.Failure(cancelled ? "Build cancelled." : "The shader diagnostic stopped: " + m + "\n" + RETRY_SHARE, cancelled ? BuildListener.CANCELLED : BuildListener.OTHER);
+        }
+    }
+
     private File run0(File dump, String titleId, File destination, boolean consent, Progress p) throws IOException, ReflectiveOperationException {
         p.on(percent.hold(SystemClock.elapsedRealtime()), STEP_TEXT[0]);
         // 1. a job already there for this dump?
@@ -183,6 +210,9 @@ final class Prepare {
         File dumpR = (File) Upstream.get(r, "dump");
         long version = ((Number) Upstream.get(r, "version")).longValue();
         Object moduleIds = Upstream.get(r, "buildIds");
+        // The shader diagnostic of a game still being brought up (ShaderDiagRun): its .pk/.pkh archives are read selectively from the base + update the player chose, a
+        // small zip is written to the work folder for Share build log, and this build ends there: no shader library can be made for such a game yet
+        if (ShaderDiagRun.wanted(Upstream.profileStatus(id), dumpR)) throw diagnostic(dumpR, id, p);
         // The module map is ordered by module name, not by discovery order.
         java.util.TreeMap<String, String> checkedIds = new java.util.TreeMap<>();
         if (moduleIds instanceof java.util.Map<?, ?>) for (java.util.Map.Entry<?, ?> e : ((java.util.Map<?, ?>) moduleIds).entrySet())
