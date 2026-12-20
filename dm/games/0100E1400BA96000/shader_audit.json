@@ -1,0 +1,56 @@
+{
+  "base_version": "v0 / 1.0.0",
+  "cache_keys": 13196,
+  "cache_sha256": "180e71fbfadf1f9b2a33da2b2180998f8a9151ad791fb909b581cd9dd2631708",
+  "cache_validated_modules": 17801,
+  "chain": "077302b21a05",
+  "combined_map_keys": 13260,
+  "combined_stages": {
+    "pixel": 5297,
+    "vertex": 7963
+  },
+  "device_run": {
+    "commit": "f974baecd8ad",
+    "device": "Moto G100, Android 12, Adreno 650",
+    "driver": "Turnip v26.3.0-R1-OneUI",
+    "fixed_build_tested": false,
+    "result": "boot and presents, black image; 20 missing shader keys"
+  },
+  "embedded_pack": {
+    "format": "KPKl v0, little endian, 16-byte alignment, aPLib blocks of 4096 bytes",
+    "members": 77,
+    "module": "main",
+    "offset": "0x18f72b0",
+    "pixel": 46,
+    "runtime_missing_matched": 20,
+    "unique_keys": 64,
+    "vertex": 18
+  },
+  "incremental": {
+    "dependency_hashes_identical": true,
+    "full_library_rebuilt": false,
+    "inputs": "20f631afd2df",
+    "necessary_old_pixel_dependencies_translated": [
+      "00d12f505953832e",
+      "03516629b58fd2ff"
+    ],
+    "new_keys_translated": 64,
+    "previous_keys_retained": 13196,
+    "translated_modules": 74
+  },
+  "legacy_entry_hashes_sha256": "25ef29a0ed4237f0cea958d8b98d41a6189007ccc427853c5588db7bf2dc4306",
+  "legacy_map_rows_sha256": "5a1d5ab0d041c7983b0708a1f7c348e5ac13a21a30209c46682a845c289ab75f",
+  "scope": "Available cache and all original ExeFS inspected. Complete installed NSP/RomFS is not accessible from this workspace. All 20 observed missing keys are recovered without new extraction.",
+  "table_sha256": {
+    "embedded_shaders.tsv": "d9df3d74f9fa6d19236d2fb78b1bade7489cb61c663be73a8dcb306ae99d27fb",
+    "pso_pairs.tsv": "f7ff7877621c87f2aad2cfbdd8d307f55c6b02161dd3e80adb19a3eb2f668d57",
+    "shader_facts.tsv": "f2ba7b14c9b0912d59d94603955272d90ab8f1b5b538d5f541340e5c62f089cb",
+    "shader_files.tsv": "ed7a5720463c55a82e3677d2fc30858c4a2f4e502c73d85235ef2501e9ec5980",
+    "shader_map.tsv": "d872924132bb0234a24afbca618036652600fe8fcbc1843e13602a4450f41b48",
+    "shader_pairs.tsv": "53eced8ad24ae4d32964c010f77269cf9bf9fe00b945de32e02237c53bf63da6",
+    "vk_delta.tsv": "ff94e355d2e1fc0a5740c79853bf237c264eab01c7f8da3854e151c65009bb7d"
+  },
+  "title_id": "0100E1400BA96000",
+  "translator_source": "d8620367e2650772",
+  "vk_chain": "05ab4fd9e776"
+}
