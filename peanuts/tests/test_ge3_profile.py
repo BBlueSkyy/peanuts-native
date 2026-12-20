@@ -73,6 +73,52 @@ class IndexReader(unittest.TestCase):
                 mod.decode_pkh(content, 12)
 
 
+
+class ShaderManifest(unittest.TestCase):
+    def test_synthetic_kpky_bounded_six_bnsh_stages(self):
+        script = ROOT / "peanuts/tests/ge3/ge3_shader_manifest_termux.py"
+        spec = importlib.util.spec_from_file_location("ge3_manifest", script)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        header = bytearray(64)
+        header[:4] = b"KPKy"
+        struct.pack_into("<I", header, 4, 6)
+        blob = header
+        for i in range(6):
+            struct.pack_into("<I", blob, 12 + 4*i, len(blob))
+            stage = bytearray(0xB00)
+            stage[:8] = b"BNSH\0\0\0\0"
+            stage[0x60:0x64] = b"grsc"
+            struct.pack_into("<I", stage, 0x1c, 0xA00)
+            stage[0x2b8:0x2bc] = m.CONTROL_MAGIC
+            struct.pack_into("<I", stage, 0x2b8 + 0x714, i % 2)
+            blob += stage
+        records = m.inspect_kpky(blob)
+        self.assertEqual([x["stage"] for x in records],
+                         ["vertex", "pixel"] * 3)
+        self.assertEqual(len(records), 6)
+        compressed = zlib.compress(blob)
+        class Reader:
+            def read_file(self, path, offset, size):
+                return compressed[offset:offset + size]
+        row = (0xBEEF, 0, 0, len(blob), len(compressed))
+        self.assertEqual(m.peek_magic(Reader(), "pk", row)[:4], b"KPKy")
+        self.assertEqual(m.read_packed(Reader(), "pk", row), blob)
+
+    def test_kpky_rejects_invalid_record_bounds(self):
+        script = ROOT / "peanuts/tests/ge3/ge3_shader_manifest_termux.py"
+        spec = importlib.util.spec_from_file_location("ge3_manifest", script)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        blob = bytearray(64)
+        blob[:4] = b"KPKy"
+        struct.pack_into("<I", blob, 4, 6)
+        for i in range(6):
+            struct.pack_into("<I", blob, 12 + i*4, 0x10000+i)
+        with self.assertRaises(ValueError):
+            m.inspect_kpky(blob)
+
+
 class ProfileEvidence(unittest.TestCase):
     def test_both_builds_and_bringup_state(self):
         rows = [line.split("\t") for line in (PROFILE/"game.tsv").read_text().splitlines()
