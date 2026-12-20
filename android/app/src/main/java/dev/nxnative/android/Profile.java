@@ -214,6 +214,7 @@ final class Profile {
         public final String implies; // env var of option implied by this option, or ""
         public final String needs;   // fixup marker required by this option (e.g. "TEST_MARKER"), or ""
         public final String patches; // exact-build literal code words, '~' between rows
+        public final String value;   // enabled option value, 0 or 1; legacy rows use 1
         public final String group;   // PEANUTS: the option_group it belongs to (one radio choice, at most one member on), or ""
 
         public Option(String env, String label, String description, boolean live, String implies, String needs) {
@@ -225,6 +226,12 @@ final class Profile {
         }
 
         public Option(String env, String label, String description, boolean live, String implies, String needs, String patches, String group) {   // PEANUTS: group
+            this(env, label, description, live, implies, needs, patches, group, "1");
+        }
+
+        public Option(String env, String label, String description, boolean live, String implies, String needs, String patches, String group, String value) {
+            if (!"0".equals(value) && !"1".equals(value)) throw new IllegalArgumentException("option value must be 0 or 1");
+            this.value = value;
             this.group = group != null ? group : "";
             this.env = env != null ? env : "";
             this.label = label != null ? label : "";
@@ -242,7 +249,7 @@ final class Profile {
         public boolean hasImplies() { return !implies.isEmpty(); }
         public boolean hasNeeds() { return !needs.isEmpty(); }
 
-        public String envLine() { return env + "=1"; }
+        public String envLine() { return env + "=" + value; }
 
         /** Whether this option's required fixup marker (if any) is present in the pack */
         public boolean isSupported(File packDir) {
@@ -255,17 +262,17 @@ final class Profile {
             Option that = (Option) o;
             return live == that.live && env.equals(that.env) && label.equals(that.label)
                     && description.equals(that.description) && implies.equals(that.implies)
-                    && needs.equals(that.needs) && patches.equals(that.patches) && group.equals(that.group);   // PEANUTS: group
+                    && needs.equals(that.needs) && patches.equals(that.patches) && group.equals(that.group) && value.equals(that.value);   // PEANUTS: group
         }
 
         @Override public int hashCode() {
-            return java.util.Objects.hash(env, label, description, live, implies, needs, patches, group);   // PEANUTS: group
+            return java.util.Objects.hash(env, label, description, live, implies, needs, patches, group, value);   // PEANUTS: group
         }
 
         @Override public String toString() {
             return env + "|" + label + "|" + description + "|" + (live ? "live" : "restart")
                     + (hasImplies() ? "|implies=" + implies : "") + (hasNeeds() ? "|needs=" + needs : "")
-                    + (patches.isEmpty() ? "" : "|patches=" + patches) + (group.isEmpty() ? "" : "|group=" + group);   // PEANUTS: group
+                    + (patches.isEmpty() ? "" : "|patches=" + patches) + (group.isEmpty() ? "" : "|group=" + group) + ("1".equals(value) ? "" : "|value=" + value);   // PEANUTS: group
         }
     }
 
@@ -311,7 +318,7 @@ final class Profile {
     // PEANUTS end
 
     /** Parse option rows encoded as "<env>|<label>|<description>|<restart|live>[|<implies>[|<needs>[|<patches>[|<key>=<value>...]]]]", ';' between them.
-     *  PEANUTS: from the 8th field on, <key>=<value> tokens written only when set, in any order, unknown keys ignored: group=<name> (option_group) */
+     *  PEANUTS: from the 8th field on, <key>=<value> tokens written only when set, in any order, unknown keys ignored: group=<name> (option_group), value=0 (enabled switch emits zero) */
     static List<Option> parseOptions(String text) {
         if (text == null || text.trim().isEmpty()) return Collections.emptyList();
         List<Option> out = new ArrayList<>();
@@ -324,13 +331,16 @@ final class Profile {
                 String implies = f.length > 4 ? f[4].trim() : "";
                 String needs = f.length > 5 ? f[5].trim() : "";
                 String patches = f.length > 6 ? f[6].trim() : "";
+                String value = "1";
                 String group = "";   // PEANUTS begin: fields from the 8th on are <key>=<value> tokens in any order (build.gradle optionsOf); a key this build does not know is ignored
                 for (int k = 7; k < f.length; k++) {
                     String tok = f[k].trim();
                     if (tok.startsWith("group=")) group = tok.substring("group=".length()).trim();
+                    else if (tok.startsWith("value=")) value = tok.substring("value=".length()).trim();
                 }
                 // PEANUTS end
-                out.add(new Option(f[0].trim(), f[1].trim(), f[2].trim(), live, implies, needs, patches, group));
+                if (!value.equals("0") && !value.equals("1")) continue;
+                out.add(new Option(f[0].trim(), f[1].trim(), f[2].trim(), live, implies, needs, patches, group, value));
             }
         }
         return Collections.unmodifiableList(out);
@@ -347,7 +357,7 @@ final class Profile {
         return null;
     }
 
-    /** Build environment lines ("<ENV>=1") for enabled options */
+    /** Build environment lines for enabled options (legacy value 1, explicit value=0 supported) */
     static List<String> buildOptionsEnv(List<Option> options, java.util.function.Predicate<String> isOptionOn) {
         List<String> env = new ArrayList<>();
         if (options == null || options.isEmpty()) return env;
@@ -364,7 +374,7 @@ final class Profile {
         return env;
     }
 
-    /** Environment lines ("<ENV>=1") for options enabled for this profile */
+    /** Environment lines for options enabled for this profile */
     List<String> optionsEnv(java.util.function.Predicate<String> isOptionOn) {
         return buildOptionsEnv(options, isOptionOn);
     }

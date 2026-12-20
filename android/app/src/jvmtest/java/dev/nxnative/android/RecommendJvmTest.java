@@ -89,6 +89,17 @@ public final class RecommendJvmTest {
         for (Map<String, String> f : java.util.Arrays.asList(honor, turnip, old, thor, null, facts()))
             check(Recommend.values(fe, f).equals(Map.of(Recommend.UPSCALER, "fsr3")) && Recommend.index(Recommend.DLSS_MODES, Recommend.values(fe, f).get(Recommend.UPSCALER)) == 3, "Fire Emblem's upscaler: FSR 3.1 on " + f);
 
+        // GOD EATER 3: only the logged Turnip build / Adreno 650 takes the state reuse.
+        List<Recommend.Row> ge3 = Recommend.parse(args[3]);
+        Map<String, String> ge3Driver = facts("gpu.vendor", "0x5143", "gpu.device", "0x06050002", "driver.id", "18", "driver.version", "0x06802063");
+        check(Recommend.values(ge3, ge3Driver).equals(Map.of("option.DM_VK_DS_PASS", "on")), "GE3 scoped reuse");
+        for (String key : List.of("driver.id", "driver.version", "gpu.device", "gpu.vendor")) {
+            Map<String, String> changed = new LinkedHashMap<>(ge3Driver); changed.put(key, "0");
+            check(Recommend.values(ge3, changed).isEmpty(), "GE3 keeps other drivers/GPUs: " + key);
+        }
+        check(Recommend.values(ge3, null).isEmpty(), "GE3 without facts keeps the workaround");
+        check(!Recommend.values(ge3, ge3Driver).containsKey("option.DM_VK_SB_UNBOUNDED"), "GE3 buffer range remains opt-in");
+
         // What is kept of a readiness answer: the facts a match reads, no names
         String kept = Recommend.keep(new String(Files.readAllBytes(Paths.get(args[0])), StandardCharsets.UTF_8));
         Map<String, String> k = Readiness.facts(kept);

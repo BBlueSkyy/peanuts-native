@@ -1,5 +1,5 @@
 # GOD EATER 3 experimental full local Prepare; audited PKH sources and original ExeFS.
-# Draft: available-source SPIR-V validated; complete on-device Prepare/gameplay pending.
+# Draft: Moto G100 gameplay reached; Vulkan replay performance candidate pending validation.
 title_id	01001C700873E000
 program_id	01001C700873E000
 name	GOD EATER 3
@@ -29,3 +29,10 @@ mem_alias	0x10000000
 # Main has 1759 embedded BNSH records per version, 1756 byte-distinct;
 # PK archives may contain additional shaders. Do not invent tables/pairs.
 shader_note	GOD EATER 3: SiGfxNX NVN, selective streamed PKH/KPKy and embedded BNSH
+
+# README.md: Vulkan replay analysis. Options apply at launch; existing pack/shaders stay usable.
+option	DM_VK_DS_PASS	Reuse depth and stencil state	Avoids resending unchanged state between passes. Recommended only on the identified Turnip driver.	restart value=0
+option	DM_VK_SB_UNBOUNDED	Use declared buffer ranges	Performance comparison for excessive texture uploads. Leave off if lighting, effects or geometry change.	restart value=0
+# README.md: Turnip preserves dynamic state; Qualcomm needs the existing pass workaround.
+# Scope the recommendation to the logged Turnip build and Adreno 650; no buffer-range default change.
+recommend	driver.id=18,driver.version=0x06802063,gpu.vendor=0x5143,gpu.device&0xffffff00=0x06050000	option.DM_VK_DS_PASS=on

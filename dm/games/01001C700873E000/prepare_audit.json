@@ -1,5 +1,5 @@
 {
-  "status": "all candidate bodies scanned on device; wrapper handoff fixed; device translation and gameplay pending",
+  "status": "device gameplay reached; Vulkan replay performance candidate pending validation",
   "phone_diagnostic": {
     "sha256": "b0757d7bac1b2aac3e12668a59a8fd59796a4b46b8000778324ff2dea182e557",
     "device": "Moto G100, Android 12",
@@ -49,8 +49,15 @@
     "chain_files_changed": false
   },
   "device_gameplay": {
-    "tested": false,
-    "driver_coverage": "diagnostic path only; graphics not exercised"
+    "tested": true,
+    "commit": "ec1e03800967",
+    "device": "Moto G100 / Android 12 / Adreno 650",
+    "driver": "Turnip v26.3.0-R1-OneUI",
+    "main_build": "c0f144f5139f542ef1aedc8cdfe34251",
+    "owner_observation": "Gameplay reached, no perceptible graphical problems, heavy scenes near 15 FPS",
+    "loaded_shaders": 5547,
+    "loaded_spirv_modules": 6505,
+    "driver_coverage": "Only the reported Turnip build; other drivers and broader gameplay not validated"
   },
   "phone_prepare": {
     "commit": "ac6c432426ea",
@@ -108,5 +115,25 @@
     "fix": "Full-scan policy bypasses the partial-survey wrapper for split, translation and packing; existing full_scan.make_profile and receipt validation own the generated profile.",
     "verification": "51 essential tests passed. New regression reproduces missing-map failure before the fix, then exercises wrapper handoff through real local-profile creation and pack receipt validation, with synthetic shader data and a substituted translator. Lint and type checks passed.",
     "scope": "Complete PKH reference candidates and all reported mesh bodies inspected; device translation, complete Prepare and first launch remain unvalidated."
+  },
+  "performance": {
+    "log_sha256": "1fad6d040a0a81f10de7e0a3b3aba438f3e397d5b1c7bfb107b6ae4049408301",
+    "window_frame": 8362,
+    "fps": 15.0,
+    "gpu_busy_p50_p90_ms": [
+      32.9,
+      37.7
+    ],
+    "replay_record_ms": 65.7,
+    "texture_prepare_ms": 44.8,
+    "draws": 1770,
+    "dynamic_state_calls": 15723,
+    "late_texture_reuploads_observed_at_least": 524288,
+    "conservative_storage_write_bytes": 134217728,
+    "candidate": "Reuse unchanged depth/stencil dynamic state via existing DM_VK_DS_PASS=0, recommended only for logged Turnip version and Adreno 650 family",
+    "buffer_range_policy": "Unchanged default; existing bounded mode exposed as a separate opt-in comparison",
+    "hardware_candidate_validated": false,
+    "requires_new_prepare": false,
+    "verification": "13 option/recommendation tests passed, including legacy options, enabled value=0, exact driver/GPU matching and buffer-range opt-in. 620 Java sources compiled. Runtime profile bytes, full-scan configuration and shader inputs compared identical to ec1e0380."
   }
 }
