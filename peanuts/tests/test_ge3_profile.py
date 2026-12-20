@@ -119,6 +119,43 @@ class ShaderManifest(unittest.TestCase):
             m.inspect_kpky(blob)
 
 
+
+class VariantDiagnostic(unittest.TestCase):
+    def test_header_classification_without_six_slot_assumption(self):
+        spec = importlib.util.spec_from_file_location(
+            "ge3_variants", ROOT / "peanuts/tests/ge3/ge3_kpky_variant_probe_termux.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        data = bytearray(4096)
+        data[:4] = b"KPKy"
+        struct.pack_into("<I", data, 4, 3)
+        struct.pack_into("<I", data, 8, 0xAABBCCDD)
+        struct.pack_into("<III", data, 12, 64, 400, 800)
+        data[64:72] = b"BNSH\0\0\0\0"
+        got = mod.classification(data)
+        self.assertEqual(got["class"], "bnsh_in_prefix")
+        self.assertEqual(got["word4"], 3)
+        self.assertEqual(got["first_offsets"], [64, 400, 800])
+        self.assertEqual(got["bnsh_prefix_offsets"], [64])
+        self.assertEqual(mod.classification(b"KPKy" + b"\0" * 48)["class"],
+                         "kpky_no_bnsh_in_prefix")
+
+    def test_entry_index_and_bounds(self):
+        spec = importlib.util.spec_from_file_location(
+            "ge3_variants", ROOT / "peanuts/tests/ge3/ge3_kpky_variant_probe_termux.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        idx = struct.pack(">II", 0, 2)
+        idx += struct.pack(">IIQII", 0x12345678, 0, 40, 100, 30)
+        idx += struct.pack(">IIQII", 0xAABBCCDD, 0, 70, 0, 0)
+        self.assertEqual(mod.row_at(idx, 0, 100), (0x12345678, 0, 40, 100, 30))
+        self.assertEqual(mod.row_at(idx, 1, 100), (0xAABBCCDD, 0, 70, 0, 0))
+        with self.assertRaises(ValueError):
+            mod.row_at(idx, 0, 69)
+        with self.assertRaises(ValueError):
+            mod.row_at(idx, 2, 100)
+
+
 class ProfileEvidence(unittest.TestCase):
     def test_both_builds_and_bringup_state(self):
         rows = [line.split("\t") for line in (PROFILE/"game.tsv").read_text().splitlines()
