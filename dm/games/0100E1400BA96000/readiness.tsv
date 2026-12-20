@@ -1,2 +1,2 @@
-# Source profile only. No Android run and no verified shader translation.
+# All cache shaders translate and validate; no Android run yet.
 status	bring-up

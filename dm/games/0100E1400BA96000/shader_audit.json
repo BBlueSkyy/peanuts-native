@@ -1,0 +1,42 @@
+{
+  "bnsh_containers": 13196,
+  "bounded_records": true,
+  "bytes": 125091200,
+  "chain": "077302b21a05",
+  "compiled_shaders": 13196,
+  "device_tested": false,
+  "failed_shaders": 0,
+  "header_shader_count": 13196,
+  "inputs": "2cd4d862f675",
+  "magic": "44534c02",
+  "pair_rows": 0,
+  "romfs_scope": "Only the supplied cache and original main were scanned; other assets were not supplied.",
+  "shader_records": 13196,
+  "source_sha256": "180e71fbfadf1f9b2a33da2b2180998f8a9151ad791fb909b581cd9dd2631708",
+  "spirv_modules": 17801,
+  "spirv_target": "vulkan1.3",
+  "split": {
+    "full": 3.966,
+    "input_scope": "provided shadercache plus main, not the full 686-file RomFS",
+    "tables_identical": true,
+    "targeted": 3.905
+  },
+  "stages": {
+    "ps": 5251,
+    "vs": 7945
+  },
+  "table_sha256": {
+    "pso_pairs.tsv": "f7ff7877621c87f2aad2cfbdd8d307f55c6b02161dd3e80adb19a3eb2f668d57",
+    "shader_facts.tsv": "f2ba7b14c9b0912d59d94603955272d90ab8f1b5b538d5f541340e5c62f089cb",
+    "shader_files.tsv": "ed7a5720463c55a82e3677d2fc30858c4a2f4e502c73d85235ef2501e9ec5980",
+    "shader_map.tsv": "a9a81774291471c1899924b4bf8fe4e4127dcfc08ce49e0c75a7e274f43f8b08",
+    "shader_pairs.tsv": "5aa0373962553e0efbf27dc253b41c266a952c062b997b4f07f05d24b0e3e7a8",
+    "vk_delta.tsv": "12c7549a2a212f617ec103bca5a36344af63209802ccb74110d2fe97fc8d4438"
+  },
+  "title_id": "0100E1400BA96000",
+  "translator_source": "d8620367e2650772",
+  "unique_shaders": 13196,
+  "validated_modules": 17801,
+  "version": "base v0 / 1.0.0",
+  "vk_chain": "05ab4fd9e776"
+}

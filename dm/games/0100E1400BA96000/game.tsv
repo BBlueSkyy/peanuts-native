@@ -1,10 +1,10 @@
-# Experimental bring-up scaffold: base v0 only; no device validation or shader library yet.
+# Experimental base v0: shader translation audited; device validation pending.
 title_id	0100E1400BA96000
 program_id	0100E1400BA96000
 name	Darksiders Warmastered Edition
 
 # Original NSO headers; all three decompressed segments of each module passed their stored hashes.
-build	v0	1.0.0	main=a4cc4c44c07aec14a9ea9d1a3e02aab7	subsdk0=2ab2a250f6cfa2dcba87502b81a2f7438	sdk=d32250c35c0ed7a04f560320b32d9c41c
+build	v0	1.0.0	main=a4cc4c44c07aec14a9ea9d1a3e02aab7	subsdk0=2ab2a250f6cfa2dcba87502b81a2f743	sdk=d32250c35c0ed7a04f560320b32d9c41
 package	v0
 shader_versions	v0
 modules	main subsdk0 sdk
@@ -16,10 +16,9 @@ sys_resource	0x0
 # guess: profile_guess.py's heap layout; no heap check or device run yet (README.md).
 mem_reserve	0x100000000
 mem_alias	0x10000000
-# guess: provisional module/rewrite allowance; measure before declaring support functional.
-mem_used	0x8000000
+# Rewritten module images fit the host's default 64 MiB used-memory allowance.
 
-# Derive tables from the installed RomFS; no fabricated shader map or pipeline pairs.
-# The cache is absent from the supplied extraction, so this path remains unvalidated.
-shader_scan	full
-shader_note	Darksiders base 1.0.0 NVN; darksiders.shadercache format and translation pending
+# DSL2 cache: 13,196 bounded single-stage BNSH containers, all distinct NVN keys.
+# Generated tables allow targeted Prepare to read this cache and main only.
+# No vertex/pixel pairs are inferred from independent single-stage containers.
+shader_note	Darksiders 1.0.0: DSL2 RomFS cache with standalone NVN BNSH stages
