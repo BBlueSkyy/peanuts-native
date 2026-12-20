@@ -3252,9 +3252,13 @@ def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-
         except (OSError, ValueError, struct.error) as e:
             if GAME.get('shader_scan', '') == 'full': red(f'{p}: cannot classify pak for complete scan ({e})')
             return False, False
-    paks = [(p, r, archives) for p, r in files if p.endswith('.pak')
-            for inline, archives in (sources(p),) if inline]
-    if not paks: return [], set()
+    paks, archived = [], set()
+    for p, r in files:
+        if not p.endswith('.pak'): continue
+        inline, archives = sources(p)
+        if inline: paks.append((p, r, archives))
+        elif archives: archived.add(p)   # decoded archives are read before file jobs; never raw-scan their enclosing pak
+    if not paks: return [], archived
     view, keys, mounts = {}, {}, {}   # PEANUTS(upstream-candidate): mounts for targeted member matching
     for p, r, archives in sorted(paks, key=lambda x: (x[1].endswith('_P.pak'), x[1])):   # patch paks last, so they replace; one view per pak folder (one per version given)
         try:   # all of a pak's names or none: a patch pak read halfway would still replace the base pak's files
@@ -3278,7 +3282,7 @@ def ue_legacy_jobs(files, parts=64, mains=(), names=None):   # PEANUTS(upstream-
             view = keep
         elif want_m:
             print(f'[RED] targeted UE pak: {len(want_m - found_m):,} of the map\'s pak members were not found; every member is read', flush=True)
-    chunks, taken, folders = {}, {p for p, _, _ in paks}, {os.path.dirname(p) for p, _, _ in paks}
+    chunks, taken, folders = {}, archived | {p for p, _, _ in paks}, {os.path.dirname(p) for p, _, _ in paks}
     for p, r in sorted(((p, r) for p, r in files if p.endswith('.utoc') and os.path.dirname(p) in folders), key=lambda x: uepak.mount_order(x[0])):
         try: t = uepak.Toc(p)
         except (OSError, ValueError, struct.error) as e:
@@ -4964,7 +4968,7 @@ def main_entries(found):
     with open(path, encoding='utf-8') as f:
         for line in f:
             c = line.rstrip('\r\n').split('\t')
-            if len(c) == 5 and c[0].endswith('.bin') and c[4].startswith('main'):
+            if len(c) == 5 and c[0].endswith('.bin') and c[4].startswith(('main', '/ue_shaders/', '/glslc_capture/')):
                 registered.add((c[3], c[2], c[4]))
     for where, st, ctl, code in found:
         key = skey(ctl, code)
@@ -5576,12 +5580,16 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
                 names = sorted(f for f in os.listdir(ued) if f.endswith('.ushaderbytecode') and not f.startswith('._'))
             if needs_archives and not names:
                 red(f'the RomFS has Unreal shader archives, but there are no decoded shader code archives in {ued} (the NSP script writes them)')
+        from romfs import mmap
         for nm in names:
-            if nm not in v1_names: found += ue_shaders(open(os.path.join(ued, nm), 'rb').read(), f'/ue_shaders/{nm}')   # PEANUTS: v1_names were taken above
+            if nm not in v1_names:
+                with open(os.path.join(ued, nm), 'rb') as archive_file, mmap.mmap(archive_file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                    found += ue_shaders(data, f'/ue_shaders/{nm}')   # PEANUTS: v1_names were taken above
         # Keep a checked occurrence matching the profile, or the first one as
         # the RomFS readers do. Repeated embedded TFXO shaders otherwise move
         # source labels and package indices despite having unchanged keys.
         results.append(('main', main_entries(found), var_pairs(found), {}))
+        del found, img   # the results own the shaders; do not retain the code image or duplicate records during file scans
     for romfs in dlc_v:
         name = os.path.basename(os.path.normpath(romfs))
         tag = 'aoc/' + (name.removesuffix('.img') if is_image(romfs) else name)
