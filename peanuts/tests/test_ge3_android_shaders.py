@@ -78,8 +78,60 @@ class SelectiveReader(unittest.TestCase):
             records = list(g.streamed_bnsh((data[i:i+127] for i in range(0, len(data), 127)), len(data), audit))
             self.assertEqual([off for off, _ in records], [hidden])
         data = mesh_resource(3*g.STREAM_BLOCK, (2*g.STREAM_BLOCK, b'BAHS'))
-        with self.assertRaisesRegex(ValueError, 'additional shader format'):
-            list(g.streamed_bnsh((data,), len(data), {}))
+        audit = {}
+        self.assertEqual(list(g.streamed_bnsh((data,), len(data), audit)), [])
+        self.assertTrue(audit['complete'])
+        self.assertEqual(audit['non_shader_marker_hits'], 1)
+
+    def test_reported_unaligned_bahs_match_does_not_hide_a_late_shader(self):
+        # Owner log: archive00 PKH[21443], 4,011,252 bytes; a four-byte
+        # BAHS match at 0x2792df had stopped inspection before any header check.
+        # Synthetic payload reproduces that offset, never proprietary bytes.
+        late = 0x300000
+        body = bnsh()
+        data = bytearray(mesh_resource(4011252, (late, body)))
+        data[0x2792df:0x2792df+4] = b'BAHS'
+        audit = {}
+        records = list(g.streamed_bnsh((data[i:i+32771] for i in range(0, len(data), 32771)), len(data), audit))
+        self.assertEqual(records, [(late, body)])
+        self.assertEqual(audit['decoded_bytes'], len(data))
+        self.assertEqual(audit['non_shader_marker_hits'], 1)
+        self.assertTrue(audit['complete'])
+
+    def test_plausible_false_header_is_not_consumed_over_a_real_shader(self):
+        data = bytearray(mesh_resource(16384, (8000, bnsh())))
+        data[4093:4097] = b'BAHS'
+        struct.pack_into('<II', data, 4093+0x18, 8000, 64)
+        seen = []
+        def reject(magic, body, off):
+            seen.append((magic, off))
+            return False
+        audit = {}
+        records = list(g.streamed_bnsh((data[i:i+101] for i in range(0, len(data), 101)), len(data), audit, reject))
+        self.assertEqual(seen, [(b'BAHS', 4093)])
+        self.assertEqual(records, [(8000, bnsh())])
+        self.assertTrue(audit['complete'])
+
+    def test_genuine_bahs_and_glslc_use_existing_validating_parsers(self):
+        sys.path.insert(0, str(REPO / 'dm/tools/fuzz'))
+        import fuzz_shader_split as fixture
+        for packed, parser in ((fixture.bahs(), fixture.ss.bahs_shaders),
+                               (fixture.glslc([fixture.VS, fixture.PS]), fixture.ss.glslc_shaders)):
+            offset = 65533
+            data = mesh_resource(offset + len(packed) + 80, (offset, packed))
+            stages = []
+            def parse(magic, body, at, parser=parser, stages=stages):
+                result = parser(body, 'synthetic-pkh')
+                stages.extend(result)
+                return bool(result)
+            audit = {}
+            resources = list(g.streamed_bnsh((data[i:i+79] for i in range(0, len(data), 79)), len(data), audit, parse))
+            self.assertEqual(resources, [(offset, packed)])
+            self.assertEqual({x[1] for x in stages}, {'vs', 'ps'})
+            self.assertEqual(audit['extra_shader_containers'], 1)
+            self.assertTrue(audit['complete'])
+            with self.assertRaisesRegex(ValueError, 'requires control/code validation'):
+                list(g.streamed_bnsh((data,), len(data), {}))
 
     def test_stream_validates_end_after_last_shader_and_all_section_bounds(self):
         data = kpky()

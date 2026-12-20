@@ -117,11 +117,30 @@ def entry_chunks(f, row):
         raise ValueError('PKH member is truncated or has the wrong size')
 
 
-def streamed_bnsh(chunks, logical_size, audit):
+def extra_extent(data, magic, remaining):
+    """Size of a structurally plausible BAHS/GLSLC, never a four-byte match.
+
+    The established parser still has to find validated control/code records
+    before the streaming reader can consume the candidate as a shader resource.
+    """
+    if magic == b'BAHS':
+        region_size, region = struct.unpack_from('<II', data, 0x18)
+        size = region + region_size
+        return size if region >= 0x20 and region % 4 == 0 and region_size >= 0x30 and size <= min(MAX_ENTRY, remaining) else 0
+    if struct.unpack_from('<I', data, 0x30)[0] == 0xc9 and not struct.unpack_from('<I', data, 0x44)[0]:
+        size, count = struct.unpack_from('<I', data, 0x5c)[0], struct.unpack_from('<I', data, 0x64)[0]
+        first, stride = 0xa8, 0x98
+    else:
+        size, count = struct.unpack_from('<I', data, 0x44)[0], struct.unpack_from('<I', data, 0x4c)[0]
+        first = stride = 0x90
+    return size if 0 < count <= 16 and first + stride * count <= size <= min(MAX_ENTRY, remaining) else 0
+
+
+def streamed_bnsh(chunks, logical_size, audit, parse_extra=None):
     """Inspect the entire member, never infer shader absence from MESH/REM.
 
-    BNSH bodies are retained one at a time. Other recognizable shader formats
-    outside those bodies stop coverage instead of being silently discarded.
+    Shader bodies are retained one at a time. A BAHS/GLSLC marker alone is
+    ordinary resource data; header, spans and parsed control/code must agree.
     """
     buffer = bytearray()
     base = 0
@@ -150,7 +169,24 @@ def streamed_bnsh(chunks, logical_size, audit):
                 del buffer[:1]; base += 1
                 continue
             if magic != BNSH:
-                raise ValueError(f'additional shader format {magic.hex()} at {base:#x}; coverage not established')
+                needed = 0x20 if magic == b'BAHS' else 0x68
+                if len(buffer) < needed and not final: break
+                size = extra_extent(buffer, magic, logical_size-base) if len(buffer) >= needed else 0
+                if size and len(buffer) < size and not final: break
+                if size and len(buffer) >= size:
+                    if parse_extra is None:
+                        raise ValueError(f'plausible shader resource {magic.hex()} at {base:#x} requires control/code validation')
+                    body = bytes(buffer[:size])
+                    if parse_extra(magic, body, base):
+                        audit['extra_shader_containers'] = audit.get('extra_shader_containers', 0) + 1
+                        yield base, body
+                        del buffer[:size]; base += size
+                        continue
+                audit['non_shader_marker_hits'] = audit.get('non_shader_marker_hits', 0) + 1
+                # Advance one byte, rather than skipping the declared extent:
+                # a false BAHS/GLSLC header must not hide a later real shader.
+                del buffer[:1]; base += 1
+                continue
             if len(buffer) < 0x80:
                 if not final: break
                 raise ValueError('truncated BNSH header')
@@ -305,20 +341,33 @@ def scan(ss, path, rel, head, args, found, trees):
                 item = {'entry': i, 'hash': f'{row[0]:08x}', 'size': row[3], 'complete': False}
                 audit['entries'].append(item)
                 records = []
-                for off, body in streamed_bnsh(entry_chunks(f, row), row[3], item):
-                    records.extend(bnsh_records(body))
-                    label = f'/{rel}{TAG}{i}:{row[0]:08x}#slot@{off:x}'
-                    stages = ss.bnsh_shaders(body, 0, label)
+                extra_stages = {}
+                def parse_extra(magic, body, off, entry_id=i, entry_hash=row[0], destination=extra_stages):
+                    label = f'/{rel}{TAG}{entry_id}:{entry_hash:08x}#slot@{off:x}'
+                    stages = ss.bahs_shaders(body, label) if magic == b'BAHS' else ss.glslc_shaders(body, label, need=False)
+                    if not stages: return False
+                    destination[off] = stages
+                    return True
+                stage_count = 0
+                for off, body in streamed_bnsh(entry_chunks(f, row), row[3], item, parse_extra):
+                    if body[:8] == BNSH:
+                        records.extend(bnsh_records(body))
+                        label = f'/{rel}{TAG}{i}:{row[0]:08x}#slot@{off:x}'
+                        stages = ss.bnsh_shaders(body, 0, label)
+                    else:
+                        stages = extra_stages.pop(off)
+                    stage_count += len(stages)
                     found.extend(independent_stages(stages))
                 before = previous.get(i, {}).get('slots') if previous is not None else None
                 if before and [(x['stage'], x['bnsh_sha256']) for x in before] != [(x['stage'], x['sha256']) for x in records]:
                     raise ValueError('shader bytes differ from audited manifest')
                 if item['resource'] == 'mesh_prefix':
                     audit['mesh_full'] += 1
-                    if records: audit['mesh_with_shaders'] += 1
-                elif not records:
+                    if stage_count: audit['mesh_with_shaders'] += 1
+                elif not stage_count:
                     raise ValueError('KPKy is neither a validated mesh nor a supported shader resource')
                 item['bnsh_slots'] = len(records)
+                item['shader_stages'] = stage_count
                 audit['bnsh_slots'] += len(records)
                 audit['decoded_bytes'] += item['decoded_bytes']
                 if row[3] > MAX_ENTRY or row[4] > MAX_ENTRY: audit['oversize_streamed'] += 1
