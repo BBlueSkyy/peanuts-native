@@ -175,13 +175,15 @@ jobs:
           grep -Eq '^build[[:space:]]+v0[[:space:]]+1[.]0[.]3[[:space:]]+main=002972371bb1c36860c1257deb534fb7' "$tmp/game.tsv" || { echo "::error::Wrong Yanu 1.0.3 build ID"; exit 1; }
           grep -Eq '^shader_scan[[:space:]]+full$' "$tmp/game.tsv" || { echo "::error::KOF XIII full shader scan is not enabled"; exit 1; }
           echo "KOF XIII consolidated APK: runtime profile present; tools.zip game.tsv and Yanu 1.0.3 verified."
-      - name: Verify Darksiders experimental profile in signed APK
-        if: inputs.darksiders_experimental == true || github.ref == 'refs/heads/feat/darksiders-warmastered-support'
+      - name: Verify Darksiders profile in signed APK
+        if: inputs.darksiders_experimental == true || github.ref == 'refs/heads/feat/darksiders-warmastered-support' || github.ref == 'refs/heads/main'
+        env:
+          EXPECTED_APP_ID: ${{ (inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support') && 'dev.nxnative.android.peanutsexperimental' || 'dev.nxnative.android.peanutsapi31' }}
         run: |
           badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android/app/out/nxnative-android-peanuts.apk)"
-          printf '%s\n' "$badging" | grep -Fq "package: name='dev.nxnative.android.peanutsexperimental'"
+          printf '%s\n' "$badging" | grep -Fq "package: name='$EXPECTED_APP_ID'"
           # Current aapt2 calls this minSdkVersion; sdkVersion is the legacy label.
-          printf '%s\n' "$badging" | grep -Eq "^(minSdkVersion|sdkVersion):'31'$" || { echo "::error::Experimental APK must declare minSdkVersion 31"; exit 1; }
+          printf '%s\n' "$badging" | grep -Eq "^(minSdkVersion|sdkVersion):'31'$" || { echo "::error::Darksiders APK must declare minSdkVersion 31"; exit 1; }
           python3 - <<'PY'
           import io, zipfile
           title = '0100E1400BA96000'
@@ -202,7 +204,7 @@ jobs:
                   rows = tools.read(root + 'shader_map.tsv').decode().splitlines()
                   assert len([r for r in rows if r.startswith(('vs_', 'ps_'))]) == 13260
                   assert 'status\tbring-up' in tools.read(root + 'readiness.tsv').decode()
-          print('Darksiders signed APK: isolated Android 12 package, base IDs, runtime profile and all shader tables verified')
+          print('Darksiders signed APK: Android 12 package, base IDs, runtime profile and all shader tables verified')
           PY
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
