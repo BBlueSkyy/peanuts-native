@@ -180,7 +180,8 @@ jobs:
         run: |
           badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android/app/out/nxnative-android-peanuts.apk)"
           printf '%s\n' "$badging" | grep -Fq "package: name='dev.nxnative.android.peanutsexperimental'"
-          printf '%s\n' "$badging" | grep -Fxq "sdkVersion:'31'"
+          # Current aapt2 calls this minSdkVersion; sdkVersion is the legacy label.
+          printf '%s\n' "$badging" | grep -Eq "^(minSdkVersion|sdkVersion):'31'$" || { echo "::error::Experimental APK must declare minSdkVersion 31"; exit 1; }
           python3 - <<'PY'
           import io, zipfile
           title = '0100E1400BA96000'

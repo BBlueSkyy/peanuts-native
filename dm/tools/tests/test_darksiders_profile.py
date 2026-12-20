@@ -1,6 +1,8 @@
 """Prevent incorrect module IDs and incomplete shader coverage in the base candidate."""
 from collections import Counter
 from pathlib import Path
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,21 @@ PROFILE = REPO / 'dm/games/0100E1400BA96000'
 
 
 class DarksidersBase(unittest.TestCase):
+    def test_workflow_accepts_current_aapt2_label_and_requires_api31(self):
+        workflow = (REPO / '.github/workflows/android-apk.yml').read_text()
+        command = next(line.strip() for line in workflow.splitlines()
+                       if 'grep' in line and 'minSdkVersion|sdkVersion' in line)
+        for badging, accepted in (
+            ("minSdkVersion:'31'\ntargetSdkVersion:'35'", True),
+            ("sdkVersion:'31'\ntargetSdkVersion:'35'", True),
+            ("minSdkVersion:'33'\ntargetSdkVersion:'31'", False),
+            ("targetSdkVersion:'31'", False),
+        ):
+            with self.subTest(badging=badging):
+                result = subprocess.run(['bash', '-e', '-c', command],
+                                        env={**os.environ, 'badging': badging}, capture_output=True)
+                self.assertEqual(result.returncode == 0, accepted)
+
     def test_nso_header_ids_match_the_registered_base(self):
         # Synthetic headers retain the original 20-byte IDs: the packer registers
         # their first 16 bytes. The scaffold accidentally kept one extra nibble.
