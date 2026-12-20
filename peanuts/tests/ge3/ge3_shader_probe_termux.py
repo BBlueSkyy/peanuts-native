@@ -37,8 +37,16 @@ def decode_pkh(data: bytes, pk_length: int):
     for i in range(count):
         hsh, reserved, offset, size, csize = struct.unpack_from(">IIQII", data, 8 + i * 24)
         raw_size = csize or size
-        if size < 1 or raw_size < 1 or offset + raw_size > pk_length:
-            raise ValueError(f"PKH row {i} points outside PK")
+        # Some PKH indexes have zero-byte/tombstone entries: valid, but not readable.
+        if size == 0 and csize == 0:
+            if offset > pk_length:
+                raise ValueError(f"PKH[{i}] empty entry offset outside PK: {offset} > {pk_length}")
+            result.append((hsh, reserved, offset, 0, 0))
+            continue
+        if size == 0:
+            raise ValueError(f"PKH[{i}] invalid zero unpacked size with {csize} packed bytes")
+        if offset > pk_length or raw_size > pk_length - offset:
+            raise ValueError(f"PKH[{i}] outside PK: {offset}+{raw_size} > {pk_length}")
         result.append((hsh, reserved, offset, size, raw_size))
     return result
 
@@ -117,11 +125,16 @@ def main():
             entries = decode_pkh(pkh, reader.files[pk_path][1])
             indices[archive] = pkh
             counts = Counter()
-            details = {"indexed_entries": len(entries), "pkh_sha256": hashlib.sha256(pkh).hexdigest(),
+            details = {"indexed_entries": len(entries),
+                       "empty_entries": sum(sz == 0 and raw == 0 for _, _, _, sz, raw in entries),
+                       "pkh_sha256": hashlib.sha256(pkh).hexdigest(),
                        "prefix_types": {}, "marker_hits": [], "decoded_bytes": 0}
             print(f"{archive}: {len(entries)} entries", flush=True)
             for i, entry in enumerate(entries):
                 hsh, _, offset, size, raw_size = entry
+                if size == 0 and raw_size == 0:
+                    counts["empty_index_entry"] += 1
+                    continue
                 if i and i % 5000 == 0:
                     print(f"  {i}/{len(entries)}", flush=True)
                 first = inspect_header(reader.read_file(pk_path, offset, min(raw_size, 256)),
