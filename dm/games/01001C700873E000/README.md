@@ -25,10 +25,53 @@ PKH is a big-endian hash-only index, with a small header and 24-byte entry rows;
 
 The user's previous Termux extractor `/sdcard/Download/extrair_god_eater_3_termux.py` already reads the original NSPs with `libnximport_termux.so`. A **new focused scanner** can reuse it and read PKH indices plus individual PK entries through the existing BKTR-aware random-access functions, without copying the three multi-gigabyte PKs, the whole RomFS, NSPs or keys. Run the accompanying `ge3_shader_probe_termux.py` script for this next stage.
 
+## PKH shader probe evidence (2026-12-20)
+
+Received `GOD_EATER_3_Shader_Probe.zip` (SHA-256
+`e1415e350a815d3618c4052ba4b6c7ceca3df780a7f89010d36028ebc52c73a1`).
+ZIP CRC test passed. All three PKH indices are present, totalling **88,855 index
+entries**, two empty/tombstone rows and valid bounded offsets:
+
+| Archive | PKH rows | `KPKy` prefixes | NVN marker hits before global cap |
+| --- | ---: | ---: | ---: |
+| archive_patch10 | 23,310 | 446 | 101 |
+| archive00 | 42,175 | 1,188 | 0 (not fully decoded) |
+| archive01 | 23,370 | 1,112 | 0 (not fully decoded) |
+
+**Critical limitation:** the first probe used a *cumulative* 96-MiB decoded
+candidate budget, exhausted during `archive_patch10`. Thus the subsequent
+zero counts are **not proof of absence**. There are **2,746 KPKy headers
+identified**, but this is not yet a complete shader count.
+
+The 12 saved samples (all from patch10) each contain six bounded BNSH
+containers; **72 verified records**, 36 vertex + 36 pixel, whose NVN control
+sections identify their stages. There are 60 unique BNSH *byte SHA-256* values
+across these samples, not 60 proven runtime shader keys. The layout is a
+KPKy six-slot offset table at +0x0c and embedded `BNSH\0\0\0\0` sections
+with `grsc` and NVN control. All sample offsets, sizes and controls checked.
+
+Added `peanuts/tests/ge3/ge3_shader_manifest_termux.py`, which reads the
+already-generated `GOD_EATER_3_Shader_Probe.zip` indexes, scans the original
+base+update via BKTR using the existing Termux importer, and records each KPKy
+slot and its stage, bounded sizes and hashes. **No cumulative decoded-byte cap**;
+only a per-entry 8-MiB guard, with skipped/failed entries reported explicitly.
+It saves only up to two small samples per archive in
+`GOD_EATER_3_Shader_Manifest.zip`; it does not re-extract the ExeFS, entire
+RomFS, archives, or NSPs. Local synthetic PKH/KPKy and zlib tests passed.
+This is source discovery only; no runtime shader translation or APK.
+
+Run on Termux (with the original `GOD_EATER_3_Shader_Probe.zip` and NSPs
+still in Download):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BBlueSkyy/peanuts-native/feat/god-eater-3-support/peanuts/tests/ge3/ge3_shader_manifest_termux.py -o /sdcard/Download/ge3_shader_manifest_termux.py
+python /sdcard/Download/ge3_shader_manifest_termux.py
+```
+
 ## Next actions
 
-1. Obtain the three PKH index files and a bounded sample/report from the updated archive contents using random access, without redumping ExeFS.
-2. Identify actual NVN shader containers and integrate a format reader with the existing `shader_split.py`, avoiding giant PK extraction.
+1. Completed: obtain all three PKH indices and 12 bounded KPKy samples. Next: run the complete KPKy manifest scanner on the phone to cover all three archives.
+2. Extend the existing `shader_split.py` with a selective KPKy/PKH reader, grounded in the observed BNSH layout, avoiding giant PK extraction.
 3. Generate authentic `shader_map.tsv`, facts/pairs/source manifests; translate and validate SPIR-V, with no guessed pairs.
 4. Only then build **one Experimental APK** for Android 12 (minSdk 31) with the original virtual controls, permanent certificate, independent package/saves and default async graphics/compute, and test on Moto G100.
 
