@@ -24,6 +24,11 @@ public final class ProfileOptionsJvmTest {
         check(baseline.ueMalloc.isEmpty() && tuned.ueMalloc.isEmpty(), "a table without column 49 has no ue_malloc rows");
         check(Profile.parse(prefix + "\t".repeat(48) + ue).get(0).ueMalloc.equals(ue), "column 49 is the ue_malloc rows");
         // PEANUTS end
+        List<Profile.Option> zero = Profile.parseOptions("DM_VK_DS_PASS|Reuse state|Reuse unchanged state|restart||||value=0");
+        check(Profile.buildOptionsEnv(zero, env -> true).equals(List.of("DM_VK_DS_PASS=0")), "enabled zero-value option");
+        check(Profile.buildOptionsEnv(zero, env -> false).isEmpty(), "off leaves the backend default");
+        check(!zero.get(0).equals(new Profile.Option("DM_VK_DS_PASS", "Reuse state", "Reuse unchanged state", false)), "option value affects equality");
+        check(Profile.parseOptions("DM_X|X|x|restart||||value=2").isEmpty(), "invalid values ignored");
         check(Profile.parseOptions(null).isEmpty(), "null -> empty");
         check(Profile.parseOptions("").isEmpty(), "empty -> empty");
         check(Profile.parseOptions("   ").isEmpty(), "whitespace -> empty");

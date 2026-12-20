@@ -61,6 +61,17 @@ public final class BuildLogShare {
     /** Where bundles for sharing are written (the provider serves this folder only) */
     public static File outDir(Context c) { return new File(c.getCacheDir(), "build-log"); }
 
+    /** The diagnostic alone, for the game's explicit Share/Save action. */
+    public static File newestShaderDiagnostic(Context c, String titleId) {
+        if (!ShaderDiag.TITLE.equalsIgnoreCase(titleId)) return null;
+        File latest = null;
+        for (File w : workDirs(c, titleId, new ArrayList<>())) {
+            File f = new File(w, ShaderDiag.ZIP);
+            if (f.isFile() && f.length() > 0 && f.length() <= ShaderDiag.MAX_ZIP && (latest == null || f.lastModified() > latest.lastModified())) latest = f;
+        }
+        return latest;
+    }
+
     /** One line in the game's build log (no logcat line: the caller has its own) */
     public static void line(Context c, String titleId, String text) { BuildLog.append(dir(c), titleId, text); }
 
@@ -107,9 +118,12 @@ public final class BuildLogShare {
         File logDir = dir(c);
         File log = BuildLog.file(logDir, t), older = BuildLog.older(logDir, t);
         List<String> where = new ArrayList<>();
-        List<BuildLogBundle.Job> jobs = BuildLogBundle.jobs(t, workDirs(c, t, where), jobFiles(c));
+        List<File> works = workDirs(c, t, where);
+        List<BuildLogBundle.Job> jobs = BuildLogBundle.jobs(t, works, jobFiles(c));
+        File diag = null;   // the shader diagnostic's zip (ShaderDiagRun), the newest of the work folders'
+        for (File w : works) { File d = new File(w, ShaderDiagRun.ZIP); if (d.isFile() && (diag == null || d.lastModified() > diag.lastModified())) diag = d; }
         for (BuildLogBundle.Job j : jobs) if (j.mods) m.modJobs++; else m.jobs++;
-        m.anything = log.isFile() || older.isFile() || !jobs.isEmpty();
+        m.anything = log.isFile() || older.isFile() || !jobs.isEmpty() || diag != null;
         m.name = name != null && !name.isEmpty() ? name : nameOf(jobs, log, t);
         if (!m.anything) return m;
         File out = new File(outDir, BuildLogBundle.zipName(t, now));
@@ -129,7 +143,13 @@ public final class BuildLogShare {
                     Arrays.sort(logs, Comparator.comparingLong(File::lastModified).reversed());   // the newest step first: when the bundle is full, the oldest steps are left out
                     for (File f : logs) z.file(p + "logs/" + f.getName(), f);
                 }
+                if (ShaderDiag.TITLE.equals(t)) {
+                    File audit = new File(j.dir, "split/pkh-audit");
+                    for (String auditName : new String[] {"archive00.json", "archive01.json", "archive_patch10.json"})
+                        z.file(p + "shader-audit/" + auditName, new File(audit, auditName));
+                }
             }
+            if (diag != null) z.diag(diag);
             String lc = logcat();
             z.text("logcat.txt", lc);
             List<String> exits = new ArrayList<>();

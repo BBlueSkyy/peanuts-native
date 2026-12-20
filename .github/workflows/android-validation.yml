@@ -50,6 +50,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/main/java/dev/peanuts/online/OnlineEnv.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
+      - name: Test shader diagnostic
+        run: |
+          mkdir -p "$RUNNER_TEMP/shaderdiag"
+          javac -Xlint:all -Werror -d "$RUNNER_TEMP/shaderdiag" android/app/src/main/java/dev/peanuts/build/ShaderDiag.java android/app/src/jvmtest/java/dev/peanuts/build/ShaderDiagJvmTest.java
+          java -cp "$RUNNER_TEMP/shaderdiag" dev.peanuts.build.ShaderDiagJvmTest
       - name: Test program launch HLE
         run: python3 peanuts/tests/test_program_launch.py
       - name: Validate consolidated runtime regressions

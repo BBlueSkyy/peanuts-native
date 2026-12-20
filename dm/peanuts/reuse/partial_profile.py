@@ -110,7 +110,9 @@ def main(argv):
     sys.path.insert(0, str(ROOT / 'dm/games'))
     import game
     g = game.load()
-    if g.get('shader_coverage', '') != 'partial':
+    # Full-scan translation and packing own the local profile and its receipt.
+    # Do not also require a shipped sample map or derive a competing profile.
+    if g.get('shader_scan', '') == 'full' or g.get('shader_coverage', '') != 'partial':
         return invoke(tool, args)
     if tool.name == 'shader_split.py':
         split = Path(args[3]).parent

@@ -8,6 +8,7 @@
 //   static native void   setThreads(int n);                                     // optional: writeNup's reader threads (0 = automatic: online CPUs, at most 6); the .nup is the same
 //   interface Progress { void on(String step, long done, long total); }        // called from the thread that called writeNup (the readers never call back)
 #include <jni.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "nximport.h"
@@ -142,3 +143,80 @@ JNIEXPORT jbyteArray JNICALL Java_dev_peanuts_importer_Native_readRomfsFile(JNIE
     cfree(env, spec, s); cfree(env, relPath, p);
     return out;
 }
+
+// ---- Ranged direct RomFS reads (shader diagnostic): a handle over base + update, bounded reads, no copy of any archive ----
+// PEANUTS: static long romfsOpen(String spec); static void romfsClose(long h); static String[] romfsFiles(long h, String suffix) ("path\tindex\tsize", at most 4096);
+//          static byte[] romfsRead(long h, long index, long off, int len) (len at most 8 MiB; null on error, Native.lastError() says why)
+JNIEXPORT jlong JNICALL Java_dev_peanuts_importer_Native_romfsOpen(JNIEnv *env, jclass cls, jstring spec) {
+    const char *s = cstr(env, spec);
+    NxRomfs *r = s ? nximport_romfs_open(s) : NULL;
+    cfree(env, spec, s);
+    return (jlong)(intptr_t)r;
+}
+
+JNIEXPORT void JNICALL Java_dev_peanuts_importer_Native_romfsClose(JNIEnv *env, jclass cls, jlong h) {
+    if (h) nximport_romfs_close((NxRomfs *)(intptr_t)h);
+}
+
+#define RF_MAX_FILES 4096
+#define RF_MAX_DEPTH 48
+typedef struct { const NxRomfs *r; const char *suffix; size_t sl; char *out[RF_MAX_FILES]; int n; char path[2048]; } RfWalk;
+static void rf_walk(RfWalk *w, uint64_t dir, size_t plen, int depth) {
+    const NxRomfsEnt *e = nximport_romfs_entries(w->r);
+    uint64_t pool = 0; const char *names = nximport_romfs_names(w->r, &pool);
+    uint64_t n = nximport_romfs_count(w->r);
+    if (depth > RF_MAX_DEPTH) return;
+    for (uint64_t i = e[dir].first, end = e[dir].first + e[dir].size; i < end && i < n && w->n < RF_MAX_FILES; i++) {
+        const NxRomfsEnt *x = &e[i];
+        if ((uint64_t)x->name_off + x->name_len > pool || plen + x->name_len + 2 >= sizeof w->path) continue;
+        size_t l = plen;
+        if (l) w->path[l++] = '/';
+        memcpy(w->path + l, names + x->name_off, x->name_len); l += x->name_len; w->path[l] = 0;
+        if (x->is_dir) { rf_walk(w, i, l, depth + 1); continue; }
+        if (l >= w->sl && !memcmp(w->path + l - w->sl, w->suffix, w->sl)) {
+            char *line = malloc(l + 48);
+            if (!line) continue;
+            snprintf(line, l + 48, "%s\t%llu\t%llu", w->path, (unsigned long long)i, (unsigned long long)x->size);
+            w->out[w->n++] = line;
+        }
+    }
+}
+
+JNIEXPORT jobjectArray JNICALL Java_dev_peanuts_importer_Native_romfsFiles(JNIEnv *env, jclass cls, jlong h, jstring suffix) {
+    const NxRomfs *r = (const NxRomfs *)(intptr_t)h;
+    const char *sfx = cstr(env, suffix);
+    jobjectArray arr = NULL;
+    if (r && sfx && nximport_romfs_count(r)) {
+        RfWalk *w = calloc(1, sizeof *w);
+        if (w) {
+            w->r = r; w->suffix = sfx; w->sl = strlen(sfx);
+            rf_walk(w, 0, 0, 0);
+            jclass sc = (*env)->FindClass(env, "java/lang/String");
+            arr = (*env)->NewObjectArray(env, w->n, sc, NULL);
+            for (int i = 0; arr && i < w->n; i++) {
+                jstring js = (*env)->NewStringUTF(env, w->out[i]);
+                if (js) { (*env)->SetObjectArrayElement(env, arr, i, js); (*env)->DeleteLocalRef(env, js); }
+            }
+            for (int i = 0; i < w->n; i++) free(w->out[i]);
+            free(w);
+        }
+    }
+    cfree(env, suffix, sfx);
+    return arr;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_dev_peanuts_importer_Native_romfsRead(JNIEnv *env, jclass cls, jlong h, jlong index, jlong off, jint len) {
+    const NxRomfs *r = (const NxRomfs *)(intptr_t)h;
+    if (!r || index < 0 || off < 0 || len < 0 || len > (8 << 20)) return NULL;
+    uint8_t *buf = len ? malloc((size_t)len) : NULL;
+    if (len && !buf) return NULL;
+    int64_t got = len ? nximport_romfs_read(r, (uint64_t)index, (uint64_t)off, buf, (size_t)len) : 0;
+    jbyteArray out = NULL;
+    if (got >= 0) {
+        out = (*env)->NewByteArray(env, (jsize)got);
+        if (out && got > 0) (*env)->SetByteArrayRegion(env, out, 0, (jsize)got, (const jbyte *)buf);
+    }
+    free(buf);
+    return out;
+}
+

@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support, feat/darksiders-warmastered-support]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support, feat/darksiders-warmastered-support, feat/god-eater-3-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -10,6 +10,10 @@ on:
     inputs:
       darksiders_experimental:
         description: 'Build isolated Darksiders candidate with audited base v0 shaders'
+        type: boolean
+        default: false
+      god_eater_3_experimental:
+        description: 'Build the isolated GOD EATER 3 bring-up candidate (shader diagnostic in Prepare)'
         type: boolean
         default: false
 
@@ -71,8 +75,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/main/java/dev/peanuts/online/OnlineEnv.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
+      - name: Test shader diagnostic
+        run: |
+          mkdir -p "$RUNNER_TEMP/shaderdiag"
+          javac -Xlint:all -Werror -d "$RUNNER_TEMP/shaderdiag" android/app/src/main/java/dev/peanuts/build/ShaderDiag.java android/app/src/jvmtest/java/dev/peanuts/build/ShaderDiagJvmTest.java
+          java -cp "$RUNNER_TEMP/shaderdiag" dev.peanuts.build.ShaderDiagJvmTest
       - name: Test program launch HLE
         run: python3 peanuts/tests/test_program_launch.py
+      - name: Test GOD EATER 3 selective reader
+        if: inputs.god_eater_3_experimental == true || github.ref == 'refs/heads/feat/god-eater-3-support'
+        run: |
+          python3 -m unittest peanuts.tests.test_ge3_android_shaders peanuts.tests.test_ge3_profile peanuts.tests.test_shader_readers
+          python3 -m unittest peanuts.tests.test_build_queue dm.tools.tests.test_full_scan_prepare
+          python3 -m unittest dm.tools.tests.test_full_scan_library.Fixture.test_android_wrapper_uses_complete_local_profile_without_a_shipped_map peanuts.tests.test_partial_shader_profile
+          python3 -m unittest dm.tools.tests.test_android_profile_options dm.tools.tests.test_android_recommend
+          sh peanuts/scripts/check-profiles.sh 01001C700873E000
       - name: Test Darksiders base profile
         if: inputs.darksiders_experimental == true || github.ref == 'refs/heads/feat/darksiders-warmastered-support'
         run: |
@@ -93,6 +110,7 @@ jobs:
         working-directory: android/app
         env:
           DARKSIDERS_EXPERIMENTAL: ${{ inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support' }}
+          GOD_EATER_3_EXPERIMENTAL: ${{ inputs.god_eater_3_experimental || github.ref == 'refs/heads/feat/god-eater-3-support' }}
         run: |
           chmod +x gradlew
           # Package the consolidated catalogue, including the eleven owner-approved titles.
@@ -127,6 +145,13 @@ jobs:
           label="Peanuts Android 12"
           if [[ "$DARKSIDERS_EXPERIMENTAL" == true ]]; then
             title=0100E1400BA96000
+            if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
+            app_id=peanutsexperimental
+            label="Peanuts Experimental"
+          fi
+          if [[ "$GOD_EATER_3_EXPERIMENTAL" == true ]]; then
+            title=01001C700873E000
+            test -f ../../dm/games/$title/game.tsv || { echo "::error::GOD EATER 3 profile is missing"; exit 1; }
             if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
             app_id=peanutsexperimental
             label="Peanuts Experimental"
@@ -206,10 +231,31 @@ jobs:
                   assert 'status\tbring-up' in tools.read(root + 'readiness.tsv').decode()
           print('Darksiders signed APK: Android 12 package, base IDs, runtime profile and all shader tables verified')
           PY
+      - name: Verify GOD EATER 3 Prepare APK
+        if: inputs.god_eater_3_experimental == true || github.ref == 'refs/heads/feat/god-eater-3-support'
+        run: |
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android/app/out/nxnative-android-peanuts.apk)"
+          printf '%s\n' "$badging" | grep -Fq "package: name='dev.nxnative.android.peanutsexperimental'"
+          printf '%s\n' "$badging" | grep -Eq "^(minSdkVersion|sdkVersion):'31'$"
+          python3 - <<'PY'
+          import io, json, zipfile
+          title = '01001C700873E000'
+          with zipfile.ZipFile('android/app/out/nxnative-android-peanuts.apk') as apk:
+              assert apk.read(f'assets/profiles/{title}.profile.bin')
+              reference = json.loads(apk.read(f'assets/shader-diagnostics/{title}/reference.json'))
+              assert reference['version'] == 720896
+              assert sum(len(a['entries']) for a in reference['archives'].values()) == 2746
+              with zipfile.ZipFile(io.BytesIO(apk.read('assets/pack/tools.zip'))) as tools:
+                  assert tools.read('dm/gfx/tools/ssr_pkh.py')
+                  assert 'ssr_pkh' in tools.read('dm/gfx/tools/shader_readers.py').decode()
+                  assert 'shader_archive\tpkh\n' in tools.read(f'dm/games/{title}/game.tsv').decode()
+                  assert 'shader_scan\tfull\n' in tools.read(f'dm/games/{title}/game.tsv').decode()
+          print('GOD EATER 3 Prepare APK: separate package, Android 12, runtime profile, selective reader, local shader scan and prior evidence present')
+          PY
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ${{ (inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support') && 'peanuts-android12-experimental-darksiders' || 'peanuts-android12-consolidated' }}
+          name: ${{ (inputs.god_eater_3_experimental || github.ref == 'refs/heads/feat/god-eater-3-support') && 'peanuts-android12-experimental-ge3' || (inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support') && 'peanuts-android12-experimental-darksiders' || 'peanuts-android12-consolidated' }}
           path: android/app/out/nxnative-android-peanuts.apk
           if-no-files-found: error
       - name: Upload build diagnostics

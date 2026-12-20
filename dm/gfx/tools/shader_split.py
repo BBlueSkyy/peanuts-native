@@ -5248,6 +5248,7 @@ def digest_sources():
     prof = str(GAME.dir)
     out += [os.path.join(prof, f) for f in sorted(os.listdir(prof)) if f == 'game.tsv' or f.endswith('.py')]
     if os.path.isfile(p := GAME.table('shader_map.tsv')): out.append(p)
+    if GAME.get('shader_archive', '') == 'pkh': out.append(GAME.table('shader_reference.json'))
     # PEANUTS: build-specific maps guide targeted files/members and invalidate
     # previous scan results when their recorded locations change.
     for version in GAME.words('shader_versions', ''):
@@ -5516,6 +5517,8 @@ def require_scan_source(files):
 
 def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
+    if GAME.get('shader_archive', '') == 'pkh':
+        os.environ['DM_PKH_AUDIT_DIR'] = os.path.join(os.path.dirname(os.path.abspath(mapout)), 'pkh-audit')
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
     psopairsout = sys.argv[7] if len(sys.argv) > 7 else None   # pso_pairs.tsv: supplemental BAHS program variations and legacy Unity pass-input covers
     dlc_v = path_list(sys.argv[8]) if len(sys.argv) > 8 and sys.argv[8] else []   # extra content has no ExeFS; each root is the extracted DLC index (PEANUTS: path_list, was split(','))
@@ -5581,6 +5584,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         # Keep a checked occurrence matching the profile, or the first one as
         # the RomFS readers do. Repeated embedded TFXO shaders otherwise move
         # source labels and package indices despite having unchanged keys.
+        if GAME.get('shader_archive', '') == 'pkh': found = shader_readers.ssr_pkh.independent_stages(found)
         results.append(('main', main_entries(found), var_pairs(found), {}))
     for romfs in dlc_v:
         name = os.path.basename(os.path.normpath(romfs))
@@ -5858,7 +5862,9 @@ def forge_jobs(files):
 def scan_jobs(files, want=None, mains=(), nros=()):
     """The scan's jobs: (archive ranges, the other files). Each archive kind's index sees every file (a PAK's newest copy of a path, an index beside its data); with
     want, only the jobs of those files are kept, in the full scan's order. nros: the game's runtime NROs (runtime_nros), where Camelot's archive keeps its file table"""
-    big = [j for p, r in files for j in (linkdata_jobs(p, r) or [])]   # Three Houses' 6.9 GB DATA1.bin: one job per range of entries, not one read of the whole file
+    pk_jobs, pks = shader_readers.ssr_pkh.jobs(_SS, files)
+    files = [(p, r) for p, r in files if p not in pks]
+    big = pk_jobs + [j for p, r in files for j in (linkdata_jobs(p, r) or [])]   # Three Houses' 6.9 GB DATA1.bin: one job per range of entries, not one read of the whole file
     pak_jobs, paks = kpka_jobs(files)   # Monster Hunter Rise's PAKs: the newest copy of each path, in ranges of entries
     tr_jobs, trp = trpfs_jobs(files, targeted=want is not None)   # PEANUTS: Pokémon Legends: Z-A's Trinity packs (data.trpfs and its index data.trpfd), decoded by the game's own Oodle in the Mac host
     ue_jobs, uep = ue_legacy_jobs(files, mains=mains, names=ue_map_entries(files, single_shader_version(mains)) if want is not None else None)   # Unreal paks with inline shaders; PEANUTS: targeted members at the active build's locations

@@ -1,0 +1,38 @@
+# GOD EATER 3 experimental full local Prepare; audited PKH sources and original ExeFS.
+# Draft: Moto G100 gameplay reached; Vulkan replay performance candidate pending validation.
+title_id	01001C700873E000
+program_id	01001C700873E000
+name	GOD EATER 3
+
+# Exact 16-byte NSO0 header Build IDs; every segment's SHA-256 verified.
+build	v0	1.0.0	main=3887159ca9306230fcd177d9dd6a35e8	subsdk0=16577266bb9797abf6029f85025f6d35	sdk=184751379007f9c50fc96ba4d26a5dca
+build	v720896	2.5.1	main=c0f144f5139f542ef1aedc8cdfe34251	subsdk0=16577266bb9797abf6029f85025f6d35	sdk=184751379007f9c50fc96ba4d26a5dca
+package	v720896
+shader_versions	v0 v720896
+modules	main subsdk0 sdk
+romfs_marker	resource/target/nx/pack/mount/retail/archive00.pkh
+shader_archive	pkh
+shader_scan	full
+shader_coverage	partial
+
+# Both NPDM flags 0x07: ARM64, 39-bit address space, no sys_resource.
+address_space	39
+sys_resource	0x0
+# Module images+BSS ~186 MiB base / ~188 MiB update; provisional, not phone-verified.
+mem_used	0x10000000
+
+# Provisional guest partition (the values of Darksiders Warmastered, also 39-bit and sys_resource 0); not measured on a phone for this game.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+
+# NVN and glslcCompile found in main; engine SiGfxNX.
+# Main has 1759 embedded BNSH records per version, 1756 byte-distinct;
+# PK archives may contain additional shaders. Do not invent tables/pairs.
+shader_note	GOD EATER 3: SiGfxNX NVN, selective streamed PKH/KPKy and embedded BNSH
+
+# README.md: Vulkan replay analysis. Options apply at launch; existing pack/shaders stay usable.
+option	DM_VK_DS_PASS	Reuse depth and stencil state	Avoids resending unchanged state between passes. Recommended only on the identified Turnip driver.	restart value=0
+option	DM_VK_SB_UNBOUNDED	Use declared buffer ranges	Performance comparison for excessive texture uploads. Leave off if lighting, effects or geometry change.	restart value=0
+# README.md: Turnip preserves dynamic state; Qualcomm needs the existing pass workaround.
+# Scope the recommendation to the logged Turnip build and Adreno 650; no buffer-range default change.
+recommend	driver.id=18,driver.version=0x06802063,gpu.vendor=0x5143,gpu.device&0xffffff00=0x06050000	option.DM_VK_DS_PASS=on

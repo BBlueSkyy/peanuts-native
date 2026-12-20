@@ -1,5 +1,6 @@
 """PEANUTS: full-scan Prepare/publication/Play agree on actual local inputs."""
 import argparse
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -16,6 +17,8 @@ import game
 import dmsh_chain
 import vk_android_delta as delta
 import pack_android
+import partial_profile
+import shader_reuse
 
 TITLE = '010044700DEB0000'
 VERSION = 'c1eff1d2d8c1'
@@ -114,6 +117,51 @@ class Fixture(unittest.TestCase):
         (self.source.dir / 'game.tsv').write_text((self.source.dir / 'game.tsv').read_text() + 'nvn_cbuf\t3\n')
         with self.assertRaisesRegex(ValueError, 'configuration'):
             full_scan.publish(game.load(str(self.source.dir)), self.local, self.directory, VERSION, ABI)
+
+    def test_android_wrapper_uses_complete_local_profile_without_a_shipped_map(self):
+        # GOD EATER 3 opts into both policies, but has no shipped sample map.
+        # Exercise the service wrapper around split -> translation -> real pack
+        # publication, rather than invoking the full-scan helpers in isolation.
+        profile = self.source.dir / 'game.tsv'
+        profile.write_text(profile.read_text() + 'shader_coverage\tpartial\n')
+        (self.source.dir / 'shader_map.tsv').unlink()
+        self.source = game.load(str(self.source.dir))
+        shutil.rmtree(self.cache.parent / 'scan-profile')
+        out = self.root / 'pack'
+        steps = []
+        def translate(argv):
+            local = game.load()
+            self.assertNotEqual(local.dir, self.source.dir)
+            self.assertEqual(full_scan.keys(local), {'0000000000000001', '0000000000000002'})
+            self.assertEqual(local.get('shader_scan', ''), '')
+            self.assertEqual(os.environ['DMSH_VK_REQUIRE_ALL'], '1')
+            write_library(self.library, local)
+            return 0
+        def invoke(tool, argv):
+            steps.append(tool.name)
+            self.assertEqual(game.load().dir, self.source.dir)
+            if tool.name == 'shader_split.py':
+                self.assertTrue(all((self.scan / n).is_file() for n in full_scan.TABLES))
+            elif tool.name == 'shader_reuse.py':
+                with mock.patch.object(shader_reuse, '_main', side_effect=translate):
+                    self.assertEqual(shader_reuse.main(argv), 0)
+            elif tool.name == 'pack_android.py':
+                args = argparse.Namespace(shader_cache=self.cache, shader_pkg=self.scan / 'pkg', in_process=True, J=1)
+                with mock.patch.object(pack_android, 'vk_chain', return_value=VERSION), mock.patch.object(pack_android.subprocess, 'run', side_effect=AssertionError('unexpected translation')):
+                    pack_android.pack_shaders(args, self.source, self.root, out, self.root)
+            else:
+                self.fail('unexpected tool')
+        with mock.patch.dict(os.environ, {'DM_GAME': str(self.source.dir), 'PN_SHADER_SPLIT': str(self.scan)}), mock.patch.object(partial_profile, 'invoke', side_effect=invoke):
+            partial_profile.main(['dm/gfx/tools/shader_split.py', 'synthetic-romfs', 'synthetic-main', str(self.scan / 'pkg'), *[str(self.scan / n) for n in full_scan.TABLES]])
+            partial_profile.main(['dm/peanuts/reuse/shader_reuse.py', '--target', 'vulkan', str(self.scan / 'pkg'), str(self.cache)])
+            partial_profile.main(['scripts/pack_android.py', '--in-process', '--out', str(out)])
+            self.assertEqual(os.environ['DM_GAME'], str(self.source.dir))
+        self.assertEqual(steps, ['shader_split.py', 'shader_reuse.py', 'pack_android.py'])
+        self.assertFalse((self.scan.parent / 'shader-profile').exists())
+        local = game.load(str(self.cache.parent / 'scan-profile' / TITLE))
+        result = out / 'shaders' / ('v-' + VERSION)
+        self.assertTrue((result / full_scan.RECEIPT).is_file())
+        full_scan.validate(self.source, local, result / 'dmsh_vk.lib', VERSION, ABI)
 
     def test_actual_pack_step_publishes_dynamic_inputs_without_rebuilding(self):
         out = self.root / 'pack'

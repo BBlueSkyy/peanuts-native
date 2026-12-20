@@ -54,6 +54,7 @@ final class Prepare {
     private static final String[] STEPS = {"identify", "rewrite", "split", "shaders", "pack"};
     private static final String[] STEP_TEXT = {"Checking the game files", "Converting the game's code", "Finding the shaders", "Making shaders for this phone", "Finishing up"};
     /** What to do after a stop with no known cause (PrepareText.RETRY_SHARE's words) */
+    private static final String DIAG_NEXT = " Open Shader diagnostics to share or save the small report. Choose Build to continue with shader translation and preparing the game.";
     static final String RETRY_SHARE = "Tap Retry. If it stops again, share the build log with a bug report.";
     /** Where a build with mods is started again (it has no card of its own) */
     private static final String MODS_AGAIN = "Try again from the game's Mods section: hold the cover, then open the Game tab.";
@@ -94,6 +95,8 @@ final class Prepare {
 
     /** The build's percent this run reports its steps into (the build service's, which also has the import and the companion) */
     Prepare weigh(BuildPercent b) { percent = b; return this; }
+    private boolean diagnosticOnly;
+    Prepare diagnosticOnly(boolean on) { diagnosticOnly = on; return this; }
 
     /** One line in logcat and in the game's build log (Share build log) */
     private void log(String s) {
@@ -119,6 +122,31 @@ final class Prepare {
         } finally {
             BuildPipeline.heatPaused(null);   // #803
             unbind();
+        }
+    }
+
+    /** Refresh or reuse the diagnostic. Only the explicit report-only action ends here; normal Prepare continues. */
+    private BuildListener.Failure diagnostic(File dumpR, String id, Progress p) {
+        try {
+            File work = Upstream.workOf(dumpR, id);
+            BuildLogShare.remember(c, id, work);
+            if (ShaderDiagRun.fresh(work, dumpR)) {
+                log("shader diagnostic: " + new File(work, ShaderDiagRun.ZIP).length() + " bytes already made for these game files");
+                return diagnosticOnly ? new BuildListener.Failure("The shader diagnostic of these game files is ready." + DIAG_NEXT, BuildListener.OTHER) : null;
+            }
+            log("shader diagnostic: reading the game's .pk/.pkh archives selectively (at most " + ShaderDiag.MAX_ENTRY + " bytes an entry, " + ShaderDiag.MAX_SAMPLE + " a sample)");
+            p.on(percent.percent(), "Reading the game's shader archives");
+            long t0 = SystemClock.elapsedRealtime();
+            ShaderDiag.Result res = ShaderDiagRun.run(c, dumpR, work, id, (pct, detail) -> {
+                p.on(percent.percent(), "Reading the game's shader archives: " + detail);
+                return !cancelled && !Thread.currentThread().isInterrupted();
+            });
+            log("shader diagnostic: " + res.line() + "; " + res.zip.length() + " bytes in " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s");
+            return diagnosticOnly ? new BuildListener.Failure("The shader diagnostic is ready (" + res.line() + ")." + DIAG_NEXT, BuildListener.OTHER) : null;
+        } catch (IOException | ReflectiveOperationException | RuntimeException e) {
+            log("shader diagnostic: " + e);
+            String m = e.getMessage() == null ? e.toString() : e.getMessage();
+            return new BuildListener.Failure(cancelled ? "Build cancelled." : "The shader diagnostic stopped: " + m + "\n" + RETRY_SHARE, cancelled ? BuildListener.CANCELLED : BuildListener.OTHER);
         }
     }
 
@@ -183,6 +211,13 @@ final class Prepare {
         File dumpR = (File) Upstream.get(r, "dump");
         long version = ((Number) Upstream.get(r, "version")).longValue();
         Object moduleIds = Upstream.get(r, "buildIds");
+        // The shader diagnostic of a game still being brought up (ShaderDiagRun): its .pk/.pkh archives are read selectively from the base + update the player chose, a
+        // small zip stays available for sharing. Normal Build continues; only the explicit diagnostic action ends here.
+        if (ShaderDiag.TITLE.equalsIgnoreCase(id) && ShaderDiagRun.wanted(Upstream.profileStatus(id), dumpR)) {
+            BuildListener.Failure report = diagnostic(dumpR, id, p);
+            if (report != null) throw report;
+            log("shader diagnostic ready; continuing with complete selective scan, SPIR-V translation and pack");
+        }
         // The module map is ordered by module name, not by discovery order.
         java.util.TreeMap<String, String> checkedIds = new java.util.TreeMap<>();
         if (moduleIds instanceof java.util.Map<?, ?>) for (java.util.Map.Entry<?, ?> e : ((java.util.Map<?, ?>) moduleIds).entrySet())

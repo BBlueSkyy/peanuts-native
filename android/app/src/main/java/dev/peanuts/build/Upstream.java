@@ -91,6 +91,16 @@ final class Upstream {
         }
     }
 
+    /** Profile.of(titleId).status ("bring-up" while a game is being brought up on Android; readiness.tsv), "" when unknown */
+    static String profileStatus(String titleId) {
+        try {
+            Object p = call(k("Profile"), null, "of", new Class<?>[] {String.class}, titleId);
+            return p == null ? "" : str(get(p, "status"));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return "";
+        }
+    }
+
     // ---- Pack / titles ----
 
     /** Pack.titleIdOf(game): a .nup's or a dump folder's base title id */

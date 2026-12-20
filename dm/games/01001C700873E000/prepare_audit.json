@@ -1,0 +1,139 @@
+{
+  "status": "device gameplay reached; Vulkan replay performance candidate pending validation",
+  "phone_diagnostic": {
+    "sha256": "b0757d7bac1b2aac3e12668a59a8fd59796a4b46b8000778324ff2dea182e557",
+    "device": "Moto G100, Android 12",
+    "totals": {
+      "archives": 3,
+      "index_rows": 88855,
+      "kpky_entries": 2746,
+      "valid_kpky_entries": 503,
+      "unrecognized_layout_entries": 0,
+      "oversize_kpky_entries": 1,
+      "decode_failed_entries": 0,
+      "read_failed_entries": 0,
+      "bnsh_stage_slots": 3018,
+      "mesh_prefix_entries": 2243,
+      "distinct_bnsh_byte_digests": 2326,
+      "distinct_adjacent_vertex_pixel_digest_pairs": 1307,
+      "entries_tsv_truncated": false
+    },
+    "all_index_references_match": true,
+    "scope": "mesh prefixes only; no assumption that shader data is absent later"
+  },
+  "reader": {
+    "candidate_mode": "PKH digest and row-hash matched reference; changed indexes receive all-row prefix classification",
+    "body_mode": "read every byte of each KPKy candidate in bounded chunks; validate BNSH and BAHS/GLSLC control/code before accepting shader resources",
+    "block_bytes": 65536,
+    "max_member_bytes": 134217728,
+    "max_bnsh_bytes": 8388608,
+    "full_mesh_content_validation": "performed during on-device Prepare; not inferred from supplied prefixes",
+    "pipeline_pairs": "retain real BNSH multi-stage pairs; existing separable-stage pixel-input cover for single-stage BNSH"
+  },
+  "translation_validation": {
+    "scope": "update 2.5.1 ExeFS main and the 16 previously supplied full KPKy samples only; not the full installed RomFS",
+    "unique_shaders": 1771,
+    "stages": {
+      "compute": 4,
+      "pixel": 1576,
+      "vertex": 191
+    },
+    "spirv_modules": 1796,
+    "failed_shaders": 0,
+    "validator_target": "vulkan1.3",
+    "library_readback": "all 1771 shaders / 1796 modules decompressed and validated",
+    "full_scan_receipt": "generated and validated using the existing full-scan path",
+    "shader_chain": "077302b21a05",
+    "vulkan_chain": "05ab4fd9e776",
+    "translator_source": "d8620367e2650772",
+    "chain_files_changed": false
+  },
+  "device_gameplay": {
+    "tested": true,
+    "commit": "ec1e03800967",
+    "device": "Moto G100 / Android 12 / Adreno 650",
+    "driver": "Turnip v26.3.0-R1-OneUI",
+    "main_build": "c0f144f5139f542ef1aedc8cdfe34251",
+    "owner_observation": "Gameplay reached, no perceptible graphical problems, heavy scenes near 15 FPS",
+    "loaded_shaders": 5547,
+    "loaded_spirv_modules": 6505,
+    "driver_coverage": "Only the reported Turnip build; other drivers and broader gameplay not validated"
+  },
+  "phone_prepare": {
+    "commit": "ac6c432426ea",
+    "device": "Moto G100, Android 12",
+    "rewrite": "main, subsdk0 and sdk completed",
+    "split": "stopped on an unvalidated four-byte BAHS match; translation not started",
+    "failure": {
+      "archive": "archive00",
+      "entry": 21443,
+      "hash": "82878caa",
+      "logical_bytes": 4011252,
+      "marker_offset": "0x2792df",
+      "decoded_before_stop": 2598408
+    },
+    "completed_archives": {
+      "archive01": {
+        "mesh_full": 1112,
+        "bnsh_slots": 0,
+        "decoded_bytes": 564636284,
+        "oversize_streamed": 1
+      },
+      "archive_patch10": {
+        "candidates": 446,
+        "mesh_full": 335,
+        "bnsh_slots": 666,
+        "decoded_bytes": 117657492
+      }
+    },
+    "limitation": "No surrounding bytes were exported; the marker alone does not establish a real BAHS container or its absence.",
+    "fix": "Bounded header and extent checks followed by existing BAHS/GLSLC control/code parsers. Rejected marker candidates advance one byte so later shaders remain visible. BNSH, raw-control, decompression and member integrity failures remain errors.",
+    "verification": "32 essential reader/profile/registry tests passed, including a synthetic marker at the reported offset, a false extent covering a real later BNSH, and genuine BAHS/GLSLC fixtures; lint and type checks passed. No new device success claimed."
+  },
+  "phone_prepare_retry": {
+    "commit": "973309242929",
+    "device": "Moto G100, Android 12",
+    "all_archive_audits_complete": true,
+    "kpky_entries": 2746,
+    "mesh_bodies_inspected": 2243,
+    "mesh_bodies_with_validated_shaders": 0,
+    "bnsh_slots": 3018,
+    "decoded_bytes": 963814960,
+    "oversize_streamed": 1,
+    "non_shader_marker_hits": 4,
+    "shaders": {
+      "total": 5547,
+      "compute": 4,
+      "pixel": 5048,
+      "vertex": 495
+    },
+    "variation_pairs": 2970,
+    "parent_peak_rss_mib": 378,
+    "split_scan": "completed; tables saved before wrapper failure",
+    "translation_started": false,
+    "failure": "partial_profile.derive required a shipped shader_map.tsv even though shader_scan=full owns locally generated tables",
+    "fix": "Full-scan policy bypasses the partial-survey wrapper for split, translation and packing; existing full_scan.make_profile and receipt validation own the generated profile.",
+    "verification": "51 essential tests passed. New regression reproduces missing-map failure before the fix, then exercises wrapper handoff through real local-profile creation and pack receipt validation, with synthetic shader data and a substituted translator. Lint and type checks passed.",
+    "scope": "Complete PKH reference candidates and all reported mesh bodies inspected; device translation, complete Prepare and first launch remain unvalidated."
+  },
+  "performance": {
+    "log_sha256": "1fad6d040a0a81f10de7e0a3b3aba438f3e397d5b1c7bfb107b6ae4049408301",
+    "window_frame": 8362,
+    "fps": 15.0,
+    "gpu_busy_p50_p90_ms": [
+      32.9,
+      37.7
+    ],
+    "replay_record_ms": 65.7,
+    "texture_prepare_ms": 44.8,
+    "draws": 1770,
+    "dynamic_state_calls": 15723,
+    "late_texture_reuploads_observed_at_least": 524288,
+    "conservative_storage_write_bytes": 134217728,
+    "candidate": "Reuse unchanged depth/stencil dynamic state via existing DM_VK_DS_PASS=0, recommended only for logged Turnip version and Adreno 650 family",
+    "buffer_range_policy": "Unchanged default; existing bounded mode exposed as a separate opt-in comparison",
+    "hardware_candidate_validated": false,
+    "requires_new_prepare": false,
+    "verification": "13 option/recommendation tests passed, including legacy options, enabled value=0, exact driver/GPU matching and buffer-range opt-in. 620 Java sources compiled. Runtime profile bytes, full-scan configuration and shader inputs compared identical to ec1e0380."
+  }
+}

@@ -337,7 +337,7 @@ def header(g):
         sys.exit(f'{g.id}: mesh_vegetation_cut: at most 64 pairs, with unique keys')
     for r in g.values('option'):
         if len(r) < 3 or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', r[0]) or not r[1].strip() or not r[2].strip():
-            sys.exit(f'{g.id}: option takes <ENV name> <label> <one-line description> [restart|live] [implies=<ENV>] [needs=<marker>]: {r}')
+            sys.exit(f'{g.id}: option takes <ENV name> <label> <one-line description> [restart|live] [implies=<ENV>] [needs=<marker>] [value=0|1]: {r}')
         for col in r[3:]:
             for tok in col.split():
                 if tok in ('restart', 'live'):
@@ -350,11 +350,14 @@ def header(g):
                     mk = tok.split('=', 1)[1]
                     if not re.fullmatch(r'[A-Za-z0-9_]+', mk):
                         sys.exit(f'{g.id}: option needs takes a fixup marker: {tok}')
+                elif tok.startswith('value='):
+                    if tok.split('=', 1)[1] not in ('0', '1'):
+                        sys.exit(f'{g.id}: option value must be 0 or 1: {tok}')
                 elif tok.startswith('group='):   # PEANUTS: option groups (one radio choice)
                     if not re.fullmatch(r'[a-z0-9_]+', tok.split('=', 1)[1]):
                         sys.exit(f'{g.id}: option group takes a lowercase name ([a-z0-9_]): {tok}')
                 else:
-                    sys.exit(f'{g.id}: option unknown attribute (expected restart|live, implies=<ENV>, needs=<marker>, group=<name>): {tok}')
+                    sys.exit(f'{g.id}: option unknown attribute (expected restart|live, implies=<ENV>, needs=<marker>, group=<name>, value=0|1): {tok}')
     option_names = {r[0]: r for r in g.values('option')}
     # PEANUTS begin: option groups. `option_group <name> <label> <description>` titles the options whose row says group=<name>: the launcher shows them as one
     # radio choice (Default, then each member), so at most one member is on. A member is a restart option without implies= (nothing else can turn it on).
