@@ -24,6 +24,8 @@ public final class BuildRequest {
     public File replaceNup;
     /** Import again's second choice, when the new file does not fit beside the old one: the old .nup is deleted before the import (the player was told the risk) */
     public boolean deleteOldFirst;
+    /** Explicit diagnostic action; ordinary Build continues through shader translation and pack creation. */
+    public boolean shaderDiagnosticOnly;
 
     public BuildRequest() {}
 

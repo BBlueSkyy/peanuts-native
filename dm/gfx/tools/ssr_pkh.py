@@ -5,6 +5,7 @@ absence never proves that. Refuse incomplete coverage and use Android diagnostic
 """
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 import re
 import struct
@@ -12,10 +13,14 @@ import zlib
 
 MAGICS = ()
 JOB = 'PKH'
+TAG = '#PKH@'
+SINGLE_STAGE = (TAG,)
 TITLE = '01001C700873E000'
 ROOT = 'resource/target/nx/pack/mount/retail'
 ARCHIVES = ('archive_patch10', 'archive00', 'archive01')
 MAX_INDEX = MAX_ENTRY = 8 << 20
+MAX_STREAM = 128 << 20
+STREAM_BLOCK = 64 << 10
 PREFIX = 4096
 PREFIX_INPUT = 16384
 BNSH = b'BNSH\0\0\0\0'
@@ -78,6 +83,111 @@ def entry(f, row):
         return data
     except zlib.error:
         raise ValueError('invalid zlib entry') from None
+
+
+def entry_chunks(f, row):
+    """Read every byte, including oversized meshes, with bounded inflate output.
+
+    No archive/member copy or whole oversized allocation. Sizes and the zlib end
+    are checked even after the last shader has been found.
+    """
+    _, _, off, size, packed = row
+    if not 0 < size <= MAX_STREAM or not 0 < packed <= MAX_STREAM:
+        raise ValueError('PKH member exceeds the streaming limit')
+    decoder = zlib.decompressobj() if size != packed else None
+    total = 0
+    for at in range(0, packed, STREAM_BLOCK):
+        raw = read_exact(f, off + at, min(STREAM_BLOCK, packed-at))
+        if decoder is None:
+            total += len(raw)
+            yield raw
+            continue
+        try:
+            while raw:
+                if decoder.eof: raise ValueError('zlib has trailing bytes')
+                data = decoder.decompress(raw, min(STREAM_BLOCK, size-total+1))
+                raw = decoder.unconsumed_tail
+                total += len(data)
+                if total > size: raise ValueError('zlib exceeds declared member size')
+                if decoder.unused_data: raise ValueError('zlib has trailing bytes')
+                if data: yield data
+        except zlib.error:
+            raise ValueError('invalid PKH zlib member') from None
+    if total != size or decoder is not None and not decoder.eof:
+        raise ValueError('PKH member is truncated or has the wrong size')
+
+
+def streamed_bnsh(chunks, logical_size, audit):
+    """Inspect the entire member, never infer shader absence from MESH/REM.
+
+    BNSH bodies are retained one at a time. Other recognizable shader formats
+    outside those bodies stop coverage instead of being silently discarded.
+    """
+    buffer = bytearray()
+    base = 0
+    whole = hashlib.sha256()
+    header = bytearray()
+    markers = (BNSH, b'BAHS', bytes.fromhex('91688619'), CONTROL)
+
+    def consume(final=False):
+        nonlocal buffer, base
+        while buffer:
+            positions = [(p, magic) for magic in markers if (p := buffer.find(magic)) >= 0]
+            if not positions:
+                n = len(buffer) if final else max(0, len(buffer)-7)
+                del buffer[:n]; base += n
+                break
+            p, magic = min(positions)
+            if p:
+                del buffer[:p]; base += p
+            if magic == CONTROL:
+                if len(buffer) < 0x718 and not final: break
+                if len(buffer) >= 0x718:
+                    ctl_size = struct.unpack_from('<I', buffer, 0x20)[0]
+                    stage = struct.unpack_from('<I', buffer, 0x714)[0]
+                    if 0x718 <= ctl_size <= 0x20000 and stage < len(STAGES):
+                        raise ValueError(f'raw NVN control outside BNSH at {base:#x}; coverage not established')
+                del buffer[:1]; base += 1
+                continue
+            if magic != BNSH:
+                raise ValueError(f'additional shader format {magic.hex()} at {base:#x}; coverage not established')
+            if len(buffer) < 0x80:
+                if not final: break
+                raise ValueError('truncated BNSH header')
+            if buffer[0x60:0x64] != b'grsc':
+                del buffer[:1]; base += 1
+                continue
+            size = struct.unpack_from('<I', buffer, 0x1c)[0]
+            if not 0x900 <= size <= min(MAX_ENTRY, logical_size-base):
+                raise ValueError(f'BNSH extent outside member/limit at {base:#x}')
+            if len(buffer) < size:
+                if not final: break
+                raise ValueError('truncated BNSH body')
+            body = bytes(buffer[:size])
+            if len(bnsh_records(body)) != 1:
+                raise ValueError(f'BNSH control/stage invalid at {base:#x}')
+            yield base, body
+            del buffer[:size]; base += size
+
+    for chunk in chunks:
+        whole.update(chunk)
+        audit['decoded_bytes'] = audit.get('decoded_bytes', 0) + len(chunk)
+        if len(header) < 80: header.extend(chunk[:80-len(header)])
+        buffer.extend(chunk)
+        yield from consume()
+    yield from consume(True)
+    if len(header) < 64 or header[:4] != b'KPKy': raise ValueError('member changed after KPKy prefix read')
+    sections(header, logical_size)  # optional-section extents checked against full logical length
+    audit['sha256'] = whole.hexdigest()
+    audit['resource'] = resource_kind(header, logical_size)
+    audit['complete'] = True
+
+
+def independent_stages(found):
+    """Reuse the splitter's separable-stage input cover, not guessed PSO pairs."""
+    counts = Counter(w for w, _, _, _ in found)
+    return [(w.replace('#var', TAG + 'var') if counts[w] == 1 and '#BNSH@' in w else w, s, c, k)
+            for w, s, c, k in found]
 
 
 def bnsh_records(data):
@@ -169,41 +279,64 @@ def jobs(ss, files):
 
 
 def scan(ss, path, rel, head, args, found, trees):
-    # ss.open is the existing RomFS/BKTR wrapper, never a whole-file copy.
+    # Index and all candidate contents are verified over the existing BKTR view.
     with ss.open(args[2][1], 'rb') as index:
         raw_index = index.read(MAX_INDEX+1)
     rows = decode_pkh(raw_index, ss.os.stat(path).st_size)
     ref_file = Path(__file__).resolve().parents[2] / 'games' / TITLE / 'shader_reference.json'
     ref = json.loads(ref_file.read_text())['archives'].get(Path(rel).stem)
     previous = {e['entry']: e for e in ref['entries']} if ref and digest(raw_index) == ref['pkh_sha256'] else None
-    unresolved = 0
-    with ss.open(path, 'rb') as f:
-        for i, row in enumerate(rows):
-            if not row[3]: continue
-            if previous is not None and i not in previous: continue
-            head = prefix(f, row, 64, 256)
-            if len(head) < min(4, row[3]): head = prefix(f, row)
-            if len(head) < min(4, row[3]): raise ValueError('PKH prefix unreadable')
-            if head[:4] != b'KPKy': continue
-            if row[3] > MAX_ENTRY or row[4] > MAX_ENTRY:
-                unresolved += 1
-                continue
-            blob = entry(f, row)
-            records = bnsh_records(blob)
-            if not records and resource_kind(blob, len(blob)) == 'mesh_prefix':
-                continue  # full bounded entry inspected, not an extrapolation from a prefix
-            if layout(blob, records) != 'bnsh_offset_table':
-                unresolved += 1
-                continue
-            before = previous.get(i, {}).get('slots') if previous is not None else None
-            if before and [(x['stage'], x['bnsh_sha256']) for x in before] != [(x['stage'], x['sha256']) for x in records]:
-                raise ValueError('shader bytes differ from audited manifest')
-            for r in records:
-                # Each BNSH is parsed at its own declared boundary. Do not
-                # manufacture VS/PS pairs from neighboring KPKy slots.
-                body = blob[r['offset']:r['offset']+r['size']]
-                label = f'/{rel}#PKH@{i}:{row[0]:08x}#slot@{r["offset"]:x}'
-                found.extend(ss.bnsh_shaders(body, 0, label))
-    if unresolved:
-        ss.red(f'{rel}: {unresolved} KPKy resources remain unclassified; use the integrated Shader diagnostics report before claiming shader coverage')
+    if previous is not None and any(i >= len(rows) or f'{rows[i][0]:08x}' != e['hash'] for i, e in previous.items()):
+        raise ValueError('PKH candidate reference does not match its index')
+    audit = {'format': 1, 'archive': Path(rel).stem, 'pkh_sha256': digest(raw_index),
+             'reference_reused': previous is not None, 'index_rows': len(rows),
+             'complete': False, 'entries': [], 'bnsh_slots': 0, 'mesh_full': 0,
+             'mesh_with_shaders': 0, 'oversize_streamed': 0, 'decoded_bytes': 0}
+    try:
+        with ss.open(path, 'rb') as f:
+            for i, row in enumerate(rows):
+                if not row[3] or previous is not None and i not in previous: continue
+                head = prefix(f, row, 64, 256)
+                if len(head) < min(4, row[3]): head = prefix(f, row)
+                if len(head) < min(4, row[3]): raise ValueError('PKH prefix unreadable')
+                if head[:4] != b'KPKy':
+                    if previous is not None: raise ValueError('audited KPKy entry no longer has its magic')
+                    continue
+                item = {'entry': i, 'hash': f'{row[0]:08x}', 'size': row[3], 'complete': False}
+                audit['entries'].append(item)
+                records = []
+                for off, body in streamed_bnsh(entry_chunks(f, row), row[3], item):
+                    records.extend(bnsh_records(body))
+                    label = f'/{rel}{TAG}{i}:{row[0]:08x}#slot@{off:x}'
+                    stages = ss.bnsh_shaders(body, 0, label)
+                    found.extend(independent_stages(stages))
+                before = previous.get(i, {}).get('slots') if previous is not None else None
+                if before and [(x['stage'], x['bnsh_sha256']) for x in before] != [(x['stage'], x['sha256']) for x in records]:
+                    raise ValueError('shader bytes differ from audited manifest')
+                if item['resource'] == 'mesh_prefix':
+                    audit['mesh_full'] += 1
+                    if records: audit['mesh_with_shaders'] += 1
+                elif not records:
+                    raise ValueError('KPKy is neither a validated mesh nor a supported shader resource')
+                item['bnsh_slots'] = len(records)
+                audit['bnsh_slots'] += len(records)
+                audit['decoded_bytes'] += item['decoded_bytes']
+                if row[3] > MAX_ENTRY or row[4] > MAX_ENTRY: audit['oversize_streamed'] += 1
+                if len(audit['entries']) % 64 == 0:
+                    print(f'PKH {audit["archive"]}: fully inspected {len(audit["entries"])} KPKy members', flush=True)
+        if previous is not None and len(audit['entries']) != ref['indexed_kpky_entries']:
+            raise ValueError('KPKy candidate coverage differs from reference')
+        audit['complete'] = True
+    except (Exception, SystemExit) as error:
+        audit['error'] = str(error).removeprefix('[RED] ')
+        raise
+    finally:
+        destination = ss.os.environ.get('DM_PKH_AUDIT_DIR')
+        if destination:
+            out = Path(destination); out.mkdir(parents=True, exist_ok=True)
+            target = out / (audit['archive'] + '.json')
+            target.write_text(json.dumps(audit, separators=(',', ':')) + '\n')
+        print(f'PKH {audit["archive"]}: complete={audit["complete"]}, members={len(audit["entries"])}, '
+              f'mesh_full={audit["mesh_full"]}, bnsh_slots={audit["bnsh_slots"]}, '
+              f'oversize_streamed={audit["oversize_streamed"]}, decoded_bytes={audit["decoded_bytes"]}', flush=True)
     return rel, ss.uniq_keys(found), ss.var_pairs(found), trees

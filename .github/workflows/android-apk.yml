@@ -86,6 +86,7 @@ jobs:
         if: inputs.god_eater_3_experimental == true || github.ref == 'refs/heads/feat/god-eater-3-support'
         run: |
           python3 -m unittest peanuts.tests.test_ge3_android_shaders peanuts.tests.test_ge3_profile peanuts.tests.test_shader_readers
+          python3 -m unittest peanuts.tests.test_build_queue dm.tools.tests.test_full_scan_prepare
           sh peanuts/scripts/check-profiles.sh 01001C700873E000
       - name: Test Darksiders base profile
         if: inputs.darksiders_experimental == true || github.ref == 'refs/heads/feat/darksiders-warmastered-support'
@@ -228,7 +229,7 @@ jobs:
                   assert 'status\tbring-up' in tools.read(root + 'readiness.tsv').decode()
           print('Darksiders signed APK: Android 12 package, base IDs, runtime profile and all shader tables verified')
           PY
-      - name: Verify GOD EATER 3 diagnostic APK
+      - name: Verify GOD EATER 3 Prepare APK
         if: inputs.god_eater_3_experimental == true || github.ref == 'refs/heads/feat/god-eater-3-support'
         run: |
           badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android/app/out/nxnative-android-peanuts.apk)"
@@ -246,7 +247,8 @@ jobs:
                   assert tools.read('dm/gfx/tools/ssr_pkh.py')
                   assert 'ssr_pkh' in tools.read('dm/gfx/tools/shader_readers.py').decode()
                   assert 'shader_archive\tpkh\n' in tools.read(f'dm/games/{title}/game.tsv').decode()
-          print('GOD EATER 3 diagnostic APK: separate package, Android 12, runtime profile, selective reader and prior evidence present')
+                  assert 'shader_scan\tfull\n' in tools.read(f'dm/games/{title}/game.tsv').decode()
+          print('GOD EATER 3 Prepare APK: separate package, Android 12, runtime profile, selective reader, local shader scan and prior evidence present')
           PY
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

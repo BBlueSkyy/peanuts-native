@@ -3802,6 +3802,7 @@ public final class Library {
         r.buildDestination = PeanutsPrefs.chosenBuildDir(a, s.titleId);
         r.companionPackage = s.installCompanion ? s.companionPackage : null;
         r.take = s.take;
+        r.shaderDiagnosticOnly = s.shaderDiagnosticOnly;
         r.replaceNup = s.replaceNup; r.deleteOldFirst = s.deleteOldFirst;   // Import again (GameSheet.importAgain)
         return r;
     }

@@ -1,2 +1,2 @@
-# Source audit only: PK shaders not inventoried; no Prepare/boot/graphics tests.
+# Integrated diagnosis validated on Moto G100; local Prepare enabled, graphics/gameplay pending.
 status	bring-up

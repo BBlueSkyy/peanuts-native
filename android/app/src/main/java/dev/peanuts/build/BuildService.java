@@ -1145,7 +1145,7 @@ public final class BuildService extends Service {
 
     /** (b) the pack, by upstream's on-device Prepare */
     private File stepPrepare(BuildRequest r, File dump) throws IOException {
-        Prepare p = new Prepare(this).weigh(percent);
+        Prepare p = new Prepare(this).weigh(percent).diagnosticOnly(r.shaderDiagnosticOnly);
         prepare = p;
         try {
             File dir = r.buildDestination == null ? null : destination(r);

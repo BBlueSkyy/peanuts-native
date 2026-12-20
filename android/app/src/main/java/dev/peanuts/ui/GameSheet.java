@@ -81,6 +81,7 @@ public final class GameSheet {
         public Object companionItem;
         /** The player's explicit "Build anyway" for a version not in the profile's build list (P1), or "Try anyway" on a build card that asked: never set on its own */
         public boolean buildAnyway;
+        public boolean shaderDiagnosticOnly;
         /** Import again: the .nup to make anew from base/update/dlcs (null: an ordinary build), and its second choice, the old file deleted first */
         public File replaceNup; public boolean deleteOldFirst;
     }
@@ -431,8 +432,8 @@ public final class GameSheet {
         if (dev.peanuts.build.ShaderDiag.TITLE.equalsIgnoreCase(titleId)) {
             View diagnostic = quietWay("Shader diagnostics", "Analyse the selected base/update and share or save the small report. No Termux needed.", v -> {
                 new Sheet(a).setTitle("Shader diagnostics - GOD EATER 3")
-                        .setMessage("Prepare runs the analysis automatically using the files selected above. This experimental stage generates a report; gameplay is still unverified.")
-                        .setPositiveButton("Run diagnostic", (d, w) -> startBuild())
+                        .setMessage("Run diagnostic creates the small report only. Build also checks the complete shader resources, translates shaders and prepares the experimental game. Gameplay is still unverified.")
+                        .setPositiveButton("Run diagnostic", (d, w) -> startBuild(true))
                         .setNeutralButton("Share latest report", (d, w) -> BuildLogUi.shaderReport(a, titleId))
                         .setNegativeButton("Close", null).show();
             }, "build");
@@ -1431,6 +1432,10 @@ public final class GameSheet {
      * question the build would just stop and ask again from its stopped card)
      */
     private void startBuild() {
+        startBuild(false);
+    }
+
+    private void startBuild(boolean diagnosticOnly) {
         if (title == null || probing != null) return;   // probing: the picked update is still being read, and its version decides the request
         String requirement = requiredUpdateProblem(title, chosenUpdate);
         if (requirement != null) { Toasts.makeText(a, requirement, Toast.LENGTH_LONG).show(); return; }
@@ -1438,11 +1443,11 @@ public final class GameSheet {
             PUi.confirmDanger(a, "Build anyway?", "Version " + versionText(chosenUpdate != null ? chosenUpdate.version : LibraryScanner.baseVersion(title))
                             + " is untested. This app version supports " + supportedShortText() + ". The build goes on without that check, so the game may not start, "
                             + "may crash or may draw parts wrongly, and its first build is slower because it looks at every shader. Your game files and saves do not change.",
-                    "Build anyway", () -> doStartBuild(true));
-        } else doStartBuild(false);
+                    "Build anyway", () -> doStartBuild(true, diagnosticOnly));
+        } else doStartBuild(false, diagnosticOnly);
     }
 
-    private void doStartBuild(boolean anyway) {
+    private void doStartBuild(boolean anyway, boolean diagnosticOnly) {
         if (!title.requiredBaseUpdate.isEmpty()) anyway = false;
         View anchor = box != null ? box : a.getWindow().getDecorView();
         Library lib = Library.now();
@@ -1453,6 +1458,7 @@ public final class GameSheet {
         }
         State s = state();
         s.buildAnyway = anyway;
+        s.shaderDiagnosticOnly = diagnosticOnly;
         if (s.base == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toasts.makeText(a, "No base game found", Toast.LENGTH_SHORT).show(); return; }
         if (s.home == null) { Haptics.play(anchor, Haptics.Word.REJECT); Toasts.makeText(a, "Set the game folder first in Settings › Library", Toast.LENGTH_LONG).show(); return; }
         String why = lib.startBuild(s);

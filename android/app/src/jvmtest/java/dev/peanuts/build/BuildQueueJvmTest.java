@@ -129,6 +129,7 @@ public final class BuildQueueJvmTest {
         odd.buildDestination = new File(root, "builds").getPath();
         odd.replaceNup = new File(root, "Mario Kart.nup");
         odd.deleteOldFirst = true;
+        odd.shaderDiagnosticOnly = true;
         BuildQueue.Item one = q.add(odd, true, 42);
         BuildRequest plain = req(B, "Animal Crossing", root);
         plain.dlcs = new ArrayList<>(Arrays.asList(new File(root, "dlc 1.nsp"), new File(root, "dlc 2.nsp")));
@@ -140,6 +141,7 @@ public final class BuildQueueJvmTest {
         BuildQueue.Item x = r.get(one.id), y = r.get(two.id);
         check(x != null && y != null, "both items read back");
         same(odd.name, x.request.name, "a name with a tab, a line break and backslashes");
+        check(x.request.shaderDiagnosticOnly && !y.request.shaderDiagnosticOnly, "diagnostic-only choice survives queue/restart without affecting a normal Prepare");
         same(odd.base, x.request.base, "a base path with them");
         same(null, x.request.update, "no update stays none");
         same(0, x.request.dlcs.size(), "no DLC stays none");
@@ -160,7 +162,7 @@ public final class BuildQueueJvmTest {
         same(plain.take.toString(), y.request.take.toString(), "the update and the DLC left out");
         // PEANUTS: an app from before the choice reads the flag's own column: the two stay apart
         String[] row = Files.readAllLines(f.toPath()).get(2).split("\t", -1);
-        check(row[8].equals("0 65536:0100152000023001,0100152000023002") && Files.readAllLines(f.toPath()).get(1).split("\t", -1)[8].equals("1"), "the choice stands behind the flag, only when there is one: " + row[8]);
+        check(row[8].equals("0 65536:0100152000023001,0100152000023002") && Files.readAllLines(f.toPath()).get(1).split("\t", -1)[8].equals("3"), "the choice stands behind the flags; diagnostic-only uses bit 2 without changing normal requests: " + row[8]);
         BuildQueue.Item n = r.add(req(C, "Kirby", root), false, 44);
         check(n.id > two.id, "ids go on after the file's: " + n.id);
         check(!new File(f.getPath() + ".part").exists(), "no half-written file left");

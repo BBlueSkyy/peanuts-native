@@ -143,6 +143,11 @@ public final class BuildLogShare {
                     Arrays.sort(logs, Comparator.comparingLong(File::lastModified).reversed());   // the newest step first: when the bundle is full, the oldest steps are left out
                     for (File f : logs) z.file(p + "logs/" + f.getName(), f);
                 }
+                if (ShaderDiag.TITLE.equals(t)) {
+                    File audit = new File(j.dir, "split/pkh-audit");
+                    for (String auditName : new String[] {"archive00.json", "archive01.json", "archive_patch10.json"})
+                        z.file(p + "shader-audit/" + auditName, new File(audit, auditName));
+                }
             }
             if (diag != null) z.diag(diag);
             String lc = logcat();

@@ -32,12 +32,76 @@ def kpky(n=6, unknown=False):
     struct.pack_into('<I', data, 4, n)
     for i in range(n):
         struct.pack_into('<I', data, 12+4*i, 0xffffffff if unknown else len(data))
+        if n == 6: struct.pack_into('<I', data, 36+4*i, 0xb00)
         data += bnsh(i % 2)
+    return bytes(data)
+
+
+def mesh_resource(size, hidden=None):
+    data = bytearray(size)
+    data[:4] = b'KPKy'
+    struct.pack_into('<I', data, 4, 6)
+    struct.pack_into('<2I', data, 12, 64, 264)
+    struct.pack_into('<2I', data, 36, 200, size-264)
+    data[64:68] = b'MESH'; struct.pack_into('<I', data, 68, 192)
+    data[72:76] = b'REM\0'
+    if hidden:
+        off, body = hidden
+        data[off:off+len(body)] = body
     return bytes(data)
 
 
 
 class SelectiveReader(unittest.TestCase):
+    def test_streams_oversized_mesh_and_finds_late_shader_across_blocks(self):
+        body = bnsh()
+        offset = g.MAX_ENTRY + g.STREAM_BLOCK - 4
+        data = mesh_resource(offset + len(body) + 80, (offset, body))
+        packed = zlib.compress(data)
+        class Bounded(io.BytesIO):
+            def read(inner, n=-1):
+                self.assertTrue(0 <= n <= g.STREAM_BLOCK)
+                return super().read(n)
+        audit = {}
+        row = (1, 0, 0, len(data), len(packed))
+        records = list(g.streamed_bnsh(g.entry_chunks(Bounded(packed), row), len(data), audit))
+        self.assertEqual(records, [(offset, body)])
+        self.assertEqual(audit['decoded_bytes'], len(data))
+        self.assertEqual(audit['sha256'], g.digest(data))
+        self.assertTrue(audit['complete'])
+        self.assertEqual(audit['resource'], 'mesh_prefix')
+
+    def test_prefix_does_not_suppress_shaders_or_other_formats(self):
+        for hidden in (g.STREAM_BLOCK-3, 2*g.STREAM_BLOCK-1):
+            data = mesh_resource(3*g.STREAM_BLOCK, (hidden, bnsh(1)))
+            audit = {}
+            records = list(g.streamed_bnsh((data[i:i+127] for i in range(0, len(data), 127)), len(data), audit))
+            self.assertEqual([off for off, _ in records], [hidden])
+        data = mesh_resource(3*g.STREAM_BLOCK, (2*g.STREAM_BLOCK, b'BAHS'))
+        with self.assertRaisesRegex(ValueError, 'additional shader format'):
+            list(g.streamed_bnsh((data,), len(data), {}))
+
+    def test_stream_validates_end_after_last_shader_and_all_section_bounds(self):
+        data = kpky()
+        packed = zlib.compress(data)
+        for raw, length in ((packed[:-1], len(data)), (packed+b'x', len(data)), (packed, len(data)-1)):
+            with self.assertRaises(ValueError):
+                list(g.streamed_bnsh(g.entry_chunks(io.BytesIO(raw), (1, 0, 0, length, len(raw))), length, {}))
+        bad = bytearray(data); struct.pack_into('<I', bad, 36, len(data))
+        with self.assertRaisesRegex(ValueError, 'overlapping|outside'):
+            list(g.streamed_bnsh((bad,), len(bad), {}))
+
+    def test_separable_cover_tag_applies_only_to_single_stage_programs(self):
+        rows = [('main#BNSH@0x40#var0', 'vs', b'a', b'b'),
+                ('/resource.pk#PKH@5#BNSH@0x0#var0', 'ps', b'c', b'd'),
+                ('main#BNSH@0x100#var0', 'vs', b'a', b'b'),
+                ('main#BNSH@0x100#var0', 'ps', b'c', b'd')]
+        normalized = g.independent_stages(rows)
+        self.assertNotIn('#var', normalized[0][0])
+        self.assertIn(g.TAG, normalized[0][0])
+        self.assertNotIn('#var', normalized[1][0])
+        self.assertEqual(normalized[2:], rows[2:])
+
     def test_index_bounds_empty_and_64_bit_offsets(self):
         raw = struct.pack('>II', 0, 1) + struct.pack('>IIQII', 0x11223344, 0, 2**33, 0, 0)
         self.assertEqual(g.decode_pkh(raw, 2**33)[0][2], 2**33)

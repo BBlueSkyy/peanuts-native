@@ -5517,6 +5517,8 @@ def require_scan_source(files):
 
 def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
+    if GAME.get('shader_archive', '') == 'pkh':
+        os.environ['DM_PKH_AUDIT_DIR'] = os.path.join(os.path.dirname(os.path.abspath(mapout)), 'pkh-audit')
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
     psopairsout = sys.argv[7] if len(sys.argv) > 7 else None   # pso_pairs.tsv: supplemental BAHS program variations and legacy Unity pass-input covers
     dlc_v = path_list(sys.argv[8]) if len(sys.argv) > 8 and sys.argv[8] else []   # extra content has no ExeFS; each root is the extracted DLC index (PEANUTS: path_list, was split(','))
@@ -5582,6 +5584,7 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         # Keep a checked occurrence matching the profile, or the first one as
         # the RomFS readers do. Repeated embedded TFXO shaders otherwise move
         # source labels and package indices despite having unchanged keys.
+        if GAME.get('shader_archive', '') == 'pkh': found = shader_readers.ssr_pkh.independent_stages(found)
         results.append(('main', main_entries(found), var_pairs(found), {}))
     for romfs in dlc_v:
         name = os.path.basename(os.path.normpath(romfs))

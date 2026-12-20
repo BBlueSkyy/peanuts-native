@@ -1,0 +1,55 @@
+{
+  "status": "experimental-prepare-enabled; device Prepare/gameplay validation pending",
+  "phone_diagnostic": {
+    "sha256": "b0757d7bac1b2aac3e12668a59a8fd59796a4b46b8000778324ff2dea182e557",
+    "device": "Moto G100, Android 12",
+    "totals": {
+      "archives": 3,
+      "index_rows": 88855,
+      "kpky_entries": 2746,
+      "valid_kpky_entries": 503,
+      "unrecognized_layout_entries": 0,
+      "oversize_kpky_entries": 1,
+      "decode_failed_entries": 0,
+      "read_failed_entries": 0,
+      "bnsh_stage_slots": 3018,
+      "mesh_prefix_entries": 2243,
+      "distinct_bnsh_byte_digests": 2326,
+      "distinct_adjacent_vertex_pixel_digest_pairs": 1307,
+      "entries_tsv_truncated": false
+    },
+    "all_index_references_match": true,
+    "scope": "mesh prefixes only; no assumption that shader data is absent later"
+  },
+  "reader": {
+    "candidate_mode": "PKH digest and row-hash matched reference; changed indexes receive all-row prefix classification",
+    "body_mode": "read every byte of each KPKy candidate in bounded chunks; collect BNSH and reject additional unsupported shader formats",
+    "block_bytes": 65536,
+    "max_member_bytes": 134217728,
+    "max_bnsh_bytes": 8388608,
+    "full_mesh_content_validation": "performed during on-device Prepare; not inferred from supplied prefixes",
+    "pipeline_pairs": "retain real BNSH multi-stage pairs; existing separable-stage pixel-input cover for single-stage BNSH"
+  },
+  "translation_validation": {
+    "scope": "update 2.5.1 ExeFS main and the 16 previously supplied full KPKy samples only; not the full installed RomFS",
+    "unique_shaders": 1771,
+    "stages": {
+      "compute": 4,
+      "pixel": 1576,
+      "vertex": 191
+    },
+    "spirv_modules": 1796,
+    "failed_shaders": 0,
+    "validator_target": "vulkan1.3",
+    "library_readback": "all 1771 shaders / 1796 modules decompressed and validated",
+    "full_scan_receipt": "generated and validated using the existing full-scan path",
+    "shader_chain": "077302b21a05",
+    "vulkan_chain": "05ab4fd9e776",
+    "translator_source": "d8620367e2650772",
+    "chain_files_changed": false
+  },
+  "device_gameplay": {
+    "tested": false,
+    "driver_coverage": "diagnostic path only; graphics not exercised"
+  }
+}
