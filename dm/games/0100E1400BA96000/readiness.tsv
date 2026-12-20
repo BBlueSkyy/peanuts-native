@@ -1,2 +1,2 @@
-# All cache shaders translate and validate; no Android run yet.
+# Cache and embedded shaders validate; first phone run was black, fix awaits device test.
 status	bring-up

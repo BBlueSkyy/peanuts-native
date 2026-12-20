@@ -3,6 +3,8 @@ from collections import Counter
 from pathlib import Path
 import os
 import subprocess
+import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -61,8 +63,17 @@ class DarksidersBase(unittest.TestCase):
                 if line.startswith(('vs_', 'ps_'))]
         stages = {r[3]: r[2] for r in rows}
         self.assertEqual(len(rows), len(stages))
-        self.assertEqual(Counter(stages.values()), {'vertex': 7945, 'pixel': 5251})
-        self.assertTrue(all(r[4].startswith('/darksiders.shadercache#BNSH@') for r in rows))
+        self.assertEqual(Counter(stages.values()), {'vertex': 7963, 'pixel': 5297})
+        cache = [r for r in rows if r[4].startswith('/darksiders.shadercache#BNSH@')]
+        self.assertEqual(Counter(r[2] for r in cache), {'vertex': 7945, 'pixel': 5251})
+        embedded = [r for r in rows if r[4].startswith('main#KPKL@')]
+        self.assertEqual(Counter(r[2] for r in embedded), {'vertex': 18, 'pixel': 46})
+        evidence = [line.split('\t') for line in g.table('embedded_shaders.tsv').read_text().splitlines()
+                    if line and not line.startswith('#')]
+        self.assertEqual({r[0] for r in evidence}, {r[3] for r in embedded})
+        missing = [r for r in evidence if r[2] == 'yes']
+        self.assertEqual(Counter(r[1] for r in missing), {'vertex': 7, 'pixel': 13})
+        self.assertTrue(all(stages[r[0]] == r[1] for r in missing))
         text = g.table('vk_delta.tsv').read_text()
         self.assertEqual(delta.manifest_problems(text), [])
         manifest = delta.parse_manifest(text)
@@ -70,6 +81,12 @@ class DarksidersBase(unittest.TestCase):
         self.assertEqual(manifest['inputs'], dmsh_chain.inputs(g))
         self.assertEqual(set(manifest['hashes']), set(stages))
         self.assertNotIn('-', manifest['hashes'].values())
+        audit = json.loads(g.table('shader_audit.json').read_text())
+        retained = {r[3] for r in cache}
+        retained_hashes = ''.join(f'{k}\t{manifest["hashes"][k]}\n' for k in sorted(retained))
+        self.assertEqual(hashlib.sha256(retained_hashes.encode()).hexdigest(), audit['legacy_entry_hashes_sha256'])
+        retained_rows = ''.join('\t'.join(r) + '\n' for r in cache)
+        self.assertEqual(hashlib.sha256(retained_rows.encode()).hexdigest(), audit['legacy_map_rows_sha256'])
         self.assertEqual(g.get('shader_scan', ''), '')
         sources = [s for s in g.table('shader_files.tsv').read_text().splitlines() if s and not s.startswith('#')]
         self.assertEqual(sources, ['darksiders.shadercache'])

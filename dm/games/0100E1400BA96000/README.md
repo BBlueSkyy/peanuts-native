@@ -2,106 +2,110 @@
 
 ## Status
 
-Experimental **base v0 / 1.0.0** candidate for its first Moto G100 run. All
-13,196 supplied cache shaders translate successfully and all 17,801 resulting
-SPIR-V modules validate for Vulkan 1.3. The three Android code rewrites and local
-pack assembly pass. This is not evidence of a successful boot or gameplay.
+Experimental base v0 / 1.0.0. On commit `f974baecd8ad`, the owner reached a
+running game at about 30 FPS with a completely black image. This revision fixes
+a proven shader-discovery omission. **The corrected image is not yet validated
+on the phone.** Keep `bring-up`; no merge or FPS tuning is requested.
 
 ## Tested on
 
-Static inspection, shader translation/validation and pack assembly on Linux.
-Target: Moto G100, Android 12, Snapdragon 870 / Adreno 650, Turnip. No phone,
-driver version, game speed, frame rate, movies or save round-trip has been tested.
-The renderer, shader chain, asynchronous graphics/compute compilation, original
-touch controls and save handling are unchanged.
+Owner: Moto G100, Android 12, Snapdragon 870 / Adreno 650,
+Turnip v26.3.0-R1-OneUI. Evidence: `0100E1400BA96000-20261220-092057.log`.
+The fixed revision has only Linux parser, translation, library and packaging
+checks. No new device frame capture or render-target readback is available.
 
 ## Builds
 
-Only the original base is registered; no update or alternate build is inferred.
+Only base v0, NACP 1.0.0, ARM64, SDK/NVN 5.6.0 is registered.
 
-| Module | NSO Build ID used by the profile |
+| Module | First 16 NSO Build ID bytes |
 |---|---|
 | main | `a4cc4c44c07aec14a9ea9d1a3e02aab7` |
 | subsdk0 | `2ab2a250f6cfa2dcba87502b81a2f743` |
 | sdk | `d32250c35c0ed7a04f560320b32d9c41` |
 
-IDs come from exactly NSO header bytes 0x40..0x4f, as the Android packer reads
-them. The initial scaffold mistakenly included one extra hexadecimal digit in
-the latter two IDs; the rewrite's version check caught this and both are fixed.
-A regression test checks synthetic headers carrying the original full IDs with
-the production packer. No module is reported as an unregistered build now.
+Original NSO integrity and Android rewrites were checked previously; those checks
+are not repeated here. NPDM has 39-bit addressing and no system-resource budget.
+The existing provisional heap layout and standard 64 MiB module allowance stay.
 
-All supplied original NSOs pass segment decompression, length and SHA-256
-checks. `rtld` is replaced by the host. NACP reports 1.0.0; NPDM confirms ARM64,
-Title ID `0100E1400BA96000`, 39-bit addressing and zero system resource. SDK/NVN
-strings identify 5.6.0. `main` imports `nvnBootstrapLoader`; `subsdk0` is the SDK
-movie module. The rewritten images fit the standard 64 MiB used-memory allowance
-(`profile_guess.mem_used` returns no override). Heap/layout sizing is still a
-guess until measured on the phone.
+## Proven missing-shader cause
 
-## Shader evidence and preparation
+The root DSL2 cache contains 13,196 valid, distinct BNSH shaders. It does not
+contain the 20 missing runtime keys. The prior scanner also read `main`, but raw
+control-magic scans cannot recognize its compressed shader resources.
 
-The original inventory has 686 files and 14,086,189,995 logical bytes. The second
-upload supplies its root **`/darksiders.shadercache`, 125,091,200 bytes**, with
-SHA-256 `180e71fbfadf1f9b2a33da2b2180998f8a9151ad791fb909b581cd9dd2631708`.
+At `main+0x18f72b0`, a **KPKl** pack contains 77 named BNSH members in independent
+4096-byte aPLib blocks. Its directory has 78 hash/offset entries: the 77 members
+and their name table. Bounded directory/block decoding recovers **64 unique
+shaders: 18 vertex and 46 pixel**. All 20 absent runtime keys match these decoded
+bytes exactly, under the same control-section/code SHA-256 convention used by
+`nvnProgramSetShaders`. No hash normalization or runtime-key change is needed.
 
-The outer header starts with `DSL` and byte 2. Its u32 at offset 12 is 13,196,
-equal to the number of embedded BNSH containers. Every container has one stage;
-all declared sizes and stage records were checked within that container's own
-bounds, with no overlaps. The current generic BNSH reader already reads them:
-**7,945 vertex and 5,251 pixel shaders, all distinct keys**. No new loader,
-decompression routine, translator change or graphics fix is needed for this data.
-The rest of the outer wrapper is not needed by that reader and is not inferred.
+`ssr_kpkl_main.py` reads that format through the existing main-reader registry.
+It validates offsets, names, lengths, match distances, decoded size and BNSH
+stage/size. Unrelated mains and literal `KPKl` strings remain unclaimed. No new
+third-party dependency is required on the phone. Metadata and all member aliases
+are recorded in `embedded_shaders.tsv`; no game bytes are committed.
 
-The production splitter generated the committed map/facts/pairs/source tables.
-No compute shaders or explicit vertex/pixel pairs were found. Pair tables remain
-as generated, without invented combinations or a device prewarm seed. Actual
-pipelines will be created by the existing asynchronous backend when the game
-binds its stage combinations; their visual result still needs device validation.
+The combined map has **13,260 keys (7,963 vertex, 5,297 pixel)**. Every original
+cache row is retained byte for byte. Full scanning of the supplied cache plus
+main and targeted/direct scanning reproduce all four tables byte for byte.
+The rest of the 686-file RomFS is not accessible in this workspace; no fresh
+extraction is necessary to recover any of the 20 observed misses.
 
-Full scanning of the **supplied cache plus main** took 3.966 s; targeted/direct
-scanning took 3.905 s and reproduced all four tables byte for byte. This is not a
-full scan of all 686 files: the other RomFS assets were not supplied. The cache's
-own shader count matches every recovered record. `shader_files.tsv` and map
-sources direct Prepare to the cache, avoiding a full 13 GiB asset scan.
+## Why scene draws do not establish a visible final image
 
-The locked translator source digest is `d8620367e2650772`; chain
-`077302b21a05`, Vulkan chain `05ab4fd9e776`, inputs `2cd4d862f675` are unchanged.
-There are zero failed translations, unknown binding kinds or undecoded binding
-slots. Modules require Shader, ImageBuffer, SampledBuffer, ImageQuery,
-ImageGatherExtended and, for vertex shaders, DrawParameters; no SPIR-V extension,
-geometry/tessellation stage or FP64 requirement was found. Maximum set-0 binding
-counts are 19 for pixel and 4 for vertex, below the backend's per-stage range 64.
+The missing vertex key `a8fcd22ff702d25f` belongs to 13 resources including
+`finalpass.vso`, `copy.vso`, bloom, blur and luminance passes. Missing pixel key
+`3c7e96c0b043dc4b` is **`finalpass_0.fso`**. Others are downsample/depth, bloom,
+copy, FXAA, chromatic and sharpen shaders. At `vka_draw.c`'s non-mesh stage
+resolution, a missing stage sets `bad` and returns with `VKS_SHADER` before
+render-target setup and the Vulkan draw. Therefore populated scene targets and
+many executed scene draws do not demonstrate that their final composition drew.
+The log's 3,439 refused draws explicitly records this failure path.
 
-The 62.2 MB library was read back and every compressed module revalidated with
-`spirv-val --target-env vulkan1.3`. Only its generated hash manifest
-`vk_delta.tsv` is committed. No shaders, libraries, rewritten code or game assets
-are published. Counts, table digests and scan scope are in `shader_audit.json`.
+Presentation was checked separately: `nvnQueuePresentTexture` passes the window
+texture to `mtl_present`; the replay fills its present ticket after preceding
+submissions; `present_one` acquires that texture and copies/draws it to the host
+swapchain. The log records actual on-screen presents and no missing-source,
+unsupported-copy, submission or present errors. That proves activity through
+presentation, **not the pixel contents of each intermediate target**. Without
+frame capture it does not independently establish a second presentation bug or
+prove that the shader fix has restored all pixels. No speculative renderer patch
+is added.
 
-No existing Darksiders profile was found in the previously inspected main trees
-of [seedds/nxnative](https://github.com/seedds/nxnative) or
-[hnpeng/nxnative](https://github.com/hnpeng/nxnative); the existing Peanuts BNSH and
-Vulkan infrastructure is sufficient for this first test candidate.
+Video is a separate producer: H.264 decoding and output delivery are active,
+but both requested `binkvideo.vso` (`f2620e288bc3025b`) and `binkvideo.fso`
+(`29f8ad917c12b068`) were absent. These and the embedded YUV-to-RGB converter
+stages are now included. No decoder or metadata change is justified by this log.
 
-## Experimental APK
+## Incremental validation
 
-A push on `feat/darksiders-warmastered-support`, or the manual workflow's
-`darksiders_experimental` input, selects this title in `nxGames`. Existing Gradle
-tasks generate its Android catalogue entry, runtime profile and bundled tables.
-The package is `dev.nxnative.android.peanutsexperimental`, label
-`Peanuts Experimental`, minSdk 31, using the existing permanent signer.
-Ordinary main builds keep their existing package and catalogue.
+The 13,196 prior entry hashes are retained in the manifest. Only the **64 new
+shaders**, plus **two existing pixel shaders required for the vertex-output
+cover**, were translated. Those two reproduce their previous entry hashes
+exactly. All 74 modules of this supplemental library pass Vulkan 1.3 validation
+and compressed-library readback. A full combined library was not rebuilt locally.
+The existing incremental shader-update path can retain the installed old entries
+and add the missing ones; do not delete the existing pack or shader library.
 
-Before upload, the signed APK is checked for that package/minSdk, the runtime
-profile, all three base module IDs, all six shader tables and 13,196 map entries.
-The source profile remains `bring-up`; APK success alone does not make it playable.
-The workflow outcome is not monitored as part of this work.
+The shader chain, Vulkan ABI and translator are unchanged (`077302b21a05`,
+`05ab4fd9e776`, source `d8620367e2650772`). Updated profile inputs are
+`20f631afd2df`. Generated tables/manifest and their digests are recorded in
+`shader_audit.json`. The registry, bounded decoder, profile coverage and targeted
+scan regression tests pass; other games' profiles and renderer code are unchanged.
 
-## Open
+## Experimental APK and open validation
 
-- Install the Experimental APK and Prepare the existing original base NSP, then
-  test the first launch, movies, menus, gameplay, visuals and saving on Moto G100.
-- Record the exact Turnip version, the run log, missing-shader/draw diagnostics,
-  frame times and memory/heap use. The rest of RomFS has not been scanned here.
-- Record a real smoke route and assess the current default-gate baseline after
-  the first run. No FPS override, smoke timing or on-device evidence is invented.
+The branch push requests one Android 12 Experimental APK with the permanent
+signer, original controls, existing save paths and both asynchronous pipeline
+paths preserved. Package: `dev.nxnative.android.peanutsexperimental`.
+The signed-APK check now requires the embedded reader and all 13,260 map entries.
+The workflow outcome is not monitored.
+
+Install that candidate over the existing Experimental app and allow its shader
+update; a complete new Prepare or extraction is not requested. Recheck the first
+movie, menus and scene image with the same driver. Supply the run log if black
+persists: a frame/target capture would then be needed to distinguish a remaining
+composition defect from source-texture/presentation content. Heap measurements,
+a real smoke route and default-gate validation remain open.

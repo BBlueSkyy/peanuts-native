@@ -76,7 +76,7 @@ jobs:
       - name: Test Darksiders base profile
         if: inputs.darksiders_experimental == true || github.ref == 'refs/heads/feat/darksiders-warmastered-support'
         run: |
-          python3 -m unittest dm.tools.tests.test_darksiders_profile
+          python3 -m unittest dm.tools.tests.test_darksiders_profile dm.tools.tests.test_kpkl_main
           sh peanuts/scripts/check-profiles.sh 0100E1400BA96000
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
@@ -188,6 +188,8 @@ jobs:
           with zipfile.ZipFile('android/app/out/nxnative-android-peanuts.apk') as apk:
               assert apk.read(f'assets/profiles/{title}.profile.bin'), 'Missing runtime profile'
               with zipfile.ZipFile(io.BytesIO(apk.read('assets/pack/tools.zip'))) as tools:
+                  assert tools.read('dm/gfx/tools/ssr_kpkl_main.py'), 'Missing embedded shader reader'
+                  assert 'ssr_kpkl_main' in tools.read('dm/gfx/tools/shader_readers.py').decode()
                   root = f'dm/games/{title}/'
                   profile = tools.read(root + 'game.tsv').decode()
                   assert f'title_id\t{title}\n' in profile
@@ -198,7 +200,7 @@ jobs:
                   for name in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv', 'shader_files.tsv', 'vk_delta.tsv'):
                       assert tools.read(root + name), f'Missing audited {name}'
                   rows = tools.read(root + 'shader_map.tsv').decode().splitlines()
-                  assert len([r for r in rows if r.startswith(('vs_', 'ps_'))]) == 13196
+                  assert len([r for r in rows if r.startswith(('vs_', 'ps_'))]) == 13260
                   assert 'status\tbring-up' in tools.read(root + 'readiness.tsv').decode()
           print('Darksiders signed APK: isolated Android 12 package, base IDs, runtime profile and all shader tables verified')
           PY
