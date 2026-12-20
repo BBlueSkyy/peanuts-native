@@ -12,6 +12,10 @@ on:
         description: 'Build isolated Darksiders candidate with audited base v0 shaders'
         type: boolean
         default: false
+      god_eater_3_experimental:
+        description: 'Build the isolated GOD EATER 3 bring-up candidate (shader diagnostic in Prepare)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,6 +75,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/main/java/dev/peanuts/online/OnlineEnv.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
+      - name: Test shader diagnostic
+        run: |
+          mkdir -p "$RUNNER_TEMP/shaderdiag"
+          javac -Xlint:all -Werror -d "$RUNNER_TEMP/shaderdiag" android/app/src/main/java/dev/peanuts/build/ShaderDiag.java android/app/src/jvmtest/java/dev/peanuts/build/ShaderDiagJvmTest.java
+          java -cp "$RUNNER_TEMP/shaderdiag" dev.peanuts.build.ShaderDiagJvmTest
       - name: Test program launch HLE
         run: python3 peanuts/tests/test_program_launch.py
       - name: Test Darksiders base profile
@@ -93,6 +102,7 @@ jobs:
         working-directory: android/app
         env:
           DARKSIDERS_EXPERIMENTAL: ${{ inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support' }}
+          GOD_EATER_3_EXPERIMENTAL: ${{ inputs.god_eater_3_experimental }}
         run: |
           chmod +x gradlew
           # Package the consolidated catalogue, including the eleven owner-approved titles.
@@ -127,6 +137,13 @@ jobs:
           label="Peanuts Android 12"
           if [[ "$DARKSIDERS_EXPERIMENTAL" == true ]]; then
             title=0100E1400BA96000
+            if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
+            app_id=peanutsexperimental
+            label="Peanuts Experimental"
+          fi
+          if [[ "$GOD_EATER_3_EXPERIMENTAL" == true ]]; then
+            title=01001C700873E000
+            test -f ../../dm/games/$title/game.tsv || { echo "::error::GOD EATER 3 profile is missing"; exit 1; }
             if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
             app_id=peanutsexperimental
             label="Peanuts Experimental"

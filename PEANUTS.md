@@ -504,6 +504,10 @@ check and the upstream edit list are gone with it.
   takes the corner's side margin on the right side (`Hud.margins`, one hook in `Overlay.Block.draw`). Players who never picked a style keep the table (igawa6, landing #538: the pill is a choice, not the default). The build tag is off by default under the pill (`Hud.tagOn`,
   used by `GameActivity` in two marked lines; a player's own switch wins, and only the Full preset turns it on there).
   Tests: `t_android_ovl`, `t_peanuts_graph`, `dm/tools/tests/test_android_hud.py` (`test_pill`).
+- 2026-12-20 (shader diagnostic in Prepare, GOD EATER 3 bring-up, PR #31): a profile whose `readiness.tsv` status is `bring-up` and whose files are read directly (NSP/XCI base + update) gets
+  `dev.peanuts.build.ShaderDiag` in Prepare instead of the split: selective `.pk`/`.pkh` reads over `libnximport`'s direct RomFS reader (new JNI `romfsOpen/Files/Read/Close`,
+  `dm/peanuts/import/nximport_jni.c`; 8 MiB an entry, 4 KiB a sample, one entry in memory), a `shader-diag.zip` under 4 MiB in the work folder, carried by Share build log
+  (`BuildLogBundle.Zip#diag`). A finished profile never runs it. Not tested on a phone yet. Test: `ShaderDiagJvmTest`; notes: `dm/games/01001C700873E000/README.md`.
 - 2026-12-03 (the overlay's table in the pill's look): the table (`Hud.table`) now uses the pill's design: `PillBg` with 6 dp corners (`PillBg(radius)`; the
   pill's round ends are `-1`), floating 6 dp off the edges, `QUIET` labels and `TEXT` values, orange and red only for a problem, the system sans with tabular
   digits (no monospace). Each row is a `RowSpan` (icon, label at the left, value at the right, every row as wide as the widest); the FPS value is the rows' size in

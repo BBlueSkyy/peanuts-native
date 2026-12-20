@@ -121,3 +121,10 @@ shader coverage and Prepare are validated, no Experimental APK is justified.
 4. Only then build **one Experimental APK** for Android 12 (minSdk 31) with the original virtual controls, permanent certificate, independent package/saves and default async graphics/compute, and test on Moto G100.
 
 No APK built, no background monitoring, no merge. Do not change other game profiles or global graphics code without evidence.
+
+## On-device shader diagnostic (Prepare)
+
+Build from the library as for any game: pick the base NSP/XCI and the 2.5.1 update. While the profile is `bring-up`, Prepare reads the game files directly (BKTR applied, nothing copied) and, instead of the shader split, runs `dev.peanuts.build.ShaderDiag` over every `.pkh` with its `.pk`: the index, a 256-byte peek per row, and only the KPKy entries, each at most 8 MiB and once; a layout the reader does not know is classified from its first 4 KiB. It writes `shader-diag.zip` (`report.json`, `entries.tsv`, `samples/` of at most 4 KiB each, a few per archive; under 4 MiB) into the game's work folder and ends the build with that said. **Game > Build log > Share** carries it as `shader-diag/shader-diag.zip`. It holds hashes, counts, errors and prefixes: no `.pk`, NSP, NUP or keys. Nothing is translated; BNSH digests are of the bytes, not NVN runtime keys, and an unrecognised KPKy layout is not a missing shader.
+
+The reader reproduces the earlier Termux evidence (88,855 PKH rows with 2 empty; the six-stage groups' stages, sizes and digests). The Termux helpers in `peanuts/tests/ge3/` stay as the record of how that evidence was made. Test: `ShaderDiagJvmTest` (synthetic data only).
+

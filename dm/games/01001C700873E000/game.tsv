@@ -18,6 +18,10 @@ sys_resource	0x0
 # Module images+BSS ~186 MiB base / ~188 MiB update; provisional, not phone-verified.
 mem_used	0x10000000
 
+# Provisional guest partition (the values of Darksiders Warmastered, also 39-bit and sys_resource 0); not measured on a phone for this game.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+
 # NVN and glslcCompile found in main; engine SiGfxNX.
 # Main has 1759 embedded BNSH records per version, 1756 byte-distinct;
 # PK archives may contain additional shaders. Do not invent tables/pairs.
