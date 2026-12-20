@@ -40,6 +40,31 @@ class IndexReader(unittest.TestCase):
         self.assertEqual(mod.read_entry(Reader(), "test.pk", items[0]), one)
         self.assertEqual(mod.read_entry(Reader(), "test.pk", items[1]), two)
 
+    def test_zero_byte_tombstone_at_real_reported_index(self):
+        mod = module()
+        # User's base+v720896 PKH reported row 9272 as offset=39101792,
+        # size=0, csize=0, with PK length 2499231605.
+        count = 9273
+        idx = 9272
+        pk_len = 2499231605
+        good_row = struct.pack(">IIQII", 0x11223344, 0, 0, 12, 0)
+        pkh = bytearray(struct.pack(">II", 0, count) + good_row * count)
+        struct.pack_into(">IIQII", pkh, 8 + idx * 24,
+                         0xA0B0C0D0, 0, 39101792, 0, 0)
+        rows = mod.decode_pkh(pkh, pk_len)
+        self.assertEqual(len(rows), count)
+        self.assertEqual(rows[idx], (0xA0B0C0D0, 0, 39101792, 0, 0))
+
+    def test_empty_out_of_bounds_and_nonempty_out_of_bounds_rejected(self):
+        mod = module()
+        for offset, size, compressed, length in (
+                (13, 0, 0, 12),
+                (11, 2, 0, 12),
+                (4, 0, 3, 12)):
+            pkh = struct.pack(">II", 0, 1) + struct.pack(">IIQII", 1, 0, offset, size, compressed)
+            with self.assertRaises(ValueError):
+                mod.decode_pkh(pkh, length)
+
     def test_reject_short_or_out_of_bounds_indices(self):
         mod = module()
         for content in (b"", b"1234567", struct.pack(">II", 0, 1),
