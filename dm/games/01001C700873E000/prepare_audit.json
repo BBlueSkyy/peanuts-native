@@ -1,5 +1,5 @@
 {
-  "status": "experimental-prepare-failure-fixed; on-device retry and gameplay validation pending",
+  "status": "all candidate bodies scanned on device; wrapper handoff fixed; device translation and gameplay pending",
   "phone_diagnostic": {
     "sha256": "b0757d7bac1b2aac3e12668a59a8fd59796a4b46b8000778324ff2dea182e557",
     "device": "Moto G100, Android 12",
@@ -82,5 +82,31 @@
     "limitation": "No surrounding bytes were exported; the marker alone does not establish a real BAHS container or its absence.",
     "fix": "Bounded header and extent checks followed by existing BAHS/GLSLC control/code parsers. Rejected marker candidates advance one byte so later shaders remain visible. BNSH, raw-control, decompression and member integrity failures remain errors.",
     "verification": "32 essential reader/profile/registry tests passed, including a synthetic marker at the reported offset, a false extent covering a real later BNSH, and genuine BAHS/GLSLC fixtures; lint and type checks passed. No new device success claimed."
+  },
+  "phone_prepare_retry": {
+    "commit": "973309242929",
+    "device": "Moto G100, Android 12",
+    "all_archive_audits_complete": true,
+    "kpky_entries": 2746,
+    "mesh_bodies_inspected": 2243,
+    "mesh_bodies_with_validated_shaders": 0,
+    "bnsh_slots": 3018,
+    "decoded_bytes": 963814960,
+    "oversize_streamed": 1,
+    "non_shader_marker_hits": 4,
+    "shaders": {
+      "total": 5547,
+      "compute": 4,
+      "pixel": 5048,
+      "vertex": 495
+    },
+    "variation_pairs": 2970,
+    "parent_peak_rss_mib": 378,
+    "split_scan": "completed; tables saved before wrapper failure",
+    "translation_started": false,
+    "failure": "partial_profile.derive required a shipped shader_map.tsv even though shader_scan=full owns locally generated tables",
+    "fix": "Full-scan policy bypasses the partial-survey wrapper for split, translation and packing; existing full_scan.make_profile and receipt validation own the generated profile.",
+    "verification": "51 essential tests passed. New regression reproduces missing-map failure before the fix, then exercises wrapper handoff through real local-profile creation and pack receipt validation, with synthetic shader data and a substituted translator. Lint and type checks passed.",
+    "scope": "Complete PKH reference candidates and all reported mesh bodies inspected; device translation, complete Prepare and first launch remain unvalidated."
   }
 }

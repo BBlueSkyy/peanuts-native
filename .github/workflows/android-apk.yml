@@ -87,6 +87,7 @@ jobs:
         run: |
           python3 -m unittest peanuts.tests.test_ge3_android_shaders peanuts.tests.test_ge3_profile peanuts.tests.test_shader_readers
           python3 -m unittest peanuts.tests.test_build_queue dm.tools.tests.test_full_scan_prepare
+          python3 -m unittest dm.tools.tests.test_full_scan_library.Fixture.test_android_wrapper_uses_complete_local_profile_without_a_shipped_map peanuts.tests.test_partial_shader_profile
           sh peanuts/scripts/check-profiles.sh 01001C700873E000
       - name: Test Darksiders base profile
         if: inputs.darksiders_experimental == true || github.ref == 'refs/heads/feat/darksiders-warmastered-support'
