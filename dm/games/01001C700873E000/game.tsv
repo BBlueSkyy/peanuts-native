@@ -1,0 +1,24 @@
+# GOD EATER 3 candidate; base/update ExeFS verified, PK shader sources not yet audited.
+# Draft bring-up only: no complete shader library, Prepare or gameplay validated.
+title_id	01001C700873E000
+program_id	01001C700873E000
+name	GOD EATER 3
+
+# Exact 16-byte NSO0 header Build IDs; every segment's SHA-256 verified.
+build	v0	1.0.0	main=3887159ca9306230fcd177d9dd6a35e8	subsdk0=16577266bb9797abf6029f85025f6d35	sdk=184751379007f9c50fc96ba4d26a5dca
+build	v720896	2.5.1	main=c0f144f5139f542ef1aedc8cdfe34251	subsdk0=16577266bb9797abf6029f85025f6d35	sdk=184751379007f9c50fc96ba4d26a5dca
+package	v720896
+shader_versions	v0 v720896
+modules	main subsdk0 sdk
+romfs_marker	resource/target/nx/pack/mount/retail/archive00.pkh
+
+# Both NPDM flags 0x07: ARM64, 39-bit address space, no sys_resource.
+address_space	39
+sys_resource	0x0
+# Module images+BSS ~186 MiB base / ~188 MiB update; provisional, not phone-verified.
+mem_used	0x10000000
+
+# NVN and glslcCompile found in main; engine SiGfxNX.
+# Main has 1759 embedded BNSH records per version, 1756 byte-distinct;
+# PK archives may contain additional shaders. Do not invent tables/pairs.
+shader_note	GOD EATER 3: SiGfxNX NVN, embedded BNSH and PK/PKH shader sources pending
