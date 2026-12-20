@@ -1,0 +1,53 @@
+{
+  "title_id": "01001C700873E000",
+  "update": "v720896",
+  "source": "user-uploaded GOD_EATER_3_Shader_Probe.zip",
+  "probe_zip_sha256": "e1415e350a815d3618c4052ba4b6c7ceca3df780a7f89010d36028ebc52c73a1",
+  "capture_scope": "Original base + update NSP through BKTR. PKH index scan complete; shader extraction truncated after global 96 MiB of decoded candidate entries.",
+  "archives": {
+    "archive_patch10": {
+      "pkh_entries": 23310,
+      "empty_rows": 2,
+      "kpky_magic_entries": 446,
+      "nvn_marker_hits_before_limit": 101,
+      "pkh_sha256": "192641531b16c7240bc76109a471e35a33527501722295999c2f423d29b37be4"
+    },
+    "archive00": {
+      "pkh_entries": 42175,
+      "empty_rows": 0,
+      "kpky_magic_entries": 1188,
+      "nvn_marker_hits_before_limit": 0,
+      "pkh_sha256": "beb890a3ef9e56be626c5400f1cbd57fda153d67641bb3cfd559a45d3005ba30"
+    },
+    "archive01": {
+      "pkh_entries": 23370,
+      "empty_rows": 0,
+      "kpky_magic_entries": 1112,
+      "nvn_marker_hits_before_limit": 0,
+      "pkh_sha256": "64c94e09585163326c54dbacfc533eb693e476a381a65d455653fcfe0df4eb29"
+    }
+  },
+  "totals": {
+    "index_entries": 88855,
+    "kpky_magic_entries": 2746
+  },
+  "samples": {
+    "source_archive": "archive_patch10",
+    "count": 12,
+    "all_begin_with": "KPKy",
+    "all_have_exactly_six_bounded_bnsh": true,
+    "total_bnsh_slots": 72,
+    "stages": {
+      "vertex": 36,
+      "pixel": 36
+    },
+    "distinct_declared_bnsh_byte_sha256": 60,
+    "verified_stages_from": "NVN control magic 0x98761234 and +0x714 stage"
+  },
+  "limitations": [
+    "The first probe's cumulative 96 MiB decoding cap prevented coverage of archive00 and archive01; zeros are not evidence of missing shaders.",
+    "KPKy header count is only confirmed as six for the 12 samples.",
+    "BNSH byte digests are not runtime shader keys; full shader translation and Prepare have not been run.",
+    "No payloads from game assets are committed to this repository."
+  ]
+}
