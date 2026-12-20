@@ -68,9 +68,54 @@ curl -fsSL https://raw.githubusercontent.com/BBlueSkyy/peanuts-native/feat/god-e
 python /sdcard/Download/ge3_shader_manifest_termux.py
 ```
 
+## Full KPKy manifest results (2026-12-20)
+
+User uploaded `GOD_EATER_3_Shader_Manifest.zip`, SHA-256
+`ed2d77291ebb9b7f31ff2b4fba22afb4c7c1f6a604b3f813aaf9232fb68cb2fe`.
+The ZIP CRC passed and the four attached real KPKy samples reproduce their
+manifest slot hashes and NVN stages.
+
+| PK archive | PKH rows | KPKy-prefix candidates | Proven six-slot KPKy groups | Valid BNSH slots | Unrecognized layouts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| archive_patch10 | 23,310 | 446 | 111 | 666 | 335 |
+| archive00 | 42,175 | 1,188 | 392 | 2,352 | 796 |
+| archive01 | 23,370 | 1,112 | 0 | 0 | 1,111 (+1 oversized) |
+| **Total** | **88,855** | **2,746** | **503** | **3,018** | **2,242 (+1 oversized)** |
+
+Confirmed six-slot groups have alternating stage slots: 1,509 vertex and
+1,509 pixel, with **2,326 unique full-BNSH byte digests** across the two
+archives, and **1,307 unique candidate vertex/pixel byte-digest combinations**
+in paired slot positions. Only **one BNSH byte digest** is shared between
+the proven patch10/archive00 groups. No actual runtime shader keys or complete
+Vulkan pipelines have been computed; no translation/build performed.
+
+**Do not call the 2,242 unrecognized layouts missing shaders.** The
+manifest's six-offset parser recognizes one KPKy variant, but KPKy can be
+other resource types or have alternate layouts. `archive01`'s zero proven
+six-slot groups is not evidence that it has no shaders.
+
+A second **small-prefix diagnostic** was added:
+`peanuts/tests/ge3/ge3_kpky_variant_probe_termux.py`.
+It consumes the existing Probe and Manifest ZIPs, and inspects **only
+the first 4 KiB** of each unrecognized PK entry via BKTR (at most
+16 KiB compressed input per entry). It records header words, possible
+offset tables, BNSH/NVN magic positions and up to six prefix samples
+per archive; no full PKs or extra ExeFS extraction. It avoids
+re-scanning the 503 already recognized groups.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/BBlueSkyy/peanuts-native/feat/god-eater-3-support/peanuts/tests/ge3/ge3_kpky_variant_probe_termux.py -o /sdcard/Download/ge3_kpky_variant_probe_termux.py
+python /sdcard/Download/ge3_kpky_variant_probe_termux.py
+```
+
+Expected output: `/sdcard/Download/GOD_EATER_3_KPKy_Variants.zip`.
+Analyze the variant report before modifying `shader_split.py`; speculative
+format assumptions would silently omit valid shaders. Until translated
+shader coverage and Prepare are validated, no Experimental APK is justified.
+
 ## Next actions
 
-1. Completed: obtain all three PKH indices and 12 bounded KPKy samples. Next: run the complete KPKy manifest scanner on the phone to cover all three archives.
+1. Completed: all PKH indices, first probe, and six-slot KPKy manifest audit. Next: classify 2,242 unresolved KPKy layouts with the tiny-prefix variant probe; do not redo the ExeFS or first manifests.
 2. Extend the existing `shader_split.py` with a selective KPKy/PKH reader, grounded in the observed BNSH layout, avoiding giant PK extraction.
 3. Generate authentic `shader_map.tsv`, facts/pairs/source manifests; translate and validate SPIR-V, with no guessed pairs.
 4. Only then build **one Experimental APK** for Android 12 (minSdk 31) with the original virtual controls, permanent certificate, independent package/saves and default async graphics/compute, and test on Moto G100.
