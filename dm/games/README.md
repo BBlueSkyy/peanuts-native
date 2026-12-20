@@ -60,6 +60,7 @@ One row per profile; the notes are each profile's `README.md`.
 
 | Game | Title ID | Build | SDK | Engine | Graphics |
 |---|---|---|---|---|---|
+| [Darksiders Warmastered Edition](0100E1400BA96000/README.md) | `0100E1400BA96000` | 1.0.0 (base v0) | 5.6.0 | gfc / KGShaderCache symbols | NVN; scaffold, missing shadercache; not boot-tested |
 | [BioShock Remastered](0100AD10102B2000/README.md) | `0100AD10102B2000` | 1.0.2 | 9 | Unreal Engine 3 | NVN <!-- PEANUTS: Moto G100 gameplay and saving reported; 60 FPS experimental --> |
 | [Gas Guzzlers Extreme](0100366013DA8000/README.md) | `0100366013DA8000` | 1.8.0.210801 / 1.8.0.210919 | Not recorded | Not identified | NVN; full Prepare |
 | [Samurai Jack: Battle Through Time](01006C600E46E000/README.md) | `01006C600E46E000` | 1.0.0 / 1.0.3 | 7.3.0 / 8.3.3 | Unreal Engine 4 | Experimental Android profile; full Prepare |
