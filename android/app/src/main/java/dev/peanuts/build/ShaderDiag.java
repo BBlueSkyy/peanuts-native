@@ -30,8 +30,9 @@ import java.util.zip.ZipOutputStream;
  * Memory: one entry (and its inflated form) at a time, 2 x {@link #MAX_ENTRY} at most; the zip stays under {@link #MAX_ZIP}.
  */
 public final class ShaderDiag {
+    public static final String TITLE = "01001C700873E000", ZIP = "shader-diag.zip", VERSION = "2";
     public static final int MAX_ENTRY = 8 << 20, MAX_SAMPLE = 4096, MAX_PKH = 8 << 20, PEEK = 256, PREFIX_READ = 16384;
-    public static final int VALID_SAMPLES = 2, UNRESOLVED_SAMPLES = 6, MAX_ARCHIVES = 16, MAX_ROWS = 300_000;
+    public static final int VALID_SAMPLES = 0, UNRESOLVED_SAMPLES = 6, MAX_ARCHIVES = 16, MAX_ROWS = 300_000;
     public static final long MAX_ZIP = 4L << 20;
     private static final int MAX_TSV = 3 << 20, MAX_ERRORS = 100, MAX_READ_FAILS = 50;
     private static final String[] STAGES = {"vertex", "pixel", "tess_control", "tess_eval", "geometry", "compute"};
@@ -54,14 +55,22 @@ public final class ShaderDiag {
         boolean on(String detail, long done, long total);
     }
 
+    /** Bundled Probe/Manifest metadata, usable only with an identical PKH digest. */
+    static final class Reference {
+        String pkhSha;
+        int candidates, omittedOversize;
+        final Map<Integer, String> hashes = new LinkedHashMap<>();
+        final Map<Integer, List<Slot>> slots = new LinkedHashMap<>();
+    }
+
     /** What a run found, for the card and the log */
     public static final class Result {
         public File zip;
-        public int archives, rows, kpky, valid, unresolved, oversize, decodeFailed, readFailed;
+        public int archives, rows, kpky, valid, unresolved, oversize, decodeFailed, readFailed, meshPrefixes;
         public long bnshSlots, uniqueBnsh, pairs;
         public String line() {
-            return String.format(Locale.ROOT, "%d archives, %,d index rows, %,d KPKy (%,d six-stage-style groups with %,d BNSH stages, %,d unrecognised layouts, %,d oversize, %,d unreadable)",
-                    archives, rows, kpky, valid, bnshSlots, unresolved, oversize, decodeFailed + readFailed);
+            return String.format(Locale.ROOT, "%d archives, %,d index rows, %,d KPKy (%,d shader groups with %,d BNSH stages, %,d mesh prefixes, %,d unrecognised, %,d oversize, %,d unreadable)",
+                    archives, rows, kpky, valid, bnshSlots, meshPrefixes, unresolved, oversize, decodeFailed + readFailed);
         }
     }
 
@@ -109,11 +118,11 @@ public final class ShaderDiag {
             int n = 0;
             while (n < max && !inf.finished()) {
                 int k = inf.inflate(out, n, max - n);
-                if (k == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+                if (k == 0) break;
                 n += k;
             }
             if (exact) {
-                if (!inf.finished() || n != max) return null;
+                if (!inf.finished() || n != max || inf.getRemaining() != 0) return null;
                 return out;
             }
             byte[] cut = new byte[n];
@@ -156,7 +165,7 @@ public final class ShaderDiag {
             int declared = le32(blob, off + 0x1c);
             if (declared < 0x900 || declared > len) throw new Invalid("KPKy stage " + i + " BNSH declared length invalid");
             int ctrl = find(blob, CONTROL, off + 0x80, off + Math.min(len, 0x1200));
-            if (ctrl < 0 || ctrl - off + 0x718 > len) throw new Invalid("KPKy stage " + i + " control missing");
+            if (ctrl < 0 || ctrl - off + 0x718 > declared) throw new Invalid("KPKy stage " + i + " control missing");
             int st = le32(blob, ctrl + 0x714);
             if (st < 0 || st >= STAGES.length) throw new Invalid("KPKy stage " + i + " invalid stage " + st);
             Slot s = new Slot();
@@ -179,7 +188,24 @@ public final class ShaderDiag {
         int n = (count >= 0 && count <= 32 && d.length >= 12 + 4 * count) ? count : 8;
         for (int i = 0; i < n && 12 + 4 * i + 4 <= d.length && i < 8; i++) s.append(i == 0 ? "" : ",").append(le32(d, 12 + 4 * i) & 0xffffffffL);
         s.append(";bnsh_at=").append(join(bn)).append(";nvn_control_at=").append(join(nc));
+        if (meshPrefix(d, Long.MAX_VALUE)) s.append(";resource=mesh_prefix;coverage=prefix_only");
         return s.toString();
+    }
+
+    /** Six optional sections have separate offset/length tables; zero slots are absent, not invalid BNSH offsets. */
+    static boolean meshPrefix(byte[] d, long logicalSize) {
+        if (d.length < 80 || !startsWith(d, 0, KPKY) || le32(d, 4) != 6 || le32(d, 8) != 0) return false;
+        long end = 64;
+        for (int i = 0; i < 6; i++) {
+            long off = le32(d, 12 + 4*i) & 0xffffffffL, size = le32(d, 36 + 4*i) & 0xffffffffL;
+            if (off == 0 && size == 0) continue;
+            if (off < end || size == 0 || off > logicalSize || size > logicalSize-off) return false;
+            end = off + size;
+        }
+        int first = le32(d, 12);
+        return first == 64 && startsWith(d, first, new byte[] {'M','E','S','H'})
+                && startsWith(d, first+8, new byte[] {'R','E','M',0})
+                && (le32(d, first+4) & 0xffffffffL) + 8 == (le32(d, 36) & 0xffffffffL);
     }
 
     private static byte[] slice(byte[] d, int o, int n) { byte[] r = new byte[Math.min(n, Math.max(0, d.length - o))]; System.arraycopy(d, o, r, 0, r.length); return r; }
@@ -195,6 +221,7 @@ public final class ShaderDiag {
         long slots; Map<String, Integer> stages = new TreeMap<>(); Map<String, Integer> classes = new TreeMap<>();
         Set<String> unique = new HashSet<>(); Set<String> pairs = new HashSet<>();
         int validSamples, unresolvedSamples; Set<String> sigs = new HashSet<>();
+        boolean referenceReused; int skipped, reusedSlots, meshPrefixes;
     }
 
     /**
@@ -202,6 +229,10 @@ public final class ShaderDiag {
      * The zip is written to outZip's ".part" and renamed when whole; a stop (progress returns false) or a failure deletes it.
      */
     public static Result run(Rom rom, Map<String, String> info, File outZip, Progress progress) throws IOException {
+        return run(rom, info, outZip, progress, java.util.Collections.emptyMap());
+    }
+
+    static Result run(Rom rom, Map<String, String> info, File outZip, Progress progress, Map<String, Reference> references) throws IOException {
         List<String> pkhs = rom.files(".pkh");
         List<String> work = new ArrayList<>();
         for (String h : pkhs) {
@@ -239,13 +270,23 @@ public final class ShaderDiag {
             String pk = work.get(ai).substring(0, work.get(ai).length() - 1);
             if (rows == null) continue;
             a.rows = rows.size();
+            Reference ref = references.get(a.name);
+            if (ref != null && a.pkhSha.equals(ref.pkhSha)) {
+                a.referenceReused = true;
+                for (Map.Entry<Integer, String> e : ref.hashes.entrySet())
+                    if (e.getKey() < 0 || e.getKey() >= rows.size() || !e.getValue().equals(String.format(Locale.ROOT, "%08x", rows.get(e.getKey()).hash))) a.referenceReused = false;
+            }
             int fails = 0;
             for (int i = 0; i < rows.size(); i++, done++) {
                 if (i % 512 == 0 && progress != null && !progress.on(a.name + " " + i + "/" + rows.size(), done, total)) throw new IOException("The diagnostic was stopped.");
                 Row r = rows.get(i);
-                if (r.size == 0) { a.empty++; continue; }
+                if (r.size == 0) { if (r.packed != 0 || r.off < 0 || r.off > a.pkSize) a.badBounds++; else a.empty++; continue; }
                 long raw = r.rawSize() & 0xffffffffL;
                 if (r.off < 0 || r.off > a.pkSize || raw > a.pkSize - r.off) { a.badBounds++; continue; }
+                boolean oversize = (r.size & 0xffffffffL) > MAX_ENTRY || raw > MAX_ENTRY;
+                // The prior manifest omitted one oversized KPKy row number.
+                // Inspect every oversized row to recover it, never skip it blindly.
+                if (a.referenceReused && !ref.hashes.containsKey(i) && !(ref.omittedOversize > 0 && oversize)) { a.skipped++; a.nonKpky++; continue; }
                 String hash = String.format(Locale.ROOT, "%08x", r.hash);
                 byte[] head, blob = null;
                 String status, detail = "";
@@ -255,21 +296,35 @@ public final class ShaderDiag {
                     fails = 0;
                 } catch (IOException e) {
                     a.readFailed++;
-                    if (++fails >= MAX_READ_FAILS) { a.error = "stopped after " + MAX_READ_FAILS + " reads in a row failed: " + e.getMessage(); break; }
+                    if (++fails >= MAX_READ_FAILS) { a.error = "stopped after " + MAX_READ_FAILS + " consecutive range read errors"; break; }
                     continue;
                 }
-                if (head == null || !startsWith(head, 0, KPKY)) { a.nonKpky++; continue; }
+                if (head == null || head.length < Math.min(r.size & 0xffffffffL, 4)) { a.decodeFailed++; continue; }
+                if (!startsWith(head, 0, KPKY)) { a.nonKpky++; continue; }
                 a.kpky++;
                 byte[] prefix = null;
                 List<Slot> slots = null;
-                if ((r.size & 0xffffffffL) > MAX_ENTRY || raw > MAX_ENTRY) {
+                if (a.referenceReused && ref.slots.containsKey(i)) {
+                    slots = ref.slots.get(i);
+                    a.valid++; a.reusedSlots += slots.size(); status = "audited_reference";
+                } else if (meshPrefix(head, r.size & 0xffffffffL)) {
+                    // PEEK's raw stored bytes can include the first section; the
+                    // inflated 64-byte probe cannot, so use the bounded prefix below.
+                    a.meshPrefixes++; status = "mesh_prefix"; prefix = slice(head, 0, 80);
+                    if (oversize) a.oversize++;
+                } else if (a.referenceReused && ref.hashes.containsKey(i) && !ref.slots.containsKey(i)) {
+                    prefix = prefix(rom, pk, r, raw);
+                    if (prefix != null && meshPrefix(prefix, r.size & 0xffffffffL)) { a.meshPrefixes++; status = "mesh_prefix"; }
+                    else { a.unresolved++; status = "unrecognized_prefix"; }
+                    if (oversize) a.oversize++;
+                } else if (oversize) {
                     a.oversize++; status = "oversize"; detail = "size " + (r.size & 0xffffffffL) + " packed " + raw;
                     prefix = prefix(rom, pk, r, raw);
                 } else {
                     try {
                         byte[] buf = rom.read(pk, r.off, (int) raw);
                         blob = buf.length == raw ? (r.packed == 0 || r.packed == r.size ? buf : inflate(buf, buf.length, r.size, true)) : null;
-                    } catch (IOException e) { blob = null; detail = e.getMessage(); }
+                    } catch (IOException e) { blob = null; detail = "range read failed"; }
                     if (blob == null) {
                         a.decodeFailed++; status = "decode_failed"; if (detail.isEmpty()) detail = "read or zlib failed";
                         prefix = prefix(rom, pk, r, raw);
@@ -295,23 +350,29 @@ public final class ShaderDiag {
                     for (int k = 0; k + 1 < slots.size(); k++)
                         if (slots.get(k).stage.equals("vertex") && slots.get(k + 1).stage.equals("pixel") && a.pairs.size() < 200_000) a.pairs.add(slots.get(k).sha + ":" + slots.get(k + 1).sha);
                     detail = sl.toString();
-                    if (a.validSamples < VALID_SAMPLES) { samples.put("samples/" + a.name + "_" + hash + "_" + i + ".bin", slice(blob, 0, MAX_SAMPLE)); a.validSamples++; }
                 } else if (prefix != null) {
+                    if (meshPrefix(prefix, r.size & 0xffffffffL) && !status.equals("mesh_prefix")) {
+                        a.meshPrefixes++;
+                        if (status.equals("invalid_layout")) a.unresolved--;
+                        status = "mesh_prefix";
+                    }
                     String cls = classify(prefix);
                     a.classes.merge(cls.substring(0, cls.indexOf(';') < 0 ? cls.length() : cls.indexOf(';')), 1, Integer::sum);
                     detail = detail + (detail.isEmpty() ? "" : " | ") + cls;
                     String sig = signature(cls, r.size);
-                    if (a.unresolvedSamples < UNRESOLVED_SAMPLES && a.sigs.add(sig)) { samples.put("samples/" + a.name + "_" + hash + "_" + i + "_unresolved.bin", prefix); a.unresolvedSamples++; }
+                    if (a.unresolvedSamples < UNRESOLVED_SAMPLES && a.sigs.add(sig)) { samples.put("samples/" + a.name + "_" + hash + "_" + i + "_unresolved.bin", status.equals("mesh_prefix") ? slice(prefix, 0, 80) : prefix); a.unresolvedSamples++; }
                 }
                 line.append(a.name).append('\t').append(i).append('\t').append(hash).append('\t').append(r.off).append('\t').append(r.size & 0xffffffffL).append('\t').append(raw).append('\t').append(status).append('\t').append(detail.replace('\t', ' ').replace('\n', ' ')).append('\n');
                 byte[] lb = line.toString().getBytes(StandardCharsets.UTF_8);
                 if (tsv.size() + lb.length <= MAX_TSV) tsv.write(lb); else tsvCut = true;
             }
+            if (a.referenceReused && a.kpky != ref.candidates) a.error = "KPKy candidate count differs from the audited manifest";
         }
         Set<String> unique = new HashSet<>(), pairs = new HashSet<>();
         for (Archive a : arcs) {
             res.archives++; res.rows += a.rows; res.kpky += a.kpky; res.valid += a.valid; res.unresolved += a.unresolved; res.oversize += a.oversize;
             res.decodeFailed += a.decodeFailed; res.readFailed += a.readFailed; res.bnshSlots += a.slots;
+            res.meshPrefixes += a.meshPrefixes;
             unique.addAll(a.unique); pairs.addAll(a.pairs);
         }
         res.uniqueBnsh = unique.size();
@@ -333,7 +394,8 @@ public final class ShaderDiag {
             throw e;
         }
         if (part.length() > MAX_ZIP) { part.delete(); throw new IOException("The diagnostic ZIP would be larger than " + MAX_ZIP + " bytes."); }
-        if (outZip.exists() && !outZip.delete() || !part.renameTo(outZip)) { part.delete(); throw new IOException("Cannot write " + outZip); }
+        try { java.nio.file.Files.move(part.toPath(), outZip.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+        catch (IOException e) { part.delete(); throw e; }
         res.zip = outZip;
         return res;
     }
@@ -371,7 +433,7 @@ public final class ShaderDiag {
 
     private static String report(Map<String, String> info, List<Archive> arcs, Result r, boolean tsvCut) {
         StringBuilder s = new StringBuilder("{\n");
-        s.append("  \"tool\": \"peanuts shader diagnostic 1\",\n");
+        s.append("  \"tool\": \"peanuts shader diagnostic ").append(VERSION).append("\",\n");
         for (Map.Entry<String, String> e : info.entrySet()) s.append("  ").append(q(e.getKey())).append(": ").append(q(e.getValue())).append(",\n");
         s.append("  \"limits\": {\"max_entry_bytes\": ").append(MAX_ENTRY).append(", \"max_sample_bytes\": ").append(MAX_SAMPLE).append(", \"max_zip_bytes\": ").append(MAX_ZIP)
                 .append(", \"peek_bytes\": ").append(PEEK).append(", \"prefix_read_bytes\": ").append(PREFIX_READ).append("},\n");
@@ -379,6 +441,7 @@ public final class ShaderDiag {
                 .append(", \"valid_kpky_entries\": ").append(r.valid).append(", \"unrecognized_layout_entries\": ").append(r.unresolved)
                 .append(", \"oversize_kpky_entries\": ").append(r.oversize).append(", \"decode_failed_entries\": ").append(r.decodeFailed)
                 .append(", \"read_failed_entries\": ").append(r.readFailed).append(", \"bnsh_stage_slots\": ").append(r.bnshSlots)
+                .append(", \"mesh_prefix_entries\": ").append(r.meshPrefixes)
                 .append(", \"distinct_bnsh_byte_digests\": ").append(r.uniqueBnsh).append(", \"distinct_adjacent_vertex_pixel_digest_pairs\": ").append(r.pairs)
                 .append(", \"entries_tsv_truncated\": ").append(tsvCut).append("},\n");
         s.append("  \"archives\": {\n");
@@ -391,6 +454,8 @@ public final class ShaderDiag {
                     .append(", \"oversize_kpky_entries\": ").append(a.oversize).append(", \"decode_failed_entries\": ").append(a.decodeFailed)
                     .append(", \"read_failed_rows\": ").append(a.readFailed).append(", \"bnsh_stage_slots\": ").append(a.slots)
                     .append(", \"distinct_bnsh_byte_digests\": ").append(a.unique.size()).append(", \"stage_counts\": ").append(map(a.stages))
+                    .append(", \"reference_reused\": ").append(a.referenceReused).append(", \"non_candidates_skipped\": ").append(a.skipped).append(", \"audited_bnsh_slots_reused\": ").append(a.reusedSlots)
+                    .append(", \"mesh_prefix_entries\": ").append(a.meshPrefixes)
                     .append(", \"unrecognized_classes\": ").append(map(a.classes)).append(", \"error\": ").append(q(a.error)).append("}");
         }
         s.append("\n  },\n");

@@ -212,7 +212,7 @@ final class Prepare {
         Object moduleIds = Upstream.get(r, "buildIds");
         // The shader diagnostic of a game still being brought up (ShaderDiagRun): its .pk/.pkh archives are read selectively from the base + update the player chose, a
         // small zip is written to the work folder for Share build log, and this build ends there: no shader library can be made for such a game yet
-        if (ShaderDiagRun.wanted(Upstream.profileStatus(id), dumpR)) throw diagnostic(dumpR, id, p);
+        if (ShaderDiag.TITLE.equalsIgnoreCase(id) && ShaderDiagRun.wanted(Upstream.profileStatus(id), dumpR)) throw diagnostic(dumpR, id, p);
         // The module map is ordered by module name, not by discovery order.
         java.util.TreeMap<String, String> checkedIds = new java.util.TreeMap<>();
         if (moduleIds instanceof java.util.Map<?, ?>) for (java.util.Map.Entry<?, ?> e : ((java.util.Map<?, ?>) moduleIds).entrySet())

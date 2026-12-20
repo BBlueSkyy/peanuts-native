@@ -284,7 +284,7 @@ public final class GameSheet {
 
     /** Whether Build reads this game's NSP/XCI files directly (the setting on, uncompressed files, a choice direct gives) instead of importing a .nup */
     private boolean isDirectBuild() {
-        if (title == null || !PeanutsPrefs.directNsp(a) || title.base == null || !title.base.needsImport() || !directChoiceOk()) return false;
+        if (title == null || !(PeanutsPrefs.directNsp(a) || dev.peanuts.build.ShaderDiag.TITLE.equalsIgnoreCase(titleId)) || title.base == null || !title.base.needsImport() || !directChoiceOk()) return false;
         List<File> in = buildFiles(state());
         if (!in.equals(directFor)) { directFor = in; directCan = dev.peanuts.build.NspDirect.canDirect(in); }
         return directCan;
@@ -428,6 +428,16 @@ public final class GameSheet {
         // the game files
         long[] without = nupBase ? PackNote.without(title.packDir) : null;
         files(without, building);
+        if (dev.peanuts.build.ShaderDiag.TITLE.equalsIgnoreCase(titleId)) {
+            View diagnostic = quietWay("Shader diagnostics", "Analyse the selected base/update and share or save the small report. No Termux needed.", v -> {
+                new Sheet(a).setTitle("Shader diagnostics - GOD EATER 3")
+                        .setMessage("Prepare runs the analysis automatically using the files selected above. This experimental stage generates a report; gameplay is still unverified.")
+                        .setPositiveButton("Run diagnostic", (d, w) -> startBuild())
+                        .setNeutralButton("Share latest report", (d, w) -> BuildLogUi.shaderReport(a, titleId))
+                        .setNegativeButton("Close", null).show();
+            }, "build");
+            diagnostic.setEnabled(!building && probing == null);
+        }
         // where and how
         whereAndHow(building);
         // the quiet ways

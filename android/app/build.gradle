@@ -472,6 +472,7 @@ fileTree(repo) {
     include 'dm/gfx/tools/*.py', 'dm/tools/*.py', 'dm/games/*.py'
     include 'dm/games/*/game.tsv', 'dm/games/*/*.py'
     include 'dm/games/*/versions/*/shader_map.tsv'   // PEANUTS: targeted scan locations per build
+    include 'dm/games/*/shader_reference.json'
     include 'dm/peanuts/pack_worker/nxlzo.c', 'dm/peanuts/pack_worker/nxyaz0.c'
     include 'dm/peanuts/reuse/split_reuse.py', 'dm/peanuts/reuse/split_stream.py', 'dm/peanuts/reuse/ue3_cache.py'
 }.files.sort { repo.toPath().relativize(it.toPath()).toString() }.each { f ->
@@ -587,6 +588,18 @@ def nxDigest = tasks.register('nxDigestAssets', Sync) {
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxdigest/assets'))
 tasks.named('preBuild') { dependsOn nxDigest }
+
+// Only this experimental title carries the prior shader metadata, never game bytes.
+def nxShaderDiagnostic = tasks.register('nxShaderDiagnostic', Sync) {
+    from(new File(repo, 'dm/games/01001C700873E000')) {
+        include 'shader_reference.json'
+        rename 'shader_reference.json', 'reference.json'
+        if (!nxGames.contains('01001C700873E000')) exclude '**'
+    }
+    into layout.buildDirectory.dir('generated/nxshaderdiag/assets/shader-diagnostics/01001C700873E000')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nxshaderdiag/assets'))
+tasks.named('preBuild') { dependsOn nxShaderDiagnostic }
 
 // PEANUTS begin: baseline metadata for partial-profile validation, independent of the native packer.
 def nxPartialProfiles = tasks.register('nxPartialProfiles', Sync) {

@@ -61,6 +61,17 @@ public final class BuildLogShare {
     /** Where bundles for sharing are written (the provider serves this folder only) */
     public static File outDir(Context c) { return new File(c.getCacheDir(), "build-log"); }
 
+    /** The diagnostic alone, for the game's explicit Share/Save action. */
+    public static File newestShaderDiagnostic(Context c, String titleId) {
+        if (!ShaderDiag.TITLE.equalsIgnoreCase(titleId)) return null;
+        File latest = null;
+        for (File w : workDirs(c, titleId, new ArrayList<>())) {
+            File f = new File(w, ShaderDiag.ZIP);
+            if (f.isFile() && f.length() > 0 && f.length() <= ShaderDiag.MAX_ZIP && (latest == null || f.lastModified() > latest.lastModified())) latest = f;
+        }
+        return latest;
+    }
+
     /** One line in the game's build log (no logcat line: the caller has its own) */
     public static void line(Context c, String titleId, String text) { BuildLog.append(dir(c), titleId, text); }
 

@@ -157,7 +157,7 @@ public final class ShaderDiagJvmTest {
                 samples++;
                 check(x.getSize() <= ShaderDiag.MAX_SAMPLE, "sample over 4 KiB: " + x.getName());
             }
-            check(samples == 4, "two valid, one unknown layout, one oversize prefix: " + samples);
+            check(samples == 2, "one unknown layout and one oversize prefix, no known shader samples: " + samples);
         }
         // nothing but the peeks and the entries was read: the big entry was never read whole (the PK is about 9 MiB, reads stay near the valid entries' sizes)
         check(!steps.isEmpty(), "progress called");
@@ -174,6 +174,40 @@ public final class ShaderDiagJvmTest {
         File stopped = new File(tmp, "stopped.zip");
         try { ShaderDiag.run(rom, info, stopped, (d, a, t) -> false); check(false, "stop"); } catch (IOException e) { check(e.getMessage().contains("stopped"), e.getMessage()); }
         check(!stopped.exists() && !new File(stopped.getPath() + ".part").exists(), "no file after a stop");
+
+        // Mesh resources use absent zero slots plus a separate length table.
+        byte[] mesh = new byte[4096];
+        System.arraycopy(new byte[] {'K','P','K','y'}, 0, mesh, 0, 4);
+        le32(mesh, 4, 6); le32(mesh, 12, 64); le32(mesh, 36, 200);
+        System.arraycopy(new byte[] {'M','E','S','H'}, 0, mesh, 64, 4); le32(mesh, 68, 192);
+        System.arraycopy(new byte[] {'R','E','M',0}, 0, mesh, 72, 4);
+        check(ShaderDiag.meshPrefix(mesh, mesh.length), "optional zero slots form a bounded mesh resource");
+        check(ShaderDiag.classify(mesh).contains("resource=mesh_prefix"), "resource classification is explicit and prefix-only");
+        byte[] outside = mesh.clone(); le32(outside, 36, 5000);
+        check(!ShaderDiag.meshPrefix(outside, mesh.length), "mesh lengths must fit logical entry");
+
+        // Reuse metadata only for an identical PKH; known shader bodies need no second extraction.
+        Pk reusePk = new Pk();
+        reusePk.add(0x10, v1, v1, false);
+        reusePk.add(0x20, other, other, false);
+        reusePk.add(0x30, mesh, zlib(mesh), true);
+        MemRom reuseRom = new MemRom();
+        reuseRom.f.put(dir + "archive00.pk", reusePk.pk.toByteArray());
+        reuseRom.f.put(dir + "archive00.pkh", reusePk.pkh());
+        ShaderDiag.Reference ref = new ShaderDiag.Reference();
+        ref.pkhSha = ShaderDiag.sha256(reusePk.pkh(), 0, reusePk.pkh().length);
+        ref.candidates = 2;
+        ref.hashes.put(0, "00000010"); ref.hashes.put(2, "00000030");
+        ref.slots.put(0, ShaderDiag.inspectKpky(v1));
+        Map<String, ShaderDiag.Reference> refs = new HashMap<>(); refs.put("archive00", ref);
+        ShaderDiag.Result reused = ShaderDiag.run(reuseRom, info, new File(tmp, "reuse.zip"), null, refs);
+        check(reused.valid == 1 && reused.bnshSlots == 6 && reused.meshPrefixes == 1 && reused.unresolved == 0, "known slots reused; mesh classified without a full read");
+        check(reuseRom.reads <= 5, "skip unrelated resources and known shader bodies: " + reuseRom.reads);
+        ref.pkhSha = "changed";
+        ShaderDiag.Result fallback = ShaderDiag.run(reuseRom, info, new File(tmp, "changed.zip"), null, refs);
+        check(fallback.kpky == 2 && fallback.valid == 1, "changed index falls back to prefix analysis");
+        byte[] trailing = Arrays.copyOf(zlib(v1), zlib(v1).length + 1);
+        check(ShaderDiag.inflate(trailing, trailing.length, v1.length, true) == null, "reject trailing compressed bytes");
         System.out.println("ShaderDiagJvmTest ok");
     }
 }

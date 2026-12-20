@@ -288,7 +288,7 @@ public final class BuildLogBundle {
 
         /** The shader diagnostic's own small zip (ShaderDiagRun.ZIP), added whole and uncut as shader-diag/<name>; refused when it is not that file or is over ShaderDiag.MAX_ZIP */
         public boolean diag(File f) {
-            if (f == null || !f.isFile() || !f.getName().equals(ShaderDiagRun.ZIP) || f.length() > ShaderDiag.MAX_ZIP) return false;
+            if (f == null || !f.isFile() || !f.getName().equals("shader-diag.zip") || f.length() > (4L << 20)) return false;
             try {
                 byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
                 if (raw + b.length > total) { left.add("shader-diag/" + f.getName() + " (" + size(b.length) + "): the bundle was full"); return false; }

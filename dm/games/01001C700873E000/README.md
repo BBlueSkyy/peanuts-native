@@ -23,7 +23,7 @@ The supplied ZIP deliberately excludes the archive contents and their small `.pk
 
 PKH is a big-endian hash-only index, with a small header and 24-byte entry rows; the PK archives contain resources such as `KPKy` (.csp shader candidates) and `BNTX` textures. See the separate God Eater 3 Android port's `tools/ge3_extract.py` (https://github.com/klark231/ge3-recomp) and https://github.com/pmodel/GE3-Extractor. This is source-format evidence, not support from another nxnative/Peanuts profile.
 
-The user's previous Termux extractor `/sdcard/Download/extrair_god_eater_3_termux.py` already reads the original NSPs with `libnximport_termux.so`. A **new focused scanner** can reuse it and read PKH indices plus individual PK entries through the existing BKTR-aware random-access functions, without copying the three multi-gigabyte PKs, the whole RomFS, NSPs or keys. Run the accompanying `ge3_shader_probe_termux.py` script for this next stage.
+Historical probes used the native importer from Termux. The current Experimental APK uses that same BKTR-aware importer inside Prepare; no Termux or external scripts are required.
 
 ## PKH shader probe evidence (2026-12-20)
 
@@ -94,37 +94,20 @@ manifest's six-offset parser recognizes one KPKy variant, but KPKy can be
 other resource types or have alternate layouts. `archive01`'s zero proven
 six-slot groups is not evidence that it has no shaders.
 
-A second **small-prefix diagnostic** was added:
-`peanuts/tests/ge3/ge3_kpky_variant_probe_termux.py`.
-It consumes the existing Probe and Manifest ZIPs, and inspects **only
-the first 4 KiB** of each unrecognized PK entry via BKTR (at most
-16 KiB compressed input per entry). It records header words, possible
-offset tables, BNSH/NVN magic positions and up to six prefix samples
-per archive; no full PKs or extra ExeFS extraction. It avoids
-re-scanning the 503 already recognized groups.
+## Integrated diagnostic and selective reader
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/BBlueSkyy/peanuts-native/feat/god-eater-3-support/peanuts/tests/ge3/ge3_kpky_variant_probe_termux.py -o /sdcard/Download/ge3_kpky_variant_probe_termux.py
-python /sdcard/Download/ge3_kpky_variant_probe_termux.py
-```
+Use **GOD EATER 3 > Build** to select the base NSP/XCI and update 2.5.1. **Shader diagnostics > Run diagnostic** uses those choices through normal Prepare. Import is always direct for this title, including when the global direct-import setting is off. It refuses compressed or mismatched inputs instead of silently generating a NUP. No PK archive is copied. Saves, controls, asynchronous compilation and other title profiles are unchanged.
 
-Expected output: `/sdcard/Download/GOD_EATER_3_KPKy_Variants.zip`.
-Analyze the variant report before modifying `shader_split.py`; speculative
-format assumptions would silently omit valid shaders. Until translated
-shader coverage and Prepare are validated, no Experimental APK is justified.
+**Shader diagnostics > Share latest report** exports the diagnostic alone through Android's Share or Save to a folder flow. Share build log still includes it. The ZIP contains counts, PKH/entry/BNSH digests, errors and only necessary prefixes: at most six per archive, at most 4 KiB each, or only 80 bytes for an identified mesh prefix. No complete known shader payloads, PK/NSP, keys or saves are exported. ZIP size is capped at 4 MiB. A cached report is reused only with the same parser version, manifest digest and source file size/timestamps.
 
-## Next actions
+`shader_reference.json` preserves all prior Probe/Manifest metadata (88,855 rows, 2,746 candidates, 3,018 BNSH slots). The Android report supplied after commit 22bdce90 recovers the formerly omitted oversized candidate: archive01 row 7488, hash `52bfd0fb`. A reference is reused only for an identical PKH SHA-256 and matching row hashes; changed/base indices receive bounded prefix classification. The 503 already audited shader groups need no second body extraction for diagnostics. Entry reads are capped at 8 MiB; prefix reads at 16 KiB compressed / 4 KiB decoded.
 
-1. Completed: all PKH indices, first probe, and six-slot KPKy manifest audit. Next: classify 2,242 unresolved KPKy layouts with the tiny-prefix variant probe; do not redo the ExeFS or first manifests.
-2. Extend the existing `shader_split.py` with a selective KPKy/PKH reader, grounded in the observed BNSH layout, avoiding giant PK extraction.
-3. Generate authentic `shader_map.tsv`, facts/pairs/source manifests; translate and validate SPIR-V, with no guessed pairs.
-4. Only then build **one Experimental APK** for Android 12 (minSdk 31) with the original virtual controls, permanent certificate, independent package/saves and default async graphics/compute, and test on Moto G100.
+The supplied Android run on Moto G100 completed in 55 seconds: 88,855 rows, 2,746 KPKy, 503 groups / 3,018 BNSH slots, 2,242 unrecognized layouts plus one oversized entry, and no unreadable entries. Its 13 unresolved prefix samples all identify **MESH/REM** resources. Their six optional sections have offsets at +12 and lengths at +36; absent sections have both words zero. This disproves the old assumption that every KPKy slot must be a BNSH shader. It does not prove the contents of every unsampled resource. The updated diagnostic reports bounded mesh prefixes separately from unknown layouts, without counting them as missing shaders.
 
-No APK built, no background monitoring, no merge. Do not change other game profiles or global graphics code without evidence.
+`ssr_pkh.py` integrates the selective archive reader into the normal split registry, opted into only by this profile. It reads individual indexed entries, validates BNSH boundaries and uses the established BNSH parser for authentic NVN keys; neighboring slots are never invented as pipeline pairs. Optional sections and bounded mesh resources are recognized. Unreadable/oversized or still unknown resources refuse a coverage claim rather than falling back to loading a whole PK. While readiness remains bring-up, Prepare runs the diagnostic first and stops with the report available; no playable pack or translated library is claimed yet.
 
-## On-device shader diagnostic (Prepare)
+## Validation and remaining work
 
-Build from the library as for any game: pick the base NSP/XCI and the 2.5.1 update. While the profile is `bring-up`, Prepare reads the game files directly (BKTR applied, nothing copied) and, instead of the shader split, runs `dev.peanuts.build.ShaderDiag` over every `.pkh` with its `.pk`: the index, a 256-byte peek per row, and only the KPKy entries, each at most 8 MiB and once; a layout the reader does not know is classified from its first 4 KiB. It writes `shader-diag.zip` (`report.json`, `entries.tsv`, `samples/` of at most 4 KiB each, a few per archive; under 4 MiB) into the game's work folder and ends the build with that said. **Game > Build log > Share** carries it as `shader-diag/shader-diag.zip`. It holds hashes, counts, errors and prefixes: no `.pk`, NSP, NUP or keys. Nothing is translated; BNSH digests are of the bytes, not NVN runtime keys, and an unrecognised KPKy layout is not a missing shader.
+Synthetic JVM tests cover reference reuse, fallback on changed indices, optional mesh sections, zlib truncation/trailing bytes, bounds, cancellation and sample limits. Python tests cover the selective reader and its registry; all launcher Java compiles against the Android SDK. The existing phone log validates the earlier native diagnostic path; the new UI, metadata reuse and resource classification still need owner validation on the Moto G100. Gameplay/driver coverage for GOD EATER 3 remains unverified.
 
-The reader reproduces the earlier Termux evidence (88,855 PKH rows with 2 empty; the six-stage groups' stages, sizes and digests). The Termux helpers in `peanuts/tests/ge3/` stay as the record of how that evidence was made. Test: `ShaderDiagJvmTest` (synthetic data only).
-
+The requested deliverable is one permanently signed **Peanuts Experimental** APK (Android 12, separate package), for integrated diagnostics. Keep PR #31 Draft; no merge or build monitoring. Shader translation, full source coverage, boot/gameplay/video and save validation are subsequent stages grounded in these reports.

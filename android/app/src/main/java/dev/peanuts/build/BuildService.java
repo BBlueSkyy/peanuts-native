@@ -766,6 +766,32 @@ public final class BuildService extends Service {
     private File stepImport(BuildRequest r) throws IOException {
         if (r.base == null || !r.base.exists()) throw new BuildListener.Failure("The game's base file is missing." + (r.base == null ? "" : "\n" + r.base), BuildListener.FILE_MISSING);
         if (r.update != null && !r.update.exists()) throw new BuildListener.Failure("The game's update file is missing.\n" + r.update, BuildListener.FILE_MISSING);
+        if (Ge3Inputs.offered(r.titleId)) {
+            // Diagnostic bring-up is always direct, even if the global import setting is off.
+            // Never silently allocate a NUP for this profile or touch an existing pack/save.
+            if (!dev.peanuts.ui.ImporterPort.ensureKeys(this)) throw new IOException("Set up your keys in Settings before reading the game files.");
+            List<File> chosen = new java.util.ArrayList<>();
+            File directDir;
+            if (NspDirect.isDirect(r.base)) {
+                NspDirect.Manifest m = NspDirect.read(r.base);
+                chosen.add(m.base);
+                if (r.update != null) chosen.add(r.update);
+                else if (m.update != null) chosen.add(m.update);
+                directDir = r.base;
+            } else {
+                chosen.add(r.base);
+                if (r.update != null && !chosen.contains(r.update)) chosen.add(r.update);
+                File dest = destination(r);
+                if (dest == null) {
+                    if (r.gameDir == null) throw new IOException("Choose a game folder in Settings > Library.");
+                    dest = new File(r.gameDir, r.fileName());
+                }
+                directDir = new File(dest, "direct");
+            }
+            Ge3Inputs.Selection selected = Ge3Inputs.select(chosen, r.take.update);
+            if (NspDirect.upToDate(directDir, selected.files())) return directDir;
+            return runDirectExtract(r, selected.files(), directDir);
+        }
         if (NspDirect.isDirect(r.base)) {
             NspDirect.Manifest cur = NspDirect.read(r.base);
             if (!cur.base.isFile()) throw new BuildListener.Failure("The game's base NSP/XCI file is missing.\n" + cur.base, BuildListener.FILE_MISSING);

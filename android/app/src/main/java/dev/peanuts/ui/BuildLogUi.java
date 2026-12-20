@@ -51,6 +51,34 @@ public final class BuildLogUi {
 
     private BuildLogUi() {}
 
+    /** Export only the small shader ZIP through the existing read-only provider and Android picker. */
+    public static void shaderReport(Activity a, String titleId) {
+        Context app = a.getApplicationContext();
+        new Thread(() -> {
+            File zip = null;
+            try {
+                File source = BuildLogShare.newestShaderDiagnostic(app, titleId);
+                if (source == null) throw new IOException("Run the game's shader diagnostic first.");
+                File dir = BuildLogShare.outDir(app);
+                java.nio.file.Files.createDirectories(dir.toPath());
+                BuildLogBundle.clean(dir, System.currentTimeMillis(), BuildLogBundle.MAX_AGE, BuildLogBundle.KEEP-1);
+                zip = new File(dir, BuildLogBundle.zipName(titleId, System.currentTimeMillis()));
+                java.nio.file.Files.copy(source.toPath(), zip.toPath());
+                File ready = zip;
+                MAIN.post(() -> {
+                    if (!alive(a)) return;
+                    new Sheet(a).setTitle("Shader report - GOD EATER 3")
+                            .setMessage("Hashes, statistics, errors and limited resource samples. Size: " + ready.length()/1024 + " KiB.")
+                            .setPositiveButton("Share", (d, w) -> send(a, ready, "GOD EATER 3 shader diagnostic"))
+                            .setNeutralButton("Save to a folder", (d, w) -> saveTo(a, ready)).setNegativeButton("Close", null).show();
+                });
+            } catch (IOException | RuntimeException e) {
+                if (zip != null) zip.delete();
+                MAIN.post(() -> { if (alive(a)) new Sheet(a).setMessage("No shader report could be exported. Run the diagnostic from Build first.").setPositiveButton("OK", null).show(); });
+            }
+        }, "shader-report-export").start();
+    }
+
     /**
      * The game's bundle, made now, in a sheet: what is in it, then Share or Save to a folder. name: the game's name as the caller knows it, or null (the
      * bundle then finds it); gameName: the name for the sheet's title, looked up on Share log's worker (BuildLogShare.gameName reads the launcher's list)

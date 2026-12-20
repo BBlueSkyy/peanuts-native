@@ -20,7 +20,7 @@ import java.util.Map;
  */
 public final class ShaderDiagRun {
     /** The diagnostic's file in the work folder, and in the Share build log bundle under shader-diag/ */
-    public static final String ZIP = "shader-diag.zip";
+    public static final String ZIP = ShaderDiag.ZIP;
     /** The free space the diagnostic wants in the work folder: its zip is at most ShaderDiag.MAX_ZIP, the rest is margin for the temporary file */
     static final long MIN_FREE = 32L << 20;
 
@@ -34,7 +34,62 @@ public final class ShaderDiagRun {
     /** The diagnostic's zip is there and is newer than the game files' manifest, so the same files are not read again */
     static boolean fresh(File work, File dump) {
         File z = new File(work, ZIP);
-        return z.isFile() && z.length() > 0 && z.lastModified() >= new File(dump, NspDirect.MANIFEST).lastModified();
+        try {
+            return z.isFile() && z.length() > 0 && z.length() <= ShaderDiag.MAX_ZIP
+                    && new String(java.nio.file.Files.readAllBytes(new File(work, ZIP + ".state").toPath()), java.nio.charset.StandardCharsets.UTF_8).equals(stamp(dump));
+        } catch (IOException e) { return false; }
+    }
+
+    private static String stamp(File dump) throws IOException {
+        NspDirect.Manifest m = NspDirect.read(dump);
+        byte[] data = java.nio.file.Files.readAllBytes(new File(dump, NspDirect.MANIFEST).toPath());
+        String s = ShaderDiag.VERSION + ":" + ShaderDiag.sha256(data, 0, data.length);
+        for (File f : new File[] {m.base, m.update}) if (f != null) s += ":" + f.length() + ":" + f.lastModified();
+        return s;
+    }
+
+    private static Map<String, ShaderDiag.Reference> references(Context c, long version) throws IOException {
+        Map<String, ShaderDiag.Reference> refs = new LinkedHashMap<>();
+        if (version != 720896) return refs;
+        try (java.io.InputStream in = c.getAssets().open("shader-diagnostics/" + ShaderDiag.TITLE + "/reference.json")) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                if (bytes.size() + n > 1 << 20) throw new IOException("Bundled shader reference is too large.");
+                bytes.write(buffer, 0, n);
+            }
+            byte[] data = bytes.toByteArray();
+            org.json.JSONObject root = new org.json.JSONObject(new String(data, java.nio.charset.StandardCharsets.UTF_8));
+            if (!ShaderDiag.TITLE.equals(root.getString("title_id")) || root.getLong("version") != version) throw new IOException("Bundled shader reference has the wrong version.");
+            org.json.JSONObject archives = root.getJSONObject("archives");
+            for (String name : new String[] {"archive00", "archive01", "archive_patch10"}) {
+                org.json.JSONObject a = archives.getJSONObject(name);
+                ShaderDiag.Reference ref = new ShaderDiag.Reference();
+                ref.pkhSha = a.getString("pkh_sha256");
+                ref.candidates = a.getInt("indexed_kpky_entries");
+                ref.omittedOversize = a.getInt("omitted_oversize_entries");
+                org.json.JSONArray entries = a.getJSONArray("entries");
+                for (int i = 0; i < entries.length(); i++) {
+                    org.json.JSONObject e = entries.getJSONObject(i);
+                    int row = e.getInt("entry");
+                    ref.hashes.put(row, e.getString("hash"));
+                    org.json.JSONArray slots = e.optJSONArray("slots");
+                    if (slots != null) {
+                        List<ShaderDiag.Slot> known = new ArrayList<>();
+                        for (int j = 0; j < slots.length(); j++) {
+                            org.json.JSONObject slot = slots.getJSONObject(j);
+                            ShaderDiag.Slot s = new ShaderDiag.Slot();
+                            s.index = j; s.stage = slot.getString("stage"); s.sha = slot.getString("bnsh_sha256"); s.size = slot.getInt("bnsh_size");
+                            known.add(s);
+                        }
+                        ref.slots.put(row, known);
+                    }
+                }
+                refs.put(name, ref);
+            }
+            return refs;
+        } catch (org.json.JSONException e) { throw new IOException("Invalid bundled shader reference.", e); }
     }
 
     /** The Android side of {@link ShaderDiag.Rom}: one native handle, paths resolved once from the listing */
@@ -79,7 +134,11 @@ public final class ShaderDiagRun {
         if (!work.isDirectory() && !work.mkdirs()) throw new IOException("Cannot make the work folder.");
         if (work.getUsableSpace() < MIN_FREE) throw new IOException("Not enough free space for the diagnostic: " + BuildLogBundle.size(work.getUsableSpace()) + " free.");
         NspDirect.Manifest m = NspDirect.read(dump);
-        File keys = new File(new File(c.getFilesDir(), "keys"), "prod.keys");
+        if (!ShaderDiag.TITLE.equalsIgnoreCase(titleId) || !ShaderDiag.TITLE.equals(m.titleId) || m.version != 0 && m.version != 720896)
+            throw new IOException("This diagnostic supports GOD EATER 3 base and update 2.5.1 only.");
+        String sourceStamp = stamp(dump);
+        Map<String, ShaderDiag.Reference> refs = references(c, m.version);
+        File keys = dev.peanuts.PeanutsPrefs.keysFile(c);
         if (!keys.isFile()) throw new IOException("Add your keys first in Settings › Console, then build.");
         if (Native.keys(keys.getPath()) != 0) throw new IOException("The keys could not be loaded: " + Native.lastError());
         long h = Native.romfsOpen(NspDirect.toNativeSpec(m.romfsSpec()));
@@ -88,10 +147,13 @@ public final class ShaderDiagRun {
             Map<String, String> info = new LinkedHashMap<>();
             info.put("title_id", m.titleId);
             info.put("update_version", String.valueOf(m.version));
+            info.put("reference", "Probe + Manifest: 88855 PKH rows, 3018 BNSH slots; reuse only on exact PKH SHA-256 match");
             ShaderDiag.Result r = ShaderDiag.run(new NativeRom(h), info, new File(work, ZIP), (detail, done, total) -> {
                 int pct = total <= 0 ? 0 : (int) Math.min(100, done * 100 / total);
                 return progress == null || progress.test(pct, detail);
-            });
+            }, refs);
+            if (!sourceStamp.equals(stamp(dump))) throw new IOException("Game files changed during analysis. Run Prepare again.");
+            java.nio.file.Files.write(new File(work, ZIP + ".state").toPath(), sourceStamp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             return r;
         } finally {
             Native.romfsClose(h);
