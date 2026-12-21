@@ -85,6 +85,8 @@ int dm_account_save_dir(const void *uid, const char *base, char *out, size_t cap
 // PEANUTS: the save directory of the user the game starts with (DM_USER, else the first), as dm_account_save_dir names it: what the companion runtime reads as the
 // game's save (dm/peanuts/peanuts.c rt_start), which read the first user's whoever played
 int dm_account_start_save_dir(const char *base, char *out, size_t cap) { users(); return dm_account_save_dir(&g_users[g_def].uid, base, out, cap); }
+// PEANUTS: the Uid of the user the game starts with (DM_USER, else the first), 16 bytes into out; 1. hle_friends.c's play history key overload with no Uid
+int dm_account_start_uid(void *out) { users(); memcpy(out, &g_users[g_def].uid, sizeof(Uid)); return 1; }
 // How many users the console has (DM_USERS, else the one fixed user): hle_fs.c frees a save's mount name on Unmount only when there is more than one
 int dm_account_users(void) { users(); return g_nusers; }
 
@@ -241,6 +243,29 @@ static const uint8_t default_user_image[] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0xff, 0xd9,
 };
+static const char *user_image_why(const uint8_t *b, size_t n) {
+    for (size_t i = 2; i + 4 <= n;) {
+        if (b[i] != 0xff) return "not a readable JPEG";
+        uint8_t m = b[i + 1];
+        if (m == 0xff) { i++; continue; }                                   // fill byte
+        if (m == 0xd8 || m == 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }   // markers without a length
+        if (m == 0xd9 || m == 0xda) return "a JPEG with no frame header";  // EOI or SOS before any SOF
+        size_t len = ((size_t)b[i + 2] << 8) | b[i + 3];
+        if (len < 2 || i + 2 + len > n) return "not a readable JPEG";
+        if (m >= 0xc0 && m <= 0xcf && m != 0xc4 && m != 0xc8 && m != 0xcc) {   // a frame header (SOFn)
+            if (m != 0xc0) return m == 0xc2 ? "a progressive JPEG" : "a JPEG that is not baseline";
+            if (len < 8) return "not a readable JPEG";
+            const uint8_t *f = b + i + 4;
+            unsigned bits = f[0], h = (unsigned)(f[1] << 8 | f[2]), w = (unsigned)(f[3] << 8 | f[4]), comps = f[5];
+            if (bits != 8) return "a JPEG of more than 8 bits";
+            if (w != 256 || h != 256) return "a JPEG that is not 256 x 256";
+            if (comps != 1 && comps != 3) return "a JPEG with neither one nor three components";
+            return NULL;
+        }
+        i += 2 + len;
+    }
+    return "a JPEG with no frame header";
+}
 static Result copy_user_image(uint64_t *n, void *buf, uint64_t cap, const uint8_t *image, size_t size) {
     if (!buf || cap < size) return RES_FAIL;
     memcpy(buf, image, size);
@@ -262,6 +287,7 @@ HLE_FORCE_BIG("_ZN2nn7account16LoadProfileImageEPmPvmRKNS0_3UidE", "user profile
             size_t got = fread(b, 1, USER_IMAGE_MAX + 1, f);
             int valid = !ferror(f) && got >= 4 && got <= USER_IMAGE_MAX && b[0] == 0xff && b[1] == 0xd8 && b[got-2] == 0xff && b[got-1] == 0xd9;
             fclose(f);
+            if (valid) valid = user_image_why(b, got) == NULL;
             if (valid) {
                 Result result = copy_user_image(n, buf, sz, b, got);
                 free(b);

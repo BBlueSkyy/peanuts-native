@@ -90,27 +90,28 @@ int main(void) {
 #include <stdatomic.h>
 #include <pthread.h>
 typedef struct { uint8_t md[6][8],n,samples; } prec;
-typedef struct pf_job { struct pf_job *next; prec r; int ahead; } pf_job;
-static pf_job *g_pf_head,**g_pf_tail=&g_pf_head;
+typedef struct { prec p; uint64_t tex_u[5], tex_s[5]; } lrec;
+typedef struct pf_job { struct pf_job *next; lrec r; int ahead; } pf_job;
+static pf_job *g_pf_head,**g_pf_tail=&g_pf_head,*g_pf_hint;
 static int g_pf_ahead,enabled=1,threads=1;
 static pthread_mutex_t g_pf_mu=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_pf_cv=PTHREAD_COND_INITIALIZER;
 static _Atomic int g_pf_set;
 #define VKA_ENV(k,d) enabled
 static int as_threads(void) { return threads; }
-static uint64_t prec_hash(const prec *r) { uint64_t h; memcpy(&h,r->md,8); return h; }
+static uint64_t lrec_hash(const lrec *r) { uint64_t h; memcpy(&h,r->p.md,8); return h; }
 static void *pf_main(void *p) { return p; }
 static int create(pthread_t *th,const void *a,void *(*f)(void*),void *p) { (void)a;(void)f;(void)p;*th=0;return 0; }
 static int detach(pthread_t th) { (void)th;return 0; }
 #define pthread_create create
 #define pthread_detach detach
 ''' + src + r'''
-static void clear(void) { while(g_pf_head) { pf_job *j=g_pf_head;g_pf_head=j->next;free(j); } g_pf_tail=&g_pf_head;g_pf_ahead=0; }
+static void clear(void) { while(g_pf_head) { pf_job *j=g_pf_head;g_pf_head=j->next;free(j); } while(g_pf_hint) { pf_job *j=g_pf_hint;g_pf_hint=j->next;free(j); } g_pf_tail=&g_pf_head;g_pf_ahead=0; }
 int main(void) {
-    prec a={0},b={0},c={0}; a.md[0][0]=1;b.md[0][0]=2;c.md[0][0]=3;
+    lrec a={0},b={0},c={0}; a.p.md[0][0]=1;b.p.md[0][0]=2;c.p.md[0][0]=3;
     assert(pf_push(&a,1) && pf_push(&b,2) && pf_push(&c,2));
-    assert(g_pf_head->r.md[0][0]==2 && g_pf_head->next->r.md[0][0]==3);
-    assert(g_pf_head->next->next->r.md[0][0]==1 && atomic_load(&g_pf_set)==1);
+    assert(g_pf_hint->r.p.md[0][0]==2 && g_pf_hint->next->r.p.md[0][0]==3);
+    assert(!g_pf_hint->next->next && g_pf_head->r.p.md[0][0]==1 && atomic_load(&g_pf_set)==1);
     clear();
     for(int i=0;i<64;i++) assert(pf_push(&a,2));
     assert(!pf_push(&b,2) && g_pf_ahead==64);
