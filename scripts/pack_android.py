@@ -513,6 +513,22 @@ def dump_modules(g, exe):
     return have if 'main' in have else mods
 
 
+def require_base_update(g, folder, vers, ver):
+    """Enforce base/update data and return the exact selected build for module-ID validation."""
+    required = game.required_updates(g)
+    if not required: return
+    if pack_dump.is_direct(folder):
+        direct = pack_dump._direct_manifest(folder)
+        base_present = bool(direct.base and Path(direct.base).is_file())
+        update_data = direct.version == ver and bool(direct.update and Path(direct.update).is_file())
+    else:
+        base_present = (pack_dump.version_part(folder, vers, 0, 'exefs') / 'main.npdm').is_file()
+        update_data = (pack_dump.version_dir(folder, vers, ver) / 'romfs').is_dir()
+    if f'v{ver}' not in required or not base_present or not update_data:
+        raise Error(f'{g.id} requires the base game and exact update {" or ".join(required)}; another version cannot be packed')
+    return f'v{ver}'
+
+
 def optional_keys(g):
     """The keys of the profile's shader_map.tsv that only some of its registered builds have (shader_optional.tsv): a dump may lack them"""
     f = g.dir / 'shader_optional.tsv'
@@ -1525,17 +1541,7 @@ def main():
         if not a.program:
             ver = a.version if a.version is not None else max(vers, default=0)
             if ver and ver not in vers: raise Error(f'no updates/{ver} (have: {", ".join(map(str, sorted(vers))) or "none"})')
-        required = g.get('require_base_update', '')
-        if required:
-            if pack_dump.is_direct(folder):
-                direct = pack_dump._direct_manifest(folder)
-                base_present = bool(direct.base and Path(direct.base).is_file())
-                update_data = direct.version == ver and bool(direct.update and Path(direct.update).is_file())
-            else:
-                base_present = (pack_dump.version_part(folder, vers, 0, 'exefs') / 'main.npdm').is_file()
-                update_data = (pack_dump.version_dir(folder, vers, ver) / 'romfs').is_dir()
-            if required != f'v{ver}' or not base_present or not update_data:
-                raise Error(f'{g.id} requires the base game and exact update {required}; another version cannot be packed')
+        required = require_base_update(g, folder, vers, ver)
         for tid, p in sorted(dlc.items()):   # the add-on's content meta record: the game version it needs (pack_dump.dlc_required_version)
             if (need := pack_dump.dlc_required_version(p)) > ver:
                 print(f'[RED] DLC {tid:016X} needs game version {need} or later (its content meta record); this pack is version {ver}: the game may not use it', flush=True)

@@ -43,8 +43,16 @@ class OozWorker(uepak.OodleHost):
         except ValueError as e: raise ValueError(str(e).replace('the game\'s Oodle in the Mac host', 'the ooz worker (DM_OODLE_OOZ / DM_OODLE_OOZ_LIB; not the game\'s own decoder)')) from None   # PEANUTS: names the phone's library too
 
 
-def stamp(romfs):
+def stamp(romfs, *, source_identity=False):
     """The paks and containers under the RomFS with their sizes (the NSP script's ue_stamp)"""
+    if source_identity:
+        out = []
+        for dp, _, fs in ros.walk(romfs):
+            for f in fs:
+                if f.endswith(('.pak', '.utoc', '.ucas')):
+                    p = os.path.join(dp, f); st = ros.stat(p)
+                    out.append(f'{os.path.relpath(p, romfs)}\t{st.st_size}\t{st.st_mtime_ns}\n')
+        return f'root\t{os.path.abspath(romfs)}\n' + ''.join(sorted(out))
     out = []
     for dp, _, fs in ros.walk(romfs):
         for f in fs:
@@ -65,11 +73,11 @@ def rmtree(p):
         os.rmdir(p)
 
 
-def decode(romfs, main_nso, out):
+def decode(romfs, main_nso, out, *, allow_empty=False, source_identity=False):
     """<out> holds the decoded shader code archives of the RomFS's paks (made now, or kept from an earlier run with the same paks); → out"""
     import ooz_split
     ooz = ooz_split.argv()   # PEANUTS: the ooz worker in place of the game's own decoder (below)
-    st = stamp(romfs) + ('decoder\tooz\n' if ooz else '')   # PEANUTS: archives ooz decoded are reused only by a split that may take ooz's output (ooz_split.py)
+    st = stamp(romfs, source_identity=source_identity) + ('decoder\tooz\n' if ooz else '')   # PEANUTS: archives ooz decoded are reused only by a split that may take ooz's output (ooz_split.py)
     sf = os.path.join(out, 'stamp')
     if os.path.isfile(sf) and open(sf).read() == st:
         if ooz: ooz_split.mark()   # PEANUTS: their shaders count only once the split's tables are the profile's
@@ -98,7 +106,10 @@ def decode(romfs, main_nso, out):
             return lazy['h'](c, k)
         try: listing, n = uepak.job(romfs, main_nso, work, decode=dec, pak_decode=pak_decode)
         finally: dec = dec or lazy.get('h')
-        if not listing: raise ValueError(f'the RomFS has Unreal paks, but none under {romfs} holds a shader code archive')
+        if not listing:
+            if not allow_empty: raise ValueError(f'the RomFS has Unreal paks, but none under {romfs} holds a shader code archive')
+            rmtree(work)
+            return None
         print('ue: ' + '; '.join(f'{x["name"]} {x["shaders"]:,} shaders' + (f' ({x["compression"]})' if x.get('compression') else '') for x in listing)
               + (f'; decoding {n:,} with ' + (lib if ooz else f'the game\'s Oodle in {lib}') if n else ''), flush=True)
         if n:

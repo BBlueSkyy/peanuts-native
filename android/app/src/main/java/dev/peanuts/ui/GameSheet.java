@@ -16,6 +16,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import dev.nxnative.android.R;
+import dev.nxnative.android.DumpLayout;
 import dev.peanuts.PeanutsPrefs;
 import dev.peanuts.build.BuildHistory;
 import dev.peanuts.build.BuildPipeline;
@@ -745,7 +746,7 @@ public final class GameSheet {
         explain(up, () -> {
             if (probing != null) { show(start("update", "update", "Update", "Reading the update you picked: its version decides what the build makes, so Build waits "
                     + "for it.", probing.getName()), keys(yKey(), new String[] {"B", "Back"})); return; }
-            String text = (!title.requiredBaseUpdate.isEmpty() ? "The base game and exact update " + title.requiredBaseUpdate + " are required. DLC is optional."
+            String text = (!title.requiredBaseUpdate.isEmpty() ? "The base game and update " + DumpLayout.requiredUpdateChoices(title.requiredBaseUpdate) + " are required. DLC is optional."
                     : chosenUpdate == null ? (title.updates.isEmpty() ? "No update was found for this game. The base builds on its own." : "No update goes in, as you chose. Choose has the ones found.")
                     : updateGone ? chosenUpdate.file.getName() + " is no longer where the app found it. Pick it again."
                     : (newest != null && chosenUpdate.version == newest.version ? "The newest update found in your folders." : "The update you picked."))
@@ -1652,8 +1653,8 @@ public final class GameSheet {
     static String requiredUpdateProblem(LibraryScanner.Title t, LibraryScanner.Source update) {
         if (t.requiredBaseUpdate.isEmpty()) return null;
         long have = update != null ? update.version : LibraryScanner.baseVersion(t);
-        if (t.requiredBaseUpdate.equals("v" + have)) return null;
-        return "Requires the base game and update " + t.requiredBaseUpdate + ". Choose that update before building. DLC is optional.";
+        if (DumpLayout.acceptsRequiredUpdate(t.requiredBaseUpdate, have)) return null;
+        return "Requires the base game and update " + DumpLayout.requiredUpdateChoices(t.requiredBaseUpdate) + ". Choose one of these updates before building. DLC is optional.";
     }
 
     private static String versionText(long v) { return v == 0 ? "v0" : (v & 0xFFFF) == 0 ? "v" + (v >> 16) : "v" + v; }

@@ -5071,6 +5071,13 @@ def main_entries(found):
     An unregistered shader keeps the first occurrence, like the RomFS readers.
     """
     keys = uniq_keys(found)
+    # Kao's official tables retain the last copy in its UE archives. Check all
+    # copies above, then keep that same source policy without changing other games.
+    if GAME.get('ue_shader_duplicates', 'first') == 'last':
+        for where, st, ctl, code in found:
+            if where.startswith('/ue_shaders/'):
+                key = skey(ctl, code)
+                keys[key] = entry(where, st, ctl, code, key)
     path = GAME.table('shader_map.tsv')
     if not os.path.isfile(path): return keys
     registered = set()
@@ -5693,6 +5700,33 @@ def require_scan_source(files):
         red(f'complete scan requires installed RomFS source {marker}; a cache subset is not the game inventory')
 
 
+def ue_archive_names(folder):
+    return sorted(f for f in os.listdir(folder) if f.endswith('.ushaderbytecode') and not f.startswith('._')) if os.path.isdir(folder) else []
+
+
+def ue_archive_shaders(romfs, mainnso, ued, decode_to, label, *, allow_empty=False, source_identity=False):
+    """The decoded UE shader records for one RomFS and whether it provided shader archives."""
+    names = ue_archive_names(ued)
+    if not names:
+        v1 = uepak.v1_archives(romfs, mains=[mainnso])   # Unreal 4.20 archives use zlib and need no game decoder
+        if v1:
+            return [record for nm, b in v1 for record in ue_shaders(b, label + nm)], True
+        # IoStore can hold a library beside a pak containing only other assets.
+        try: needs_archives = uepak.unreal_paks(romfs, inline=False, mains=[mainnso]) or uepak.io_shader_tocs(romfs)
+        except ImportError as e: red(f'the RomFS has Unreal paks whose index is encrypted, and this Python has no AES to read it with ({e}): the Peanuts builder makes the module (peanuts-build, peanuts-docs/development/BUILDER.md); pack_android.py run by hand needs its folder in PYTHONPATH')
+        if needs_archives and decode_to:
+            import ue_ondevice
+            ued = ue_ondevice.decode(romfs, mainnso, decode_to, allow_empty=allow_empty, source_identity=source_identity)
+            if ued is None: return [], False
+            names = ue_archive_names(ued)
+        if needs_archives and not names:
+            red(f'the RomFS has Unreal shader archives, but there are no decoded shader code archives in {ued} (the NSP script writes them)')
+    found = []
+    for nm in names:
+        with open(os.path.join(ued, nm), 'rb') as f: found += ue_shaders(f.read(), label + nm)
+    return found, bool(names)
+
+
 def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
@@ -5715,6 +5749,8 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
     if len(romfs_v) != len(main_v): red(f'{len(romfs_v)} RomFS and {len(main_v)} main: they must pair one to one')
     os.environ['DM_SPLIT_MAINS'] = '\n'.join(main_v[::-1])   # PEANUTS: the newest main first, for the readers that need main in the pool's workers (ea_main_image)
     files, results, common, dumps, nros = [], [], None, [], []
+    ue_decode = os.environ.get('DM_UE_DECODE')
+    ue_addons = GAME.get('ue_dlc_shaders', 'off') == 'on'
     ue_archived = False   # PEANUTS: the decoded shader code archives were taken (scan_jobs: ue_archived_files)
     for i, (romfs, mainnso) in enumerate(zip(romfs_v, main_v)):
         tag = os.path.basename(os.path.dirname(os.path.abspath(romfs))) if i else ''
@@ -5748,32 +5784,21 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         # Shaders the host saved because the map did not have them (DM_NVN_SHDUMP, nvn_dumps): <version dir>/nvn_shdump, or DM_NVN_SHDUMP_DIR. Taken last, after every
         # file (below): a saved copy has only the control bytes the host keeps, so a shader a file also holds takes the file's copy
         dumps += nvn_dumps(os.environ.get('DM_NVN_SHDUMP_DIR') or os.path.join(os.path.dirname(os.path.abspath(romfs)), 'nvn_shdump'))
-        # Unreal Engine shader code archives decoded on the Mac (uepak.py): <version dir>/ue_shaders, or DM_UE_SHADERS; needed when the RomFS has Unreal paks
+        # Preserve the main archive policy; Kao opts into source-identified add-on caches.
         ued = os.environ.get('DM_UE_SHADERS') or os.path.join(os.path.dirname(os.path.abspath(romfs)), 'ue_shaders')
-        names = sorted(f for f in os.listdir(ued) if f.endswith('.ushaderbytecode') and not f.startswith('._')) if os.path.isdir(ued) else []   # PEANUTS(upstream-candidate): AppleDouble metadata, not decoded shader archives
-        v1_names = []
-        if not names:   # PEANUTS: version 1 archives (UE 4.20, Spyro Reignited Trilogy), zlib-compressed: decoded here, on the PC and on the phone alike (uepak.v1_archives)
-            v1 = uepak.v1_archives(romfs, mains=[mainnso])
-            for nm, b in v1: found += ue_shaders(b, f'/ue_shaders/{nm}')
-            names = v1_names = [nm for nm, _ in v1]
-        if not names:
-            # PEANUTS: test for the archive itself. IoStore can hold a library beside a pak containing only other assets.
-            try: needs_archives = uepak.unreal_paks(romfs, inline=False, mains=[mainnso]) or uepak.io_shader_tocs(romfs)
-            except ImportError as e: red(f'the RomFS has Unreal paks whose index is encrypted, and this Python has no AES to read it with ({e}): the Peanuts builder makes the module (peanuts-build, peanuts-docs/development/BUILDER.md); pack_android.py run by hand needs its folder in PYTHONPATH')
-            if needs_archives and os.environ.get('DM_UE_DECODE'):
-                import ue_ondevice
-                ued = ue_ondevice.decode(romfs, mainnso, os.environ['DM_UE_DECODE'])
-                names = sorted(f for f in os.listdir(ued) if f.endswith('.ushaderbytecode') and not f.startswith('._'))
-            if needs_archives and not names:
-                red(f'the RomFS has Unreal shader archives, but there are no decoded shader code archives in {ued} (the NSP script writes them)')
-        for nm in names:
-            if nm not in v1_names: found += ue_shaders(open(os.path.join(ued, nm), 'rb').read(), f'/ue_shaders/{nm}')   # PEANUTS: v1_names were taken above
-        ue_archived = ue_archived or bool(names)   # PEANUTS
+        shaders, has_archives = ue_archive_shaders(romfs, mainnso, ued, ue_decode, '/ue_shaders/', source_identity=ue_addons)
+        found += shaders
+        ue_archived = ue_archived or has_archives
         results.append(('main', main_entries(found), var_pairs(found), {}))
-    for given, romfs in zip(dlc_n, dlc_v):
+    for i, (given, romfs) in enumerate(zip(dlc_n, dlc_v)):
         name = os.path.basename(os.path.normpath(romfs))
         tag = 'aoc/' + (given or (name.removesuffix('.img') if is_image(romfs) else name))
-        files += sorted(((os.path.join(dp, f), tag + '/' + posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])   # by the '/' path: the same order on every system
+        addon_files = sorted(((os.path.join(dp, f), tag + '/' + posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])
+        files += addon_files
+        if ue_addons and ue_decode and any(p.endswith(('.pak', '.utoc')) for p, _ in addon_files):
+            decode_to = os.path.join(ue_decode, 'addons', str(i))
+            found, _ = ue_archive_shaders(romfs, main_v[-1], '', decode_to, f'/ue_shaders/{tag}/', allow_empty=True, source_identity=True)
+            if found: results.append((tag, last_entries(found), var_pairs(found), {}))
     bioshock_known = bioshock_source_inventory(GAME.id, [build_id(m) for m in main_v], bool(dlc_v)) if GAME.id == '0100AD10102B2000' else False
     if bioshock_known:
         selected = bioshock_shader_sources(files)
@@ -5853,6 +5878,7 @@ def build_id(path):
     with open(path, 'rb') as f: h = f.read(0x60)
     return h[0x40:0x50].hex() if len(h) >= 0x60 and h[:4] == b'NSO0' else None
 
+AOC_SOURCES = ('/aoc/', '/ue_shaders/aoc/')
 NOT_ROMFS = ('/glslc_capture/', '/ue_shaders/', '/nvn_shdump')   # map sources that are no RomFS file (main's have no leading '/'): main() reads them on every run
 
 # PEANUTS begin: the source prefixes of a multi-version profile name versions of the dump, not its folders.
@@ -6154,7 +6180,7 @@ def tables_from_results(results, scanned, payloads=None):
                 if old[4][0] != v[4][0]: red(f'key {key} is the same but the control section or code area differs ({v[0]} / {old[0]})')
                 if '#forge-single' in v[0] and '#forge-single' not in old[0]:
                     keys[key] = old = (old[0] + '#forge-single', *old[1:]) # PEANUTS: also across archive jobs
-                if old[0].startswith('/aoc/') and not v[0].startswith('/aoc/'): per_src[group(old[0])] -= 1; keys[key] = v; per_src[group(v[0])] += 1
+                if old[0].startswith(AOC_SOURCES) and not v[0].startswith(AOC_SOURCES): per_src[group(old[0])] -= 1; keys[key] = v; per_src[group(v[0])] += 1
                 continue
             keys[key] = v; per_src[group(v[0])] += 1
     del results

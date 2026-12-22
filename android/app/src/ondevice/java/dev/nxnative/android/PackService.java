@@ -785,7 +785,7 @@ public final class PackService extends Service {
             }
             Profile policy = Profile.of(j.titleId());
             if (policy != null && !policy.requiredBaseUpdate.isEmpty()) {
-                DumpCheck.Result required = DumpCheck.check(j.dump(), false, false);
+                DumpCheck.Result required = DumpCheck.check(j.dump(), false, false, j.version());
                 if (!required.ok() || required.version != j.version()) {
                     j.fail(new PrepareText.Failure(required.error != null ? required.error : "Prepare again with the required base game and update.",
                             required.detail, PrepareText.FIX_RETRY));
@@ -1274,7 +1274,7 @@ public final class PackService extends Service {
         if (s.equals("identify")) {
             File nxKeys = dev.peanuts.PeanutsPrefs.keysFile(this);   // PEANUTS: direct NSP RomfsCheck needs prod.keys path
             if (nxKeys.isFile()) dev.peanuts.build.NspDirect.setKeysPath(nxKeys.getPath());   // PEANUTS
-            DumpCheck.Result r = j.program() > 0 ? DumpCheck.checkProgram(j.dump(), j.program(), false) : DumpCheck.check(j.dump(), false, j.tryAnyway());   // PEANUTS: program n
+            DumpCheck.Result r = j.program() > 0 ? DumpCheck.checkProgram(j.dump(), j.program(), false) : DumpCheck.check(j.dump(), false, j.tryAnyway(), j.version());   // PEANUTS: program n
             if (!r.ok()) {
                 failure = new PrepareText.Failure(r.error, r.detail, r.otherBuild ? PrepareText.FIX_ANYWAY : PrepareText.FIX_RETRY);
                 return r.error;

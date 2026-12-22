@@ -26,7 +26,7 @@ final class Profile {
     boolean fullScan() { return !fullScanConfig.isEmpty(); }
     boolean dynamicShaders() { return fullScan() || shaderPartial; }
     boolean shaderPartial; // shipped keys are a minimum sample, not the full scan
-    String requiredBaseUpdate = ""; // exact package version; consent never relaxes this requirement
+    String requiredBaseUpdate = ""; // space-separated exact updates; consent never relaxes this requirement
     String delta = "";   // the shader delta manifest's "from" rows: "version=shaders to translate", ',' between them (ShaderLibs.toTranslate)
     String stamp = "";   // its "stamp" rows: "version:old SHA-256:new SHA-256", ';' between them (ShaderLibs.restamp)
     String resolution = "";   // what Game resolution sets (build.gradle resolutionOf): "window" (window_fn rows), "scale:<choice>=<scale>/<console|handheld>,…" or "" (nothing: not offered)

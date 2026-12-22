@@ -137,12 +137,22 @@ def scene_args(g):
     return out
 
 
+def required_updates(g):
+    """Exact update builds that require both base and update data; absent means no extra policy."""
+    rows = g.values('require_base_update')
+    if not rows: return []
+    versions = g.words('require_base_update')
+    if (len(rows) != 1 or not versions or len(versions) != len(set(versions))
+            or any(not re.fullmatch(r'v[1-9][0-9]*', v) for v in versions)
+            or set(g.builds()) != set(versions) or g.get('package') not in versions):
+        sys.exit(f'{g.id}: require_base_update must list each exact update build once, including package: {g.get("require_base_update")}')
+    return versions
+
+
 def header(g):
     """the host's game_profile.h: the profile constants the host uses, as macros"""
     q = lambda s: '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
-    required = g.get('require_base_update', '')
-    if required and (len(g.values('require_base_update')) != 1 or not re.fullmatch(r'v[1-9][0-9]*', required) or set(g.builds()) != {required} or g.get('package') != required):
-        sys.exit(f'{g.id}: require_base_update requires exactly one build, matching package: {required}')
+    required_updates(g)
     protect = g.values('pso_protect_outputs')
     ppo = g.get('pso_protect_outputs', 'off')
     if protect and (len(protect) != 1 or protect[0] not in (['on'], ['off'])):
