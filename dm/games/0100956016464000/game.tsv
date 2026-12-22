@@ -1,4 +1,4 @@
-# Android profile for Kao the Kangaroo 1.5 (v327680)
+# Android profile for Kao the Kangaroo 1.3 / 1.5 (v196608 / v327680)
 # Unreal Engine, Nintendo SDK 12.3.11, NVN
 
 # ---- Identity ----
@@ -9,10 +9,11 @@ program_id	0100956016464000
 name	Kao the Kangaroo
 
 # ---- Versions ----
+build	v196608	1.3	main=f5b7b4175e432e46f25ccd6c2b8bcb37	subsdk0=cb21178ea9cc4990e78d0dcf1881f1eb	sdk=8ccebca02b2d89f3250b33e19a8ea803
 build	v327680	1.5	main=f9c83728910e28a43c998e09a427f858	subsdk0=cb21178ea9cc4990e78d0dcf1881f1eb	sdk=8ccebca02b2d89f3250b33e19a8ea803
-require_base_update	v327680
+require_base_update	v196608 v327680
 package	v327680
-shader_versions	v327680
+shader_versions	v196608 v327680
 
 # ---- Files ----
 # every module main imports from
@@ -34,9 +35,11 @@ baseline	3
 # ---- Shader split ----
 # Fork opt-in: decode supplied Unreal DLC libraries with source-identified caches.
 ue_dlc_shaders	on
+# Match the official UE archive inventory when one key appears in both libraries.
+ue_shader_duplicates	last
 # the decoded shader code archives: the engine's global shaders and the game's material shaders
 shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
-shader_note	Kao the Kangaroo 1.5 Unreal NVN shaders
+shader_note	Kao the Kangaroo 1.3 and 1.5 Unreal NVN shaders
 
 # See README.md for the menu background with asynchronous pipelines.
 recommend	any	pso_async=off

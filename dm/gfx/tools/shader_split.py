@@ -5071,6 +5071,13 @@ def main_entries(found):
     An unregistered shader keeps the first occurrence, like the RomFS readers.
     """
     keys = uniq_keys(found)
+    # Kao's official tables retain the last copy in its UE archives. Check all
+    # copies above, then keep that same source policy without changing other games.
+    if GAME.get('ue_shader_duplicates', 'first') == 'last':
+        for where, st, ctl, code in found:
+            if where.startswith('/ue_shaders/'):
+                key = skey(ctl, code)
+                keys[key] = entry(where, st, ctl, code, key)
     path = GAME.table('shader_map.tsv')
     if not os.path.isfile(path): return keys
     registered = set()
