@@ -32,7 +32,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.2.2 includes 208 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.2.2 includes 209 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -197,6 +197,7 @@ Peanuts Native 0.2.2 includes 208 games. The Companion column shows whether a ga
 | SHIN MEGAMI TENSEI V: Vengeance | `010069C01AB82000` | 1.0.3 | No |  |
 | SONIC X SHADOW GENERATIONS | `01005EA01C0FC000` | 1.1.0 | No |  |
 | SPY×ANYA: Operation Memories | `010089B01AB44000` | 1.0.1 | No | <a href="https://github.com/nomnomab"><img src="https://img.shields.io/badge/nomnomab-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="nomnomab"></a> |
+| Spyro Reignited Trilogy | `010077B00E046000` | 1.01 | No | <a href="https://github.com/BBlueSkyy"><img src="https://img.shields.io/badge/BBlueSkyy-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="BBlueSkyy"></a> |
 | Star Ocean The Second Story R | `010065301A2E0000` | 1.1.0 | Yes |  |
 | STEINS;GATE RE:BOOT | `01008BC024FDE000` | 1.0.3, 1.0.4 | No | <a href="https://github.com/skyhong2002"><img src="https://img.shields.io/badge/skyhong2002-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="skyhong2002"></a> |
 | Steven Universe: Save the Light | `010008C00B2F2000` | 1.0.2 | No | <a href="https://github.com/JosiahHumphrey"><img src="https://img.shields.io/badge/JosiahHumphrey-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="JosiahHumphrey"></a> |
@@ -1123,7 +1124,7 @@ Everyone who brought code, games and tools to Peanuts Native, with what they mad
 
 [github.com/BBlueSkyy](https://github.com/BBlueSkyy)
 
-- **Brought to Peanuts Native:** Assassin's Creed: The Rebel Collection, BioShock Remastered, Bulletstorm: Duke of Switch Edition, Burnout Paradise Remastered, Constance, Dragon Ball Xenoverse 2, Milk inside a bag of milk and Milk outside a bag of milk, Oceanhorn 2: Knights of the Lost Realm, Outlast 2, Red Dead Redemption, Stranded Deep, Team Sonic Racing, The King of Fighters XIII Global Match
+- **Brought to Peanuts Native:** Assassin's Creed: The Rebel Collection, BioShock Remastered, Bulletstorm: Duke of Switch Edition, Burnout Paradise Remastered, Constance, Dragon Ball Xenoverse 2, Milk inside a bag of milk and Milk outside a bag of milk, Oceanhorn 2: Knights of the Lost Realm, Outlast 2, Red Dead Redemption, Spyro Reignited Trilogy, Stranded Deep, Team Sonic Racing, The King of Fighters XIII Global Match
 
 </details>
 

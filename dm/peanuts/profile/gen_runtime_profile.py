@@ -63,6 +63,7 @@ SCALAR = {
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
     'PSO_PROTECT_OUTPUTS': ('pso_protect_outputs', 'int'),   # vka_draw.c producer_on (profile opt-in)
     'SB_UNBOUNDED_OFF': ('sb_unbounded_off', 'int'),   # vka_draw.c: sb_unbounded off selects declared buffer sizes
+    'MOVIE_EOS_LAST_TIME': ('movie_eos_last_time', 'int'),   # hle_movie.c md_out_pts (Spyro opt-in)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (hle_nvn.c nvn_api)
@@ -109,6 +110,7 @@ LAYOUT = [
     ('pool_giveback_async', 'u32'),
     ('pso_protect_outputs', 'u32'),
     ('sb_unbounded_off', 'u32'),
+    ('movie_eos_last_time', 'u32'),
 ]
 
 
@@ -431,6 +433,7 @@ FIELD_NOTES = {
     'depth_mode': 'PEANUTS: game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch\'s shader parts)',
     'mem_fileback': 'game.tsv mem_fileback on (vka_mem.c fb_kinds)',
     'pool_giveback_async': 'game.tsv pool_giveback async (vka_mem.c giveback_async)',
+    'movie_eos_last_time': 'game.tsv movie_eos_last_time (hle_movie.c md_out_pts)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
 INT_CAST = {'MOVIE_NV12_COLORSPACE', 'IKB_APPEAR_DELAY', 'DEPTH_MODE'}

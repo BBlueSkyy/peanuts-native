@@ -374,3 +374,7 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Cause:** Empty video EOS reused an input packet time instead of the decoder's last valid output time, which can poison the next player's offset.
 - **Fix:** Retain each valid picture timestamp, including reordered drain output, and use it for empty video EOS. Flush retains codec time, closing resets it, and audio keeps its existing protocol. The Linux ASan/UBSan regression uses synthetic decoded pictures and the production queue/worker; its POSIX platform guard affects test compilation only.
 - **Found on:** The fork's Bulletstorm movie fix (db5efe04), independently of its UE3 reader, game profile and selectable framerate.
+
+### Spyro Reignited Trilogy: video end-of-stream timestamp
+
+For the Switch 1 update 1.01, the game ends its logo movie with an empty EOS packet at time zero. The movie player compares timestamps and otherwise leaves the title movie black. The `movie_eos_last_time on` profile option keeps the last decoded picture's time for empty EOS outputs, when the packet's timestamp is not newer. The fork's existing global `video_pts` fallback remains unchanged for other games. Adapted from [upstream PR #1311](https://github.com/igawa6/peanuts-native/pull/1311); profile from [PR #1312](https://github.com/igawa6/peanuts-native/pull/1312).

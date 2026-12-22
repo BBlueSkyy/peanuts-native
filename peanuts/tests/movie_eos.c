@@ -179,7 +179,20 @@ static void vpx_video(int type) {
     int i = take(&d, 4567, 1, 0); assert(d.out[i].frm[0] >= 80 && d.out[i].frm[0] <= 83);
     release(&d, i); send(&d, 0, 0, 4); release(&d, take(&d, 4567, 0, 4)); finish(&d);
 }
+static void pts_policy(void) {
+    mdec_t d = {.type = MD_TYPE_AVC};
+    assert(md_out_pts(&d, 0, 0) == 0); // EOS before a picture
+    assert(md_out_pts(&d, 1, 3280) == 3280);
+    assert(md_out_pts(&d, 0, 0) == (DM_GAME_MOVIE_EOS_LAST_TIME ? 3280 : 0));
+    assert(md_out_pts(&d, 0, 5000) == 5000); // later timestamps stay intact
+    assert(md_out_pts(&d, 1, 6540) == 6540); // ahead-of-packet picture
+    assert(md_out_pts(&d, 0, 0) == (DM_GAME_MOVIE_EOS_LAST_TIME ? 6540 : 0));
+    d.type = MD_TYPE_AAC;
+    assert(md_out_pts(&d, 0, 0) == 0); // audio never takes the video policy
+}
+
 int main(void) {
+    pts_policy();
     G.data = data; G.cap = capacity; G.set_range = range;
     for (int slots = 1; slots <= 16; slots *= 2)
         for (int delayed = 0; delayed <= 1; delayed++)

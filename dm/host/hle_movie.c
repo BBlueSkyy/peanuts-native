@@ -89,8 +89,11 @@ typedef struct {
     maac *aac;   // AMediaCodec (android/aac_android.c), opened at the first packet as on the Mac
     uint64_t dec_n, dec_ns, dec_max;            // decode timing (on the host thread, per packet)
     unsigned long avc_ahead;                     // PEANUTS(upstream-candidate): H.264 pictures handed out with no packet waiting (md_pump)
+    int64_t pic_pts; int pic_seen;  // Spyro: last queued video picture timestamp, reset per movie flush
     unsigned long ncall[24];
 } mdec_t;
+
+static int64_t md_out_pts(mdec_t *d, int pic, int64_t pts);
 
 static struct {
     void (*signal)(void *ev);
@@ -533,7 +536,7 @@ static void md_pump(mdec_t *d) {
             dm_host_mutex_lock(&d->mu);
             // PEANUTS(upstream-candidate): NvMMLite's empty EOS copies its last valid output timestamp (SDK 6.4.2), after every reordered picture has left.
             if (got && d->jpts_out >= 0) d->video_pts = d->jpts_out;
-            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->video_pts; d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
+            d->out[s].pic = got; d->out[s].pts = md_out_pts(d, got, got ? d->jpts_out : d->video_pts); d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
             if (!got) d->avc_drain = 0;
             pthread_mutex_unlock(&d->mu);
             md_pump_ev(d, 1); // PEANUTS: nxnative 75c1a8cf (video decoder on its own thread)
@@ -551,7 +554,7 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 0; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            if (got) { d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; }
+            if (got) { d->out[s].pic = 1; d->out[s].pts = md_out_pts(d, 1, d->jpts_out); d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; }
             else d->out[s].used = 0;
             pthread_mutex_unlock(&d->mu);
             if (got) { md_pump_ev(d, 1); continue; }
@@ -583,7 +586,7 @@ static void md_pump(mdec_t *d) {
             if (got && pts >= 0) d->video_pts = pts;
             if (!got) pts = d->video_pts;
         }
-        if (ready) { d->out[slot].pic = got; d->out[slot].pts = pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
+        if (ready) { d->out[slot].pic = got; d->out[slot].pts = md_out_pts(d, got, pts); d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
         else d->out[slot].used = 0;
         if (more) d->avc_drain = 1; // PEANUTS(upstream-candidate): EOS time follows decoded output, not the input packet
         int ineos = d->in_eos;
@@ -720,6 +723,16 @@ HLE_FORCE("_ZN5movie7Decoder5StartEv", "movie decoder start: all inputs empty, n
     md_defer(d, 0);
     return 0;
 }
+// PR igawa6/peanuts-native#1311, adapted for the fork's existing video_pts fallback.
+// A video EOS without a picture may carry time zero after a nonzero last picture.
+// For opt-in games only, keep the last picture's PTS when the EOS packet's PTS is
+// not later. The general decoder fallback and all other profiles remain unchanged.
+// Called while d->mu is held. The ahead-of-packet path also records each picture.
+static int64_t md_out_pts(mdec_t *d, int pic, int64_t pts) {
+    if (MD_AUDIO(d) || !DM_GAME_MOVIE_EOS_LAST_TIME) return pts;
+    if (pic) { d->pic_pts = pts; d->pic_seen = 1; return pts; }
+    return d->pic_seen && pts <= d->pic_pts ? d->pic_pts : pts;
+}
 // clear the queues and slots; with close, the libvpx decoder is closed too (rebuilt at the next packet)
 static void md_reset(mdec_t *d, int close) {
     dm_host_lock(&d->dmu);   // wait for the packet being decoded
@@ -730,7 +743,7 @@ static void md_reset(mdec_t *d, int close) {
     // control thread flushes to loop an activity preview, and sends them after the flush (SendInputBufferForDecode claims them back). Those are withheld for a while (h_movie_AcqIn)
     uint64_t now = now_ns();
     for (int i = 0; i < MD_NIN; i++) { d->infree[i] = i; d->instale[i] = d->inown[i] ? now : 0; d->inown[i] = 0; }
-    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
+    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0; d->pic_seen = 0;
     if (close) d->video_pts = 0; // PEANUTS(upstream-candidate): a new codec starts at zero; Flush keeps the codec's last valid output time
     // a flush keeps each slot's last picture: the same game reads an output it acquired before the flush right after it (a black frame in the loop otherwise)
     for (int i = 0; i < MD_NOUT; i++) { d->out[i].used = 0; d->out[i].cli = 0; d->out[i].rnd = 0; if (close) d->out[i].pic = 0; }
