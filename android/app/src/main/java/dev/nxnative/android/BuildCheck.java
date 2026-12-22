@@ -184,7 +184,7 @@ final class BuildCheck {
     static Result build(Pack p, File game) {
         Profile policy = Profile.of(p.titleId);
         if (policy != null && !policy.requiredBaseUpdate.isEmpty()) {
-            DumpLayout.Found required = DumpLayout.find(game, false);
+            DumpLayout.Found required = DumpLayout.find(game, false, parse(p.version));
             if (required.error != null || !p.version.equals(String.valueOf(required.version)))
                 return new Result(Kind.UNSUPPORTED, required.error != null ? required.error
                         : "Prepare again with the required base game and update.", "Required: " + policy.requiredBaseUpdate);

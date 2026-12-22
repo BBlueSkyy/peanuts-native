@@ -102,7 +102,7 @@ jobs:
           python3 dm/peanuts/profile/gen_runtime_profile.py c-regions --check
           python3 dm/peanuts/profile/gen_runtime_profile.py check-all
           sh peanuts/scripts/check-profiles.sh 0100956016464000
-          python3 -m unittest dm.tools.tests.test_kao_profile dm.tools.tests.test_split_path_list
+          python3 -m unittest dm.tools.tests.test_kao_profile dm.tools.tests.test_split_path_list dm.tools.tests.test_required_update
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Cache native packer

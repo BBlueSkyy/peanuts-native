@@ -17,6 +17,29 @@ import java.util.Map;
 public final class DumpLayout {   // PEANUTS: the library previews the same snapshot as Prepare.
     private DumpLayout() {}
 
+    /** Exact update alternatives from the profile. Malformed policies never relax the requirement. */
+    private static List<Long> requiredUpdates(String policy) {
+        List<Long> out = new ArrayList<>();
+        for (String token : policy.trim().split("\\s+")) {
+            if (!token.matches("v[1-9][0-9]*")) throw new IllegalArgumentException("Invalid required update");
+            long version = Long.parseLong(token.substring(1));
+            if (out.contains(version)) throw new IllegalArgumentException("Duplicate required update");
+            out.add(version);
+        }
+        return out;
+    }
+
+    /** The Build page and dump reader apply the same exact-version membership rule. */
+    public static boolean acceptsRequiredUpdate(String policy, long version) {
+        if (policy == null || policy.isEmpty()) return true;
+        try { return requiredUpdates(policy).contains(version); }
+        catch (IllegalArgumentException e) { return false; }
+    }
+
+    public static String requiredUpdateChoices(String policy) {
+        return policy.trim().replaceAll("\\s+", " or ");
+    }
+
     /** The versions a dump holds (each with its own exefs/main), lowest first; the base is version 0. A one-version folder (exefs/ at its top) has none: it needs a pack made elsewhere */
     static List<Long> versions(File dump) {
         List<Long> out = new ArrayList<>();
@@ -352,12 +375,17 @@ public final class DumpLayout {   // PEANUTS: the library previews the same snap
      * host's fixed addresses check the build ID), and the shaders are found by key
      */
     static Found find(File dump, boolean anyBuild) {
+        return find(dump, anyBuild, -1);
+    }
+
+    /** A resumed job or Play keeps its selected mandatory update even if a newer allowed one is installed. */
+    static Found find(File dump, boolean anyBuild, long selectedVersion) {
         Found f = new Found();
-        f.error = find(f, dump, anyBuild);
+        f.error = find(f, dump, anyBuild, selectedVersion);
         return f;
     }
 
-    private static String find(Found f, File dump, boolean anyBuild) {
+    private static String find(Found f, File dump, boolean anyBuild, long selectedVersion) {
         String fn = dump.getName();
         boolean nup = Nup.isNup(dump);
         if (Nup.wrongCase(dump)) {   // PEANUTS: build text in the player's words (0.1.8)
@@ -408,13 +436,17 @@ public final class DumpLayout {   // PEANUTS: the library previews the same snap
         long required = -1;
         if (!prof.requiredBaseUpdate.isEmpty()) {
             f.strictBuild = true;
-            if (!prof.requiredBaseUpdate.matches("v[1-9][0-9]*")) return "The required update policy is invalid. Update this app.";
-            try { required = Long.parseLong(prof.requiredBaseUpdate.substring(1)); }
-            catch (RuntimeException e) { return "The required update policy is invalid. Update this app."; }
-            if (!have.contains(required) || !Direct.is(dump) && (!have.contains(0L)
+            List<Long> allowed;
+            try {
+                allowed = requiredUpdates(prof.requiredBaseUpdate);
+                if (!builds.keySet().equals(new java.util.HashSet<>(allowed))) throw new IllegalArgumentException("Unregistered required update");
+            } catch (IllegalArgumentException e) { return "The required update policy is invalid. Update this app."; }
+            if (selectedVersion >= 0) required = selectedVersion;
+            else for (int i = have.size() - 1; i >= 0; i--) if (allowed.contains(have.get(i))) { required = have.get(i); break; }
+            if (!allowed.contains(required) || !have.contains(required) || !Direct.is(dump) && (!have.contains(0L)
                     || !exists(dump, 0, "exefs/main.npdm")))
-                return "This game requires the base game and update " + prof.display(required)
-                        + " (" + prof.requiredBaseUpdate + "). Build anyway cannot skip this requirement.";
+                return "This game requires the base game and update " + requiredUpdateChoices(prof.requiredBaseUpdate)
+                        + ". Build anyway cannot skip this requirement.";
             if (!ownsRomfs(dump, required)) return "The required update's effective game data is missing. Import the base game and required update together again.";
             try {
                 if (!Direct.is(dump) && !npdmTitle(dump, 0).equals(f.titleId)) return "The base game belongs to another title.";
@@ -425,6 +457,7 @@ public final class DumpLayout {   // PEANUTS: the library previews the same snap
             long v = have.get(i);
             if (required >= 0 && v != required) continue;
             for (Map.Entry<Long, Map<String, String>> row : builds.entrySet()) {
+                if (required >= 0 && row.getKey() != v) continue;
                 Map<String, String> ids = ids(dump, v, row.getValue());
                 if (ids != null) { f.version = v; f.build = row.getKey(); f.buildIds.putAll(ids); break; }
             }
