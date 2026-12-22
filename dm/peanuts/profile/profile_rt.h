@@ -111,6 +111,7 @@ typedef struct {
     uint32_t pool_giveback_async;   // game.tsv pool_giveback async (vka_mem.c giveback_async)
     uint32_t pso_protect_outputs;
     uint32_t sb_unbounded_off;
+    uint32_t movie_eos_last_time;   // game.tsv movie_eos_last_time (hle_movie.c md_out_pts)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 
