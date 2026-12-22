@@ -72,4 +72,14 @@ The survey's Unreal preset (64 GB alias region). `main` imports `AllocateAddress
 
 ## Fork-specific Android 12 validation
 
-The fork's Draft PR #33 includes the native Android 12 Experimental build lane. It packages the update 1.01 profile and all generated shader tables, uses the existing permanent signing secret and a separate `peanutsexperimental` application ID, and verifies the profile inside the signed APK. Gameplay on Moto G100 / Adreno 650 is still unverified; the reported AYN Thor performance must not be treated as an Android 12 device result.
+The fork's Draft PR #33 includes the native Android 12 Experimental build lane. It packages the update 1.01 profile and all generated shader tables, uses the existing permanent signing secret and a separate `peanutsexperimental` application ID, and verifies the profile inside the signed APK. Before integrating main 0.2.2, the owner reports working gameplay on Moto G100 / Android 12 / Adreno 650 with Turnip 26.3.0 at approximately 30 FPS, no perceptible graphics problems, working opening videos and working virtual controls. No session duration or system-driver result is inferred. The integration with main 0.2.2 still requires another device check.
+
+
+### Main 0.2.2 integration
+
+PR #33 integrates main `99479f4e88b3dacc2f56fbfd75e333fa4b65d04a`, including PR #32's exact `v0.2.2-1` snapshot. The only textual conflict was in the APK workflow: retain both sets of branch conditions, use version 0.2.2, retain the Spyro title in the build's game list, the separate `peanutsexperimental` identity and the permanent signer verification. Source files for the profile, shader tables, update 1.01 / v65536, build-gated FPSLocker rows and default 30 FPS remain unchanged.
+
+The fork's existing UE4 v1 archive reader and guarded jump-table recognizer remain shared implementations. Main 0.2.2 adds the SDK 11 movie constructor; Spyro retains its separate opt-in `movie_eos_last_time` policy, including ahead-of-packet frames and flush reset. Neither replaces nor duplicates the generic `video_pts` fallback. Asynchronous Vulkan, original touch controls, saves and the main's other game profiles remain intact. No extraction, real shader translation or new on-device diagnostic is repeated.
+
+
+Integration checks: runtime generator c-regions agree; all 298 profiles have known macros. Compiled runtime/constant profiles agree field for field for Spyro and the main's Sonic, ARK, GRID, Samurai Jack and Gas Guzzlers profiles, with `movie_eos_last_time` enabled only for Spyro. The production decoder regression runs with both the default profile and Spyro under ASan/UBSan, including direct EOS-time/ahead-frame/audio policy assertions; all eight focused movie, FPSLocker-parser and original-control/Android identity tests pass. The workflow's real build-command selection is exercised with a non-building Gradle stand-in: main retains its consolidated ID/catalog, Spyro selects the Experimental ID, includes its title and uses version 0.2.2/API 31. Native Android compilation and the one requested Actions trigger are recorded in the PR when published.
