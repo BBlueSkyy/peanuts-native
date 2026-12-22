@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support, feat/darksiders-warmastered-support]
+    branches: [main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support, feat/darksiders-warmastered-support, feat/spyro-reignited-trilogy-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -10,6 +10,10 @@ on:
     inputs:
       darksiders_experimental:
         description: 'Build isolated Darksiders candidate with audited base v0 shaders'
+        type: boolean
+        default: false
+      spyro_experimental:
+        description: 'Build Spyro 1.01 as Android 12 Experimental, without changing consolidated APK'
         type: boolean
         default: false
 
@@ -78,6 +82,15 @@ jobs:
         run: |
           python3 -m unittest dm.tools.tests.test_darksiders_profile dm.tools.tests.test_kpkl_main
           sh peanuts/scripts/check-profiles.sh 0100E1400BA96000
+      - name: Validate Spyro profile before building
+        if: inputs.spyro_experimental == true || github.ref == 'refs/heads/feat/spyro-reignited-trilogy-support'
+        run: |
+          python3 dm/peanuts/profile/gen_runtime_profile.py c-regions --check
+          python3 dm/peanuts/profile/gen_runtime_profile.py check-all
+          sh peanuts/scripts/check-profiles.sh 010077B00E046000
+          grep -q '^movie_eos_last_time[[:space:]]\+on$' dm/games/010077B00E046000/game.tsv
+          grep -q '^build[[:space:]]\+v65536[[:space:]]\+1[.]01' dm/games/010077B00E046000/game.tsv
+          grep -q '^vs_' dm/games/010077B00E046000/shader_map.tsv
       - name: Compile launcher Java against the Android SDK
         run: python3 peanuts/scripts/check-launcher-java.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Cache native packer
@@ -93,6 +106,7 @@ jobs:
         working-directory: android/app
         env:
           DARKSIDERS_EXPERIMENTAL: ${{ inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support' }}
+          SPYRO_EXPERIMENTAL: ${{ inputs.spyro_experimental || github.ref == 'refs/heads/feat/spyro-reignited-trilogy-support' }}
         run: |
           chmod +x gradlew
           # Package the consolidated catalogue, including the eleven owner-approved titles.
@@ -130,6 +144,12 @@ jobs:
             if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
             app_id=peanutsexperimental
             label="Peanuts Experimental"
+          fi
+          if [[ "$SPYRO_EXPERIMENTAL" == true ]]; then
+            title=010077B00E046000
+            if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
+            app_id=peanutsexperimental
+            label="Peanuts Spyro Experimental"
           fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId="$app_id" -PnxLabel="$label" -PnxVersion=0.2.0 -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key
@@ -206,10 +226,32 @@ jobs:
                   assert 'status\tbring-up' in tools.read(root + 'readiness.tsv').decode()
           print('Darksiders signed APK: Android 12 package, base IDs, runtime profile and all shader tables verified')
           PY
+      - name: Verify Spyro 1.01 in signed Experimental APK
+        if: inputs.spyro_experimental == true || github.ref == 'refs/heads/feat/spyro-reignited-trilogy-support'
+        run: |
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android/app/out/nxnative-android-peanuts.apk)"
+          printf '%s\n' "$badging" | grep -Fq "package: name='dev.nxnative.android.peanutsexperimental'"
+          printf '%s\n' "$badging" | grep -Eq "^(minSdkVersion|sdkVersion):'31'$"
+          python3 - <<'PY'
+          import io, zipfile
+          title = '010077B00E046000'
+          with zipfile.ZipFile('android/app/out/nxnative-android-peanuts.apk') as apk:
+              assert apk.read(f'assets/profiles/{title}.profile.bin'), 'Missing Spyro runtime profile'
+              with zipfile.ZipFile(io.BytesIO(apk.read('assets/pack/tools.zip'))) as tools:
+                  root = f'dm/games/{title}/'
+                  profile = tools.read(root + 'game.tsv').decode()
+                  assert 'build\tv65536\t1.01\t' in profile
+                  assert 'movie_eos_last_time\ton' in profile
+                  for name in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_manifest.tsv'):
+                      assert tools.read(root + name), f'Missing {name}'
+                  shaders = tools.read(root + 'shader_map.tsv').decode().splitlines()
+                  assert len(shaders) >= 56000, f'Unexpected shader map rows: {len(shaders)}'
+          print('Spyro Experimental: signed Android 12, update 1.01, EOS fix and shader tables included')
+          PY
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ${{ (inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support') && 'peanuts-android12-experimental-darksiders' || 'peanuts-android12-consolidated' }}
+          name: ${{ (inputs.spyro_experimental || github.ref == 'refs/heads/feat/spyro-reignited-trilogy-support') && 'peanuts-android12-experimental-spyro' || (inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support') && 'peanuts-android12-experimental-darksiders' || 'peanuts-android12-consolidated' }}
           path: android/app/out/nxnative-android-peanuts.apk
           if-no-files-found: error
       - name: Upload build diagnostics

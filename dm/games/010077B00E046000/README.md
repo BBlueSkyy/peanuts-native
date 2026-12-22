@@ -69,3 +69,7 @@ The survey's Unreal preset (64 GB alias region). `main` imports `AllocateAddress
 - The targeted split time beside the full split's.
 - The base game alone (`v0`).
 - 60 fps on Qualcomm's own driver, and in the second and third games.
+
+## Fork-specific Android 12 validation
+
+The fork's Draft PR #33 includes the native Android 12 Experimental build lane. It packages the update 1.01 profile and all generated shader tables, uses the existing permanent signing secret and a separate `peanutsexperimental` application ID, and verifies the profile inside the signed APK. Gameplay on Moto G100 / Adreno 650 is still unverified; the reported AYN Thor performance must not be treated as an Android 12 device result.
