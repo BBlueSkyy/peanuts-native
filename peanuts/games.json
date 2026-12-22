@@ -209,7 +209,8 @@
     "010078D000F88000",
     "010030B01DC52000",
     "0100AD10102B2000",
-    "0100DC701A388000"
+    "0100DC701A388000",
+    "010077B00E046000"
   ],
   "games": [
     {
@@ -3762,6 +3763,28 @@
       "aka": [],
       "profile": "dm/games/01005EA01C0FC000/game.tsv",
       "note": "dm/games/01005EA01C0FC000/README.md"
+    },
+    {
+      "title_id": "010077B00E046000",
+      "name": "Spyro Reignited Trilogy",
+      "profile_name": "Spyro Reignited Trilogy",
+      "builds": [
+        {
+          "version": "v65536",
+          "number": 65536,
+          "display": "1.01"
+        }
+      ],
+      "readme_update": "1.01",
+      "package": "v65536",
+      "companion": null,
+      "since": "0.2.2",
+      "contributors": [
+        "BBlueSkyy"
+      ],
+      "aka": [],
+      "profile": "dm/games/010077B00E046000/game.tsv",
+      "note": "dm/games/010077B00E046000/README.md"
     },
     {
       "title_id": "010089B01AB44000",
