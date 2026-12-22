@@ -14,8 +14,8 @@ HLE_FORCE("_ZN2nn2vi18OpenDefaultDisplayEPPNS0_7DisplayE", "open default display
 HLE_FORCE("_ZN2nn2vi11OpenDisplayEPPNS0_7DisplayEPKc", "open the named Default display", Result, h_vi_OpenNamed, void **out, const char *name) {
     if (!out) return RES_FAIL;
     *out = NULL;
-    if (!name || strnlen(name, 0x40) == 0x40) return RES_FAIL;
-    if (strcmp(name, "Default")) return RES_FAIL;
+    if (!name || !*name || strnlen(name, 64) >= 63) return 0xe72;
+    if (strcmp(name, "Default")) return 0x272;
     return h_vi_OpenDisp(out);
 }
 HLE_FORCE("_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayE", "create layer; the host returns a static object", Result, h_vi_CreateLayer, void **out, void *disp) {

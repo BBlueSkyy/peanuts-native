@@ -350,10 +350,15 @@ public final class PackService extends Service {
                 ApplicationExitInfo exit = ExitWatch.exitInfo(this, android.app.Application.getProcessName(), j.packPid(), j.updated());   // PEANUTS
                 int reason = exit == null ? ExitNotice.NONE : exit.getReason();
                 int status = exit == null ? 0 : exit.getStatus();
-                boolean reduce = ExitNotice.reducePackWorkers(reason, status, ActivityManager.isLowMemoryKillReportSupported());
+                String abort = null;
+                if (exit != null && reason == ExitNotice.CRASH_NATIVE) {
+                    try { abort = dev.peanuts.build.BuildWatch.abortMessage(exit.getTraceInputStream(), 32 << 20); } catch (IOException ignored) {}
+                }
+                boolean reduce = ExitNotice.reducePackWorkers(reason, status, ActivityManager.isLowMemoryKillReportSupported(), abort);
                 if (reduce) j.memLevelUp();
                 String detail = exit == null ? "Android has no matching exit record"
-                        : dev.peanuts.build.BuildLogBundle.reason(reason) + ", status " + status + ", " + exit.getRss() / 1024 + " MB resident";
+                        : dev.peanuts.build.BuildLogBundle.reason(reason) + ", status " + status + ", " + exit.getRss() / 1024 + " MB resident"
+                        + (abort == null ? "" : ", abort message: " + abort.replace('\n', ' '));   // a crash that steps the workers down stays visible in the log
                 stepLog(j, "the build process ended (" + detail + "); resuming with " + (reduce ? "fewer" : "the same")
                         + " workers (level " + j.memLevel() + "; " + memLine() + ")");
             }
@@ -792,8 +797,10 @@ public final class PackService extends Service {
             dropOtherSplitScans(j);
             boolean recovered = recoverFullScan(j);   // PEANUTS: validate completed shaders before any restart can discard their work
             if (stopReason != null || autoReason != null) { j.state("paused", stopReason != null ? stopReason : autoReason, null); save(j, true); return; }
-            if (j.apkChanged()) {
-                stepLog(j, "the job's shaders are from another app version: translating them again");
+            boolean staleSplit = j.staleSplit();
+            if (staleSplit || j.apkChanged()) {
+                stepLog(j, staleSplit ? "the saved split predates DLC discovery for this input: scanning again"
+                        : "the job's shaders are from another app version: translating them again");
                 j.resetChainSteps();
                 j.deleteResults(this);
                 Job.deleteTree(new File(j.dir(), "lib"));
@@ -809,7 +816,13 @@ public final class PackService extends Service {
             j.state("running", null, null);
             save(j, true);
             RewriteBeside.stopLeftover(besidePid(j));   // PEANUTS: a rewrite an earlier packer process left running
-            if (dev.peanuts.build.Kits.remote()) dev.peanuts.build.Kits.place(this, PackNative.repo(), j.titleId());   // PEANUTS: a remote APK's build kit, over the game's folder of the unpacked tools
+            if (dev.peanuts.build.Kits.remote()) {
+                // PEANUTS: program n of a multi-program game (nextProgram, Ondevice.programDue) has a kit of its own, which the game's build gets with its own
+                // (BuildService.stepKit); one not on the phone yet (a build before that, a download that failed) is fetched here, else the job says why
+                if (j.program() > 0 && dev.peanuts.build.Kits.kit(this, j.titleId()) == null)
+                    dev.peanuts.build.Kits.fetch(this, j.titleId(), j.name(), (done, total) -> { }, line -> stepLog(j, line));
+                dev.peanuts.build.Kits.place(this, PackNative.repo(), j.titleId());   // PEANUTS: a remote APK's build kit, over the game's folder of the unpacked tools
+            }
             int i;
             while ((i = nextStep(j)) >= 0) {   // PEANUTS: nextStep (the rewrite beside)
                 if (!waitWhileAuto(j)) break;
@@ -839,6 +852,10 @@ public final class PackService extends Service {
                     j.stepState(s, "pending");
                     if (besideFailed(j, s)) { stepLog(j, "not failed yet: " + fail); save(j, true); continue; }   // PEANUTS: the rewrite runs again, alone first
                     stepLog(j, "failed: " + fail);
+                    if (failure != null && (PrepareText.ID_MEMORY.equals(failure.id) || PrepareText.ID_KILLED.equals(failure.id))) {
+                        j.memLevelUp();
+                        stepLog(j, "memory/kill stop (" + failure.id + "): next retry will use fewer workers (level " + j.memLevel() + ")");
+                    }
                     j.fail(failure != null ? failure : new PrepareText.Failure(Job.STEP_TEXT[i] + " stopped. " + PrepareText.RETRY_SHARE, PrepareText.capital(fail) + ".", PrepareText.FIX_RETRY));   // the step's own words for Details (PEANUTS: build text in the player's words (0.1.8))
                     if (PrepareText.FIX_UPDATE.equals(j.fix())) j.failApk(Job.installed(this));   // this install cannot do it; another one may
                     save(j, true);
@@ -867,6 +884,10 @@ public final class PackService extends Service {
                 j.state("paused", stopReason, null);
                 stepLog(j, "paused: " + stopReason + " (" + Job.reasonText(stopReason) + ")");
             }
+            save(j, true);
+        } catch (dev.peanuts.build.BuildListener.Failure e) {   // PEANUTS: a build kit that is not on the phone and cannot be downloaded now (Kits.fetch): its own words, with Retry
+            stepLog(j, "not started: " + e.getMessage());
+            j.fail(new PrepareText.Failure(e.getMessage(), "", PrepareText.FIX_RETRY));
             save(j, true);
         } catch (Exception e) {
             if (e instanceof java.io.InterruptedIOException && (stopReason != null || autoReason != null)) {
@@ -910,6 +931,7 @@ public final class PackService extends Service {
      */
     private Job nextProgram(Job j) {
         if (j == null || !"done".equals(j.state()) || !j.modArgs().isEmpty() || !Nup.isNup(j.dump())) return null;
+        if (!Pack.nupMembers(j.dump()).isEmpty()) return null;   // a collection's games (Pack.nupMembers): each card builds its own, when the player builds it
         try {
             Nup n = Nup.open(j.dump());
             for (int q = j.program() + 1; q < 16; q++) {
@@ -1328,12 +1350,16 @@ public final class PackService extends Service {
                         argv = java.util.Arrays.copyOf(argv, argv.length + 1);
                         argv[argv.length - 1] = String.join("\u001f", aocPaths);
                     }
+                } else {
+                    argv = java.util.Arrays.copyOf(argv, argv.length + 2);
+                    argv[argv.length - 2] = "--dump";
+                    argv[argv.length - 1] = dump.getPath();
                 }
                 // PEANUTS end
                 break;
             case "shaders": {
                 // the split went (a finished job deletes it; an APK update then translates again), or it is not complete (no marker; also an older build's split/): split first
-                if (!Outputs.complete(split)) {
+                if (!j.splitComplete()) {
                     if (checking) return "no split to check with";   // PEANUTS: the check changes nothing of the job (checkKept)
                     j.stepState("split", "pending");
                     return "interrupted";
