@@ -187,6 +187,7 @@ One row per profile; the notes are each profile's `README.md`.
 | [Japanese Rural Life Adventure](0100ECB027316000/README.md) | `0100ECB027316000` | 1.2.0 | 20.5.21 | Unity 6000.0.60f1 IL2CPP, FMOD | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [K-Pop Rising - Dream to Shine](0100C9302832C000/README.md) | `0100C9302832C000` | 1.0.6962 | 22.2.5 | Unity 6000.3.19f1 IL2CPP | NVN <!-- PEANUTS: Peanuts-only profile --> |
 | [THE KING OF FIGHTERS XIII GLOBAL MATCH](0100DC701A388000/README.md) | `0100DC701A388000` | 1.0.3 (Yanu-merged only) | 15.3.2 | Not identified | NVN; experimental, device validation pending |
+| [Kao the Kangaroo](0100956016464000/README.md) | `0100956016464000` | 1.5 (v327680), base + update required | 12.3.11 | Unreal Engine 4, FMOD | NVN; experimental on Android 12 |
 | [Kingdom Hearts Birth by Sleep Final Mix](010090C022978004/README.md) | `010090C022978004` | 1.0.0 (program 4) | 20.5.24 | not identified | Vulkan (its own SPIR-V) |
 | [Kingdom Hearts II Final Mix](010090C022978003/README.md) | `010090C022978003` | 1.0.0 (program 3) | 20.5.24 | not identified | Vulkan (its own SPIR-V) |
 | [Kingdom Hearts Final Mix](010090C022978001/README.md) | `010090C022978001` | 1.0.0 (program 1) | 20.5.24 | not identified | Vulkan (its own SPIR-V) |

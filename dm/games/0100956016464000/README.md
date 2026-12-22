@@ -1,0 +1,47 @@
+# Kao the Kangaroo
+<!-- games table row: sdk=12.3.11 | engine=Unreal Engine 4, FMOD -->
+
+## Status
+
+On AYN Thor with Turnip 27.0.0-R2, 1.5 reaches Walt's Dojo. The 60 fps run crossed the broken bridge and opened the chest off the side path. The level timer showed 30:03 and 113 coins. Later levels and the add-on costumes remain untested.
+
+## Builds
+
+Update 1.5 (v327680) uses Unreal Engine 4, FMOD and NVN. The NPDM declares a 39-bit address space and 80 MiB of system resource memory. The game requests 62 GiB near the start of the alias region, so the profile gives it 64 GiB.
+
+## Add-ons
+
+The base and update contain 19,389 unique shaders. Summer Drip shares all 163 of its keys with the game. VIP and Yooka X Kao each add 22 optional keys. Android Prepare found 19,433 shaders with all three installed and the add-on reader from #2966. None failed or went missing.
+
+## Picture and frame rate
+
+With asynchronous pipelines the title menu showed a near-white background on a cold start. With synchronous pipelines the village and windmill rendered at both 30 and 60 fps. Compiling pipelines on demand can stall the first visit to a scene.
+
+The game runs at 30 fps by default. The optional 60 fps mode uses the host's Unreal sync interval control on both the game and render threads. The level timer advanced from 15:52 to 19:40 in about 228 seconds of unpaused play.
+
+## Language
+
+With DM_LANG=pl the menus, tutorial signs and subtitles appeared in Polish. The game's language list omits Polish, so the launcher's automatic choice may fall back to English.
+
+## Tested on
+
+AYN Thor, Snapdragon 8 Gen 2, Adreno 740, Android 13, 12 GB, Turnip 27.0.0-R2. The 30 fps smoke averaged 29.57 fps from seconds 82 to 114. At 60 fps the display averaged 58.83 fps from first control to the final pause. Peak PSS was 3,372,163 KiB.
+
+## Open
+
+Three display gaps exceeded a second in the first four minutes. The longest was 8.05 seconds. The two audio outputs logged 135 and 229 ms of padding including startup. The system driver remains untested.
+
+
+## Fork port: Android 12 experimental
+
+Ported from igawa6/peanuts-native PR #3150 (`2e60f8d25d7238ae9bd0ae3187158a1721ad395f`) onto fork main `6d6319c1b26b9ad1d08eadb901c65442ae861039`, containing the exact v0.2.2-1 integration through PR #32 and the validated Spyro merge. The official root `games/` and `packer/` paths are adapted to this fork's `dm/games/` and `dm/gfx/tools/`. No newer upstream release or broad architecture change is imported. Official shader tables are reused byte for byte; no game extraction or shader translation is repeated.
+
+Only update 1.5/v327680 is registered. `require_base_update v327680` uses the fork's existing strict import/Prepare policy: the update needs its base, and DLCs remain optional. The 19,389 mandatory keys and 44 optional keys (22 VIP, 22 Yooka X Kao) remain the official inventory. Summer Drip adds no unique key.
+
+The `recommend any pso_async=off` row selects synchronous graphics pipelines for Kao, preserving the official cold-start rendering fix. Other profiles keep their own defaults and asynchronous pipelines remain available globally. Existing user overrides remain possible, as upstream; turning background pipelines back on can reproduce the white scenery. `fps_target 30` and `fps_modes 30,60` retain the existing Unreal limiter/sync-interval implementation, which writes both game/render values. No speed or graphics hack is added. The additional OpenGL PR #3147 mentioned in the author's test setup is unrelated to this NVN profile and is not imported.
+
+PR #2966 (`c2b6c3ff9ebf5d9ab2a0e00725a4231a145411b9`) is adapted selectively: build-only `ue_dlc_shaders on` enables decoding supplied Unreal add-on roots with the selected executable. It is set only for Kao. Decoded records retain their add-on index; duplicate base keys retain their main-game source. Source-identified caches include root, sizes and nanosecond mtimes of pak/utoc/ucas files. These stronger stamps are enabled only for this opt-in; legacy cache identity and the behavior of other games are retained. A DLC with no live archive, including a deletion-only patch, contributes no shaders; main-game archive failures and genuine decoding errors stay strict. The fork already discovers independent DLC roots in direct inputs, folders and NUPs, so discovery is reused rather than duplicated. Its disk-backed split and completed-scan recovery remain intact.
+
+The build is Peanuts Kao Experimental (`dev.nxnative.android.peanutsexperimental`), minSdk 31, version 0.2.2, signed with the existing permanent key. Main's consolidated identity, saves, configurations and original virtual controls are preserved. Kao is added to this build's game list only when the Experimental lane is selected. The signed APK check requires the actual runtime profile, source policy, dependency code and complete optional-shader tables.
+
+AYN Thor evidence above is upstream evidence, not a Moto G100 result. Moto G100 / Android 12 / Adreno 650 / Turnip validation remains pending: base + update without DLC, optional DLC subsets, cold-cache menu/scenery, opening gameplay, saves/controls, and optional 60 fps timing. Synchronous compiles can stall first visits; no FPS improvement or driver coverage on this phone is inferred.

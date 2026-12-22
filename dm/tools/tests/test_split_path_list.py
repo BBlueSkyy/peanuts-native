@@ -12,8 +12,10 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
+sys.path.insert(0, str(REPO)); sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
 _had = os.environ.get('DM_GAME'); os.environ['DM_GAME'] = '01007BB017812000'   # shader_split loads a profile at import; other tests expect no default game
+from dm.tools.tests.test_uepak_archive import archive  # noqa: E402
+from dm.tools.tests.test_uepak_deleted import pak  # noqa: E402
 import shader_split as ss   # noqa: E402
 if _had is None: del os.environ['DM_GAME']
 else: os.environ['DM_GAME'] = _had
@@ -53,10 +55,13 @@ class PathList(unittest.TestCase):
         (d / 'exefs').mkdir(); (d / 'exefs' / 'main').write_bytes(b'NSO0' + bytes(0x3c) + BUILD + bytes(0x100 - 0x50))
         return str(d / 'romfs'), str(d / 'exefs' / 'main')
 
-    def split(self, out, *lists):
+    def split(self, out, *lists, decode=False):
         out = self.tmp / out
         env = dict(os.environ, DM_GAME=GAME, DM_GAMES_DIR=str(self.tmp / 'profiles'), J='1', DM_SPLIT_SELECTED='0', PYTHONUTF8='1')
         for k in ('DM_SPLIT_RESUME', 'DM_SPLIT_TARGETED', 'DM_SPLIT_FILES'): env.pop(k, None)
+        env.pop('DM_UE_SHADERS', None)
+        env.pop('DM_UE_DECODE', None)
+        if decode: env['DM_UE_DECODE'] = str(self.tmp / 'decoded')
         r = subprocess.run([sys.executable, REPO / 'dm/gfx/tools/shader_split.py', *lists[:2], out / 'pkg', *[out / t for t in TABLES], *lists[2:]],
                            capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -122,6 +127,48 @@ class PathList(unittest.TestCase):
                 romfs, exefs_main, src = args
                 paths = self.split(kind, romfs, exefs_main, '--dump', str(src))
                 self.assertEqual(sorted(s.partition('#')[0] for s in paths), expected)
+
+    def enable_ue_addons(self):
+        p = self.tmp / 'profiles' / GAME / 'game.tsv'
+        p.write_text(p.read_text() + '\nue_dlc_shaders\ton\n')
+
+    def test_unreal_addon_with_only_a_deleted_archive(self):
+        self.enable_ue_addons()
+        romfs, main = self.dump('unreal', 1)
+        addon = self.tmp / 'add-ons' / '2'; addon.mkdir(parents=True)
+        pak(addon / 'test_0_P.pak', {'Data/Texture.ubulk': b'asset'}, deleted=['Shaders/Test.ushaderbytecode'])
+        base = self.split('base', romfs, main, decode=True)
+        self.assertEqual(self.split('with-addon', romfs, main, str(addon), decode=True), base)
+
+    def test_unreal_archives_in_addon_paks(self):
+        try:
+            import lz4.block
+        except ImportError:
+            self.skipTest('no LZ4 module')
+        self.enable_ue_addons()
+        romfs, main = self.dump('unreal', 1)
+        two_addons = []
+        for n in (2, 3):
+            add_on = self.tmp / 'add-ons' / str(n) / 'romfs'
+            add_on.mkdir(parents=True)
+            records = []
+            for k in (1, n):   # each archive repeats the pixel shader the base RomFS already has
+                ctl, code = stage(0x1462, k)
+                raw = b'LSLGSP\0\0' + struct.pack('<I', len(code)) + code + struct.pack('<I', len(ctl)) + ctl
+                records.append((lz4.block.compress(raw, store_size=False), raw))
+            pak(add_on / 'test.pak', {'Shaders/Test.ushaderbytecode': archive(records)})
+            two_addons.append(f'{n}={add_on}')
+        base = self.split('base', romfs, main, decode=True)
+        policy = self.tmp / 'profiles' / GAME / 'game.tsv'
+        enabled = policy.read_text()
+        policy.write_text(enabled.replace('ue_dlc_shaders\ton', 'ue_dlc_shaders\toff'))
+        self.assertEqual(self.split('disabled-addon-reader', romfs, main, ss.LIST_SEP.join(two_addons), decode=True), base)
+        policy.write_text(enabled)
+        union = self.split('union', romfs, main, ss.LIST_SEP.join(two_addons), decode=True)
+        expected = [f'/ue_shaders/aoc/{n}/Test.ushaderbytecode#UE1' for n in (2, 3)]
+        self.assertCountEqual(union, [*base, *expected])
+        # Reuse the decode area with one of two same-sized archives omitted.
+        self.assertCountEqual(self.split('subset', romfs, main, two_addons[1], decode=True), [*base, expected[1]])
 
 
 if __name__ == '__main__':
