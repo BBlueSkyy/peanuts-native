@@ -90,6 +90,8 @@
 #define DM_GAME_PSO_PROTECT_OUTPUTS (g_profile.pso_protect_outputs)
 #define DM_GAME_SB_UNBOUNDED_OFF (g_profile.sb_unbounded_off)
 #define DM_GAME_MOVIE_EOS_LAST_TIME (g_profile.movie_eos_last_time)   // game.tsv movie_eos_last_time (hle_movie.c md_out_pts)
+#define DM_GAME_TBUF_NATIVE_ALIGN (g_profile.tbuf_native_align)
+#define DM_GAME_BC_COPY_SYNC (g_profile.bc_copy_sync)
 // END GENERATED: scalar-defines
 
 // Presence macros (gen_runtime_profile.py PRESENCE): none today. A call site that tests one with #ifdef reads g_profile.has_x at run time under

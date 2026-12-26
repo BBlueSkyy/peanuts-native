@@ -1,0 +1,36 @@
+# Experimental WRC 9 1.2.0 only. Gameplay/device validation pending.
+title_id	01001A0011798000
+program_id	01001A0011798000
+name	WRC 9 FIA World Rally Championship
+# New experimental profile starts with the current runtime defaults.
+baseline	3
+# Device log: PROBELIGHTINGCULLING_PBR cannot reset two 12-byte counters under
+# the legacy 64-byte check. See README.md, Vehicle lighting investigation.
+tbuf_native_align	on
+# Same-submission compression outputs must reach a BC alias before it is copied.
+# See README.md, BC copy-source ordering.
+bc_copy_sync	on
+
+# Verified from the supplied effective base+update ExeFS and control metadata.
+build	v131072	1.2.0	main=66b2dea98b5cdf656f03486cf8021c29	subsdk0=c68642470498a189e65f3f745db5b502	sdk=bbc88b74cd99a89dda01ee7be4691612
+package	v131072
+require_base_update	v131072
+shader_versions	v131072
+modules	main subsdk0 sdk
+romfs_marker	Switch/PKG/CHUNK_0/CHUNK_0.PKG
+
+# NPDM: AArch64, 39-bit address space, 16 MiB system resource.
+address_space	39
+sys_resource	0x1000000
+app_pool	0xCD500000
+# guess: virtual layout pending device heap/region trace (README.md).
+# nninitStartup requests align_down(pool-used-0x3000000, 2 MiB), then allocates it.
+# Leave a 3.125 GiB heap region alongside the provisional 4.375 GiB alias.
+mem_reserve	0x200000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+
+# PPKG v2 PFX members, including headerless Maxwell compute programs.
+# The stock engine retains its own 30 FPS pacing; no untested FPS override.
+shader_groups	/Switch/=switch
+shader_note	WRC 9 1.2.0: indexed PPKG v2 PFX stages

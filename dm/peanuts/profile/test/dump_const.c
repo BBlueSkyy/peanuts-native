@@ -72,6 +72,8 @@ int main(void) {
     printf("pso_protect_outputs=%d\n", (int)DM_GAME_PSO_PROTECT_OUTPUTS);
     printf("sb_unbounded_off=%d\n", (int)DM_GAME_SB_UNBOUNDED_OFF);
     printf("movie_eos_last_time=%d\n", (int)DM_GAME_MOVIE_EOS_LAST_TIME);
+    printf("tbuf_native_align=%d\n", (int)DM_GAME_TBUF_NATIVE_ALIGN);
+    printf("bc_copy_sync=%d\n", (int)DM_GAME_BC_COPY_SYNC);
 // END GENERATED: scalar-dump
     { static const char *mods[] = DM_GAME_MODULES; for (int i = 0; i < DM_GAME_NMOD; i++) printf("modules[%d]=%s\n", i, mods[i]); }
     { static const struct { const char *build, *ver; } dv[] = {DM_GAME_DISPLAY_VERSIONS};   // real call sites wrap it in braces (hle_sdk16.c:16, hle_cheats.c:1719); no NDISPLAY_VERSIONS counterpart, sizeof is the count

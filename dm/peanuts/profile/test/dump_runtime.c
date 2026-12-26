@@ -76,6 +76,8 @@ int main(int argc, char **argv) {
     printf("pso_protect_outputs=%d\n", (int)p->pso_protect_outputs);
     printf("sb_unbounded_off=%d\n", (int)p->sb_unbounded_off);
     printf("movie_eos_last_time=%d\n", (int)p->movie_eos_last_time);
+    printf("tbuf_native_align=%d\n", (int)p->tbuf_native_align);
+    printf("bc_copy_sync=%d\n", (int)p->bc_copy_sync);
 // END GENERATED: scalar-dump
     for (int i = 0; i < (int)p->nmod; i++) printf("modules[%d]=%s\n", i, p->modules[i]);
     for (int i = 0; i < (int)p->ndisplay_versions; i++) printf("display_versions[%d]=%s,%s\n", i, p->display_versions[i].build, p->display_versions[i].ver);

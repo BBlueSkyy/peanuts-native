@@ -261,6 +261,12 @@ def header(g):
     if sbu not in ('on', 'off'): sys.exit(f'{g.id}: sb_unbounded must be on or off: {sbu}')
     tbc = g.get('tbuf_copy', 'on')   # PEANUTS: Android: copy read-only texel buffers <= 1 MiB into scratch per submission (vka_draw.c tbuf_view; DM_VK_TBUF_COPY overrides): on / off
     if tbc not in ('on', 'off'): sys.exit(f'{g.id}: tbuf_copy must be on or off: {tbc}')   # PEANUTS
+    tna = g.get('tbuf_native_align', 'off')
+    if tna not in ('on', 'off') or len(g.values('tbuf_native_align')) > 1:
+        sys.exit(f'{g.id}: tbuf_native_align takes one on or off row')
+    bcs = g.get('bc_copy_sync', 'off')
+    if bcs not in ('on', 'off') or len(g.values('bc_copy_sync')) > 1:
+        sys.exit(f'{g.id}: bc_copy_sync takes one on or off row')
     vcr = g.get('vconv_range', '')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_on): unset = the host's default (on), off = the whole bound range; DM_NVN_VCONV_RANGE overrides
     if vcr not in ('', 'on', 'off'): sys.exit(f'{g.id}: vconv_range must be on or off: {vcr}')
     mml = g.get('mem_map_limit', 'on')   # MapPhysicalMemory refused beyond the application pool, as on Horizon (hle_svc.c): on / off
@@ -455,6 +461,8 @@ def header(g):
          f'#define DM_GAME_PRESENT_SNAP {int(ps == "on")}',
          f'#define DM_GAME_PSO_MTL4 {int(p4 == "on")}',
          f'#define DM_GAME_PSO_PROTECT_OUTPUTS {int(ppo == "on")}',
+         f'#define DM_GAME_TBUF_NATIVE_ALIGN {int(tna == "on")}',
+         f'#define DM_GAME_BC_COPY_SYNC {int(bcs == "on")}',
          f'#define DM_GAME_ENC_THREAD {HOST_ON_VALUE[et]}',   # nvn_rec.h: 0 not set (the host's default, on), 1 on, 2 off
          f'#define DM_GAME_PAD_LAYOUT {("simple", "full", "touch").index(pl)}',
          f'#define DM_GAME_OPMODE {int(om == "console")}',

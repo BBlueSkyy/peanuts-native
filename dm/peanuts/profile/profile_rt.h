@@ -112,6 +112,8 @@ typedef struct {
     uint32_t pso_protect_outputs;
     uint32_t sb_unbounded_off;
     uint32_t movie_eos_last_time;   // game.tsv movie_eos_last_time (hle_movie.c md_out_pts)
+    uint32_t tbuf_native_align;
+    uint32_t bc_copy_sync;
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 
