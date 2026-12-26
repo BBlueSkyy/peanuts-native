@@ -1,0 +1,74 @@
+# WRC 9 FIA World Rally Championship
+
+Title ID: `01001A0011798000` (Switch 1). Engine: KT Engine.
+
+## Status
+
+Investigation only; **not a runnable profile**. No `game.tsv`, shader tables,
+catalog entry or executable patches have been added. This directory is ignored
+by `game.py`'s profile enumeration until a verified `game.tsv` exists.
+
+The owner fork was inspected at `6d6319c1b26b9ad1d08eadb901c65442ae861039`.
+No WRC 9 profile was present there, in NxNative main at
+`97ea6e6f089d9c9e216e3662a8f06bddd2818af6`, or in official Peanuts main/dev at
+`075173975b2d06fda1cf72c465c8d3d70d5a3538` /
+`15348bac7b25225cb87d0514541c5ac2606242d1`. Public branch listings contained
+no WRC-named branch; PR searches for WRC across these three repositories returned
+no matches on 2026-12-26. Unpublished work and branches with unrelated names
+are not ruled out.
+
+## Tested on
+
+No device run, shader translation or game build yet. Target: Moto G100,
+Android 12, Snapdragon 870 / Adreno 650, Turnip (exact version pending).
+Gameplay, graphics and performance are unverified; 30 FPS is a target.
+
+## Builds
+
+| Candidate | NSO Build IDs | API / SDK | Shader format | Compatibility |
+| --- | --- | --- | --- | --- |
+| Base v0 | Unknown | Unknown | Unknown | Unverified |
+| Update 1.2.0 | Unknown; numeric content version unverified | Unknown | Unknown | Unverified |
+
+No version is enabled. Inspect the effective base-plus-update filesystem for
+1.2.0 separately from base v0; an update-only ExeFS can omit inherited modules.
+Do not infer the numeric update version from the display version.
+
+## KT Engine reference
+
+[WRC Generations](https://github.com/seedds/nxnative/tree/97ea6e6f089d9c9e216e3662a8f06bddd2818af6/dm/games/0100041018810000)
+1.2.2 uses NVN, Nintendo SDK 13.3.0 and `main`, `subsdk0`, `sdk`.
+NxNative's `dm/gfx/tools/shader_split.py` at that revision reads PPKG v2:
+variable-length member names, a bounded index starting at 0x30, `PKGB` payload
+markers, codec 0 (stored) or 2 (LZ4 frame), and only `.PFX` members. Its PFX
+reader checks `UNDEFINDENDI` and NVN stage code preceding its control section.
+The owner's fork at the inspected revision has neither reader.
+
+These are reference facts about Generations, not observations of WRC 9.
+Archive version, codecs, effect layout, stage set, SDK, depth convention and
+module organization must be compared with WRC 9 before adapting the reader.
+The Generations Metal cubemap/copy fixes do not establish a Vulkan defect.
+Its 8 GiB address reservation, alias layout and staged 60 FPS setting are not
+WRC 9 defaults. Its 1,218 libraries are not a WRC 9 shader count.
+
+## Open
+
+- Establish each candidate's module inventory, complete NSO Build IDs, SDK/API
+  signatures, NPDM requirements and control metadata from the owner's dump.
+- First inspect a RomFS path/size inventory and archive headers/indexes. Select
+  actual shader-bearing members from that evidence; do not scan or copy all
+  track, audio, video or texture payloads as a first step.
+- If the PPKG/PFX layouts match, adapt the reader in a separate prerequisite
+  change, with stored/compressed and malformed-input tests. If they differ,
+  implement the observed format rather than forcing the Generations reader.
+- Generate shader tables from the verified candidate and compare targeted/full
+  results before enabling fast Prepare. Validate SPIR-V and stage coverage.
+- Add catalog recognition and an isolated Android 12 Experimental build only
+  once exact build gates and usable shader inputs exist. Preserve permanent
+  signing, saves, controls, other profiles and asynchronous compilation.
+- Validate startup through gameplay on the named driver, including lighting,
+  shadows, reflections, vegetation and weather; then measure CPU, GPU, replay,
+  transfers, memory and pipeline stutter before selecting optimizations.
+
+No APK build was dispatched for this documentation-only checkpoint. The single
+Experimental build remains pending implementation; no merge or monitoring.
