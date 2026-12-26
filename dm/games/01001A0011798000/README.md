@@ -8,8 +8,9 @@ the original base and update are both required.
 
 Offline shader preparation and Vulkan translation pass. The owner reached
 gameplay on Moto G100 with commit `2d4561f1b40c`, reporting approximately 30 FPS,
-but the vehicle renders white. The lighting correction below is not yet
-validated on the phone. The source profile remains experimental.
+but the vehicle renders white. The counter bindings were subsequently
+validated on the phone; the BC copy-ordering correction below still needs a
+device test. The source profile remains experimental.
 
 The supplied collection contains headers/indexes for all 58 effective-update
 PKGs and all 204 PFX members named by those indexes, without extraction errors.
@@ -58,7 +59,7 @@ approximately 30 FPS is owner-reported, not a controlled timing comparison.
 | Candidate | Recognition | Shader evidence | Device status |
 | --- | --- | --- | --- |
 | Base v0 / 1.0.0 | Disabled | Base resources present in the effective filesystem; no independent base profile | Untested |
-| Update v131072 / 1.2.0 | Exact-build profile | 204 PFX members; 1,152 unique shaders | Gameplay reached; white vehicle, lighting fix pending |
+| Update v131072 / 1.2.0 | Exact-build profile | 204 PFX members; 1,152 unique shaders | Gameplay reached; white vehicle, copy-order fix pending |
 
 The extraction manifest identifies the effective base-plus-update filesystem;
 its NACP reports 1.2.0 and the base NACP reports 1.0.0. All eight supplied NSOs
@@ -157,6 +158,68 @@ producer is not excluded, but there is insufficient target-level evidence to
 enable broad output waits or disable async compilation. The correction leaves
 both async paths, graphics settings and shaders unchanged; no new Prepare or
 game extraction is needed. Painting and FPS still require an A/B device run.
+
+### Follow-up on `df85318664d5`
+
+The Moto G100 log `01001A0011798000-20261226-134914.log` confirms that both
+`aa4ff781cc51eb49` counter bindings now use legal in-place storage views with
+4-byte alignment. The user still reports incorrect vehicle appearance; the
+counter fix is not a complete material fix.
+
+The focused run `01001A0011798000-20261226-140745.log` samples the inputs of
+car-paint fragment `cb8a3fde1c7caac6`. At frame 445, binding 262 is texture
+ID 6723, serial 2886, BC3 sRGB (`0x48`), 2048x2048, ten levels: level 0 has
+zero RGBA throughout. Binding 266 is ID 6734, serial 2887, BC1 RGB (`0x41`)
+of the same size and level count: level 0 has zero RGB and alpha one.
+Both images report `gpu_owned=1`, `track=0`. The other sampled inputs contain
+data. These measurements establish two zero-valued inputs, not their original
+asset contents, material semantics, or which producer lost their data.
+
+The texture statistics report no NaN/Inf, and the attachment scanner reports
+no invalid-value event in this run. The ASTC constant-block self-test returns
+the expected values; this does not validate BC uploads or the complete scene.
+Pipeline reports through frame 1200 show 198 graphics and 77 compute pipelines,
+zero failures, zero asynchronous draws skipped and no compile queue entries.
+An asynchronous compilation miss during this run cannot explain the sampled
+zero inputs. The diagnostic frame rate is not a performance regression test:
+the attachment scanner adds GPU work and texture statistics disable encoding.
+
+The follow-up below distinguishes the first-write sites; it does not support
+changing CPU upload policy or descriptor ownership marking.
+
+### BC copy-source ordering
+
+`01001A0011798000-20261226-141858.log` identifies the same zero-valued inputs
+under new IDs: binding 262 is serial 2930, binding 266 serial 2931. Both first
+become GPU-owned at frame 646 at `vka_exec.c:1605`, the completion of a
+texture-to-texture copy, after two sampled draws. Their zero inputs are sampled
+at frames 767 and 768. In that same frame 646, the log records first storage
+writes into 512x512 RGBA32UI (serial 1582) and RG32UI (1579) images. Those are
+the integer block sizes corresponding to the two 2048x2048 BC3/BC1 inputs.
+The log does not identify each copy's source serial or the raw block contents.
+It rules out `write_tex` descriptor publication as these destinations' first
+ownership transition. Do not change that path based on the earlier suspicion.
+
+The source review exposes a missing dependency at transfer reads: shader reads
+drain queued integer-image writes into their compressed aliases, but
+`vka_tex_get_src` did not. It can create the compressed alias and queue its
+integer producer immediately before `copy_t2t` or texture-to-buffer reads it;
+the next submission's fallback synchronization is too late for that copy.
+`bc_copy_sync on` orders only the matching producers before those transfer
+reads, including when the read is through a mip child. It reuses the existing
+block-preserving alias-copy implementation and barriers. It changes no shader,
+sampler, sRGB conversion, material constant, CPU upload rule or async policy.
+Other profiles retain their current behavior.
+
+A UBSan test compiles the production source-lookup and queue-drain functions
+against a mock Vulkan command sink. With the opt-in off, a newly created BC
+alias copies zeros; with it on, the copy receives the producer's original
+8- and 16-byte block representations. The test also covers unrelated queued
+producers, dirty rectangles, mip children, null sources/commands, dead pools and
+existing shader-read/whole-submission behavior. This verifies command ordering,
+not rendering on Adreno. The next build logs up to eight actual copy-source
+drains. Recovery of the original paint, reflections and frame rate still needs
+the Moto G100 test; a complete fix is not claimed.
 
 ## Open
 

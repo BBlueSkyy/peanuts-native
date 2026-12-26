@@ -80,7 +80,7 @@ jobs:
       - name: Validate WRC 9 reader and exact update profile
         if: github.ref == 'refs/heads/feat/wrc9-support'
         run: |
-          python3 -m unittest dm.tools.tests.test_split_ppkg peanuts.tests.test_shader_readers peanuts.tests.test_tbuf_native_align
+          python3 -m unittest dm.tools.tests.test_split_ppkg peanuts.tests.test_shader_readers peanuts.tests.test_tbuf_native_align peanuts.tests.test_bc_copy_sync
           python3 dm/peanuts/profile/gen_runtime_profile.py check-all
           sh peanuts/scripts/check-profiles.sh 01001A0011798000
       - name: Test Darksiders base profile
@@ -287,6 +287,7 @@ jobs:
                   profile = tools.read(root + 'game.tsv').decode()
                   assert 'require_base_update\tv131072\n' in profile
                   assert 'tbuf_native_align\ton\n' in profile
+                  assert 'bc_copy_sync\ton\n' in profile
                   builds = [r for r in profile.splitlines() if r.startswith('build\t')]
                   assert len(builds) == 1 and builds[0].startswith('build\tv131072\t1.2.0\tmain=66b2dea98b5cdf656f03486cf8021c29\t')
                   rows = [r.split('\t') for r in tools.read(root + 'shader_map.tsv').decode().splitlines() if r.startswith(('vs_', 'ps_', 'cs_', 'hs_', 'ds_', 'gs_'))]

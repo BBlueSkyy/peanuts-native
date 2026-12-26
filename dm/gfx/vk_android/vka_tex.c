@@ -2165,14 +2165,15 @@ static void bc_sync_queue_rect_locked(vka_img *src, const bc_rect *rc) {
 }
 static void bc_sync_queue_locked(vka_img *src) { bc_sync_queue_rect_locked(src, NULL); }
 // PEANUTS begin: the queued BC alias writes copied, all at submission start or those a read needs (PR #824)
-static void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, vka_img *const *keep, int nkeep, const char *where) {
+static void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, vka_img *const *keep, int nkeep, const vka_img *copy_src, const char *where) {
     if (!g_nbc_sync || !cb) return;
     int any_bc = 0, nk = 0;
     for (int i = 0; i < g_nbc_sync; i++) {
         bc_ent ent = g_bc_sync[i];   // PEANUTS: dirty-rect BC alias sync entry
         vka_img *src = ent.im;
         if (!src) continue;   // cancelled by bc_cancel_locked (its pool was dropped)
-        if (nids && (bc_sync_kept_locked(src, keep, nkeep) || !bc_sync_src_matches_reads_locked(src, ids, nids))) { g_bc_sync[nk++] = ent; continue; }
+        if ((copy_src && !bc_alias_match(src, copy_src)) ||
+            (nids && (bc_sync_kept_locked(src, keep, nkeep) || !bc_sync_src_matches_reads_locked(src, ids, nids)))) { g_bc_sync[nk++] = ent; continue; }
         if (src->inited && !img_pool_dead(src) && src->mem) {
             int lk_bc; for (vka_img *dst = live_first(src->mem, &lk_bc); dst; dst = live_next(dst, src->mem, &lk_bc)) {
                 if (!dst->inited || img_pool_dead(dst) || !bc_alias_match(src, dst)) continue;
@@ -2232,7 +2233,7 @@ void vka_tex_bc_sync_flush_reads(VkCommandBuffer cb, const int *ids, int n, vka_
     if (!cb || !ids || n <= 0 || !vka_tex_bc_sync_any_pending()) return;
     nvn_pool_use(1);
     pthread_mutex_lock(&g_tmu);
-    bc_sync_flush_locked(cb, ids, n, keep, nkeep, where);
+    bc_sync_flush_locked(cb, ids, n, keep, nkeep, NULL, where);
     pthread_mutex_unlock(&g_tmu);
     nvn_pool_use(0);
 }
@@ -2571,6 +2572,20 @@ vka_img *vka_tex_get_src(const tex_t *t, VkCommandBuffer cb) {   // PEANUTS: vka
     int prev = g_first_copy_src; g_first_copy_src = 1;
     vka_img *im = vka_tex_get(t, cb);
     g_first_copy_src = prev;
+    // A copy reads its source just as a shader does. Making a compressed view
+    // above may itself queue the integer image's latest blocks for that view.
+    // Drain those producers before the copy, not at the next submission.
+    vka_img *top = im && im->par ? im->par : im;
+    if (DM_GAME_BC_COPY_SYNC && cb && top && compressed(&top->f) && vka_tex_bc_sync_any_pending()) {
+        nvn_pool_use(1); pthread_mutex_lock(&g_tmu);
+        int before = g_nbc_sync;
+        bc_sync_flush_locked(cb, NULL, 0, NULL, 0, top, "copy source");
+        if (g_nbc_sync < before) {
+            static unsigned logs;
+            if (logs++ < 8) VLOG("bc copy source sync: serial %llu %ux%u format %#x: %d queued producer(s) drained before texture copy", (unsigned long long)top->serial, top->w, top->h, top->d.format, before - g_nbc_sync);
+        }
+        pthread_mutex_unlock(&g_tmu); nvn_pool_use(0);
+    }
     return im;
 }
 // PEANUTS begin: GL interop (hle_nvn.c, vka_gl.c). An NVN texture made from a GL texture has no storage: its image is the GL texture's AHardwareBuffer, imported (dedicated memory),
@@ -5368,7 +5383,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
     // PEANUTS: fallback for reads the draw/dispatch hook cannot see: a bindless texture-pool handle is read with
     // r[i].tid == 0, so no sampled ID names its BC alias. Drain only what is still queued from earlier
     // submissions, before this submission's commands are recorded; intra-submission ordering is unchanged.
-    bc_sync_flush_locked(cb, NULL, 0, NULL, 0, "submit (previous)");
+    bc_sync_flush_locked(cb, NULL, 0, NULL, 0, NULL, "submit (previous)");
     int n_up = 0;
     for (int i = 0; i < g_nredo; i++) {   // CPU writes to textures that already have an image (WriteTexels): from now on they follow their storage
         vka_img *im = g_redo[i];   // PEANUTS(upstream-candidate): (NULL: freed while queued, redo_forget_locked)

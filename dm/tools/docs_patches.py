@@ -145,6 +145,9 @@ SHADER_BINDING = [
 # Profile switches: (key, the start of its value ('' = any), entry). A key is per-game data, so `game`; its goal is `host` where it is the semantics every game should get
 DEFAULT_SOON = 'a default for every game after `regress.py check` on the games'
 SWITCH_BINDING = [
+    ('bc_copy_sync', '', {'what': 'queued BC alias writes before texture-copy source reads', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
+     'why': 'WRC 9 car-paint BC inputs are zero after same-frame compression and copies; the copy-source path omits the read dependency already honored by shader reads',
+     'blocked': 'device validation of the ordered copy pending; other profiles keep their existing ordering'}),
     ('tbuf_native_align', '', {'what': 'Vulkan 1.3 format-aware texel-buffer offset alignment', 'now': 'game', 'goal': 'host', 'purpose': 'rendering',
      'why': 'WRC 9 device log rejects writable 12-byte PBR counter buffers under the legacy 64-byte rule; use reported native properties, satisfying both buffer usages',
      'blocked': 'device validation pending; other profiles keep the legacy policy'}),

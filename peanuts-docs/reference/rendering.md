@@ -2088,6 +2088,25 @@ The shader chain, scratch-copy policy, barriers and async scheduling do not
 change. The implementation logs native properties once and up to eight
 storage views formerly rejected by the legacy check.
 
+### BC alias dependencies at texture-copy reads
+
+An integer image may hold encoded blocks for a separate block-compressed image
+over the same guest storage. Shader reads already drain pending alias writes
+before sampling. A transfer source needs the same ordering: its lookup can
+create the compressed view and queue its producer after that producer was
+written in this submission. Deferring the alias copy until the next submission
+lets the transfer read the view's initial zeros.
+
+`bc_copy_sync on` opts into draining the pending producers that match a copy's
+compressed source before recording its read. Both texture-to-texture and
+texture-to-buffer copies use this source lookup; a mip child selects its
+parent's alias. Unrelated producers stay queued. The existing alias copies and
+barriers preserve block bits without CPU readback, re-encoding, shader changes,
+or compilation waits. The default is off pending device coverage. WRC 9's
+[device evidence and limits](../../dm/games/01001A0011798000/README.md#bc-copy-source-ordering)
+explain its opt-in. The CPU mock test verifies dependency order; on-device
+material recovery remains unvalidated.
+
 ### Conservative output protection
 
 `DM_VK_PSO_PROTECT_OUTPUTS=1` is a restart-only policy, **off by default unless a profile opts in** with `pso_protect_outputs on`. The host generates `DM_GAME_PSO_PROTECT_OUTPUTS`; an explicit environment value overrides that profile default. ARK is the first validated opt-in; other profiles keep their existing behavior. It waits for a missing, pending graphics pipeline if its draw writes multiple enabled color attachments, writes depth/stencil, or is in a subresource range's first recorded attachment frame. Existing small-target/storage-write guards retain precedence. It uses the existing queued-job takeover/wait path, without shader keys, size cutoffs, descriptor/format changes or new GPU barriers. Compute and other graphics work retain their asynchronous policies. A real failed creation is never reclassified as pending work.
