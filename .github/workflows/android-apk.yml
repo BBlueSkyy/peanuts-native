@@ -2,7 +2,7 @@ name: Android consolidated APK
 
 on:
   push:
-    branches: [integration/upstream-0.2.2, main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support, feat/darksiders-warmastered-support]
+    branches: [integration/upstream-0.2.2, main, consolidation/approved-0.1.11-20261203, feat/constance-support, fix/dbfz-prepare, fix/bulletstorm-library-ui, feat/bioshock-remastered-support, review/bioshock-remastered, feat/grid-autosport-support, feat/samurai-jack-support, feat/gas-guzzlers-extreme-support, feat/ark-survival-evolved-support, feat/darksiders-warmastered-support, feat/wrc9-support]
     paths-ignore:
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/android-validation.yml'
@@ -77,6 +77,12 @@ jobs:
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
       - name: Test program launch HLE
         run: python3 peanuts/tests/test_program_launch.py
+      - name: Validate WRC 9 reader and exact update profile
+        if: github.ref == 'refs/heads/feat/wrc9-support'
+        run: |
+          python3 -m unittest dm.tools.tests.test_split_ppkg peanuts.tests.test_shader_readers
+          python3 dm/peanuts/profile/gen_runtime_profile.py check-all
+          sh peanuts/scripts/check-profiles.sh 01001A0011798000
       - name: Test Darksiders base profile
         if: inputs.darksiders_experimental == true || github.ref == 'refs/heads/feat/darksiders-warmastered-support'
         run: |
@@ -155,6 +161,12 @@ jobs:
             if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
             app_id=peanutsexperimental
             label="Peanuts Spyro Experimental"
+          fi
+          if [[ "${GITHUB_REF}" == refs/heads/feat/wrc9-support ]]; then
+            title=01001A0011798000
+            if [[ ",$games," != *",$title,"* ]]; then games="$games,$title"; fi
+            app_id=peanutsexperimental
+            label="Peanuts WRC 9 Experimental"
           fi
           ./gradlew --no-daemon --stacktrace -PnxGames="$games" -PnxApp=peanuts -PnxAppId="$app_id" -PnxLabel="$label" -PnxVersion=0.2.2 -PnxMinSdk=31 -PnxGenericHost=true apk
       - name: Sign APK with permanent key
@@ -255,10 +267,38 @@ jobs:
                   assert len(shaders) >= 56000, f'Unexpected shader map rows: {len(shaders)}'
           print('Spyro: signed Android 12, update 1.01, EOS fix and shader tables included')
           PY
+      - name: Verify WRC 9 in signed Experimental APK
+        if: github.ref == 'refs/heads/feat/wrc9-support'
+        run: |
+          set -euo pipefail
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android/app/out/nxnative-android-peanuts.apk)"
+          printf '%s\n' "$badging" | grep -Fq "package: name='dev.nxnative.android.peanutsexperimental'"
+          printf '%s\n' "$badging" | grep -Eq "^(minSdkVersion|sdkVersion):'31'$"
+          python3 - <<'PY'
+          import io, zipfile
+          from collections import Counter
+          title = '01001A0011798000'
+          with zipfile.ZipFile('android/app/out/nxnative-android-peanuts.apk') as apk:
+              assert apk.read(f'assets/profiles/{title}.profile.bin')
+              with zipfile.ZipFile(io.BytesIO(apk.read('assets/pack/tools.zip'))) as tools:
+                  assert tools.read('dm/gfx/tools/ssr_ppkg.py')
+                  assert 'ssr_ppkg' in tools.read('dm/gfx/tools/shader_readers.py').decode()
+                  root = f'dm/games/{title}/'
+                  profile = tools.read(root + 'game.tsv').decode()
+                  assert 'require_base_update\tv131072\n' in profile
+                  builds = [r for r in profile.splitlines() if r.startswith('build\t')]
+                  assert len(builds) == 1 and builds[0].startswith('build\tv131072\t1.2.0\tmain=66b2dea98b5cdf656f03486cf8021c29\t')
+                  rows = [r.split('\t') for r in tools.read(root + 'shader_map.tsv').decode().splitlines() if r.startswith(('vs_', 'ps_', 'cs_', 'hs_', 'ds_', 'gs_'))]
+                  assert len(rows) == len({r[3] for r in rows}) == 1152
+                  assert Counter(r[2] for r in rows) == dict(vertex=409, pixel=659, compute=69, hull=4, domain=9, geometry=2)
+                  for name in ('shader_files.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv'):
+                      assert tools.read(root + name)
+          print('WRC 9: signed Android 12 Experimental, exact 1.2.0 profile, PPKG reader and all stage tables included')
+          PY
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ${{ github.ref == 'refs/heads/integration/upstream-0.2.2' && 'peanuts-android12-experimental-upstream-0.2.2' || (inputs.spyro_experimental || github.ref == 'refs/heads/feat/spyro-reignited-trilogy-support') && 'peanuts-android12-experimental-spyro' || (inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support') && 'peanuts-android12-experimental-darksiders' || 'peanuts-android12-consolidated' }}
+          name: ${{ github.ref == 'refs/heads/feat/wrc9-support' && 'peanuts-android12-experimental-wrc9' || github.ref == 'refs/heads/integration/upstream-0.2.2' && 'peanuts-android12-experimental-upstream-0.2.2' || (inputs.spyro_experimental || github.ref == 'refs/heads/feat/spyro-reignited-trilogy-support') && 'peanuts-android12-experimental-spyro' || (inputs.darksiders_experimental || github.ref == 'refs/heads/feat/darksiders-warmastered-support') && 'peanuts-android12-experimental-darksiders' || 'peanuts-android12-consolidated' }}
           path: android/app/out/nxnative-android-peanuts.apk
           if-no-files-found: error
       - name: Upload build diagnostics

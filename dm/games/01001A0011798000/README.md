@@ -1,46 +1,67 @@
 # WRC 9 FIA World Rally Championship
 
-Title ID: `01001A0011798000` (Switch 1). Engine: KT Engine.
+Title ID `01001A0011798000`, Switch 1, KT Engine, NVN, Nintendo SDK 10.6.0,
+FMOD audio. Experimental Android profile for **update 1.2.0 (`v131072`) only**;
+the original base and update are both required.
 
 ## Status
 
-Investigation only; **not a runnable profile**. No `game.tsv`, shader tables,
-catalog entry or executable patches have been added. This directory is ignored
-by `game.py`'s profile enumeration until a verified `game.tsv` exists.
+Offline shader preparation and Vulkan translation pass. **No phone boot or
+gameplay has been validated.** Graphics, stability and frame rate remain
+unverified. The source profile is experimental, not a release-list entry.
 
-The owner fork was inspected at `6d6319c1b26b9ad1d08eadb901c65442ae861039`.
-No WRC 9 profile was present there, in NxNative main at
-`97ea6e6f089d9c9e216e3662a8f06bddd2818af6`, or in official Peanuts main/dev at
-`075173975b2d06fda1cf72c465c8d3d70d5a3538` /
-`15348bac7b25225cb87d0514541c5ac2606242d1`. Public branch listings contained
-no WRC-named branch; PR searches for WRC across these three repositories returned
-no matches on 2026-12-26. Unpublished work and branches with unrelated names
-are not ruled out.
+The supplied collection contains headers/indexes for all 58 effective-update
+PKGs and all 204 PFX members named by those indexes, without extraction errors.
+Stored payload hashes and decoded lengths were verified. PPKG v2 contains
+`PKGB` members with stored/LZ4-frame payloads. PFX starts with `UNDEFINDENDI`;
+NVN code precedes each control section. Unlike the strict Generations reader,
+WRC 9 needs headerless compute recognized from the control's workgroup.
+
+| Unique shaders | Count |
+| --- | ---: |
+| Vertex | 409 |
+| Pixel | 659 |
+| Compute | 69 |
+| Hull | 4 |
+| Domain | 9 |
+| Geometry | 2 |
+| Total | 1,152 |
+
+The unchanged repository translator produced **1,424 SPIR-V modules**, all
+accepted by `spirv-val --target-env vulkan1.3` (SPIRV-Tools 2023.1). All 1,152
+shaders translated successfully; no undecoded binding slots or unknown binding
+kinds were reported. The shader chain and its headers/lock are unchanged.
+No library or game payload is published in this profile.
+
+The scanner was exercised against sparse fixtures reconstructed exclusively
+from the supplied archive headers, indexes and PFX records, at their original
+offsets, plus the original update main NSO. The fixture scan visits all 58 PKGs;
+the targeted scan visits six. Their four shader tables match byte for byte.
+The scan found no additional shaders in main. No claim is made that the
+unprovided non-PFX RomFS contents have been fully inspected.
+
+`shader_files.tsv` includes every PKG with PFX shaders, including copies whose
+keys first appear elsewhere. The 818 vertex/pixel cover pairs are conservative
+vertex-output padding, not observed game pipelines or a prewarm seed. Real
+pipeline keys must come from device runs.
 
 ## Tested on
 
-No device run, shader translation or game build yet. Target: Moto G100,
-Android 12, Snapdragon 870 / Adreno 650, Turnip (exact version pending).
-Gameplay, graphics and performance are unverified; 30 FPS is a target.
+Offline Linux preparation and synthetic reader tests only. Target device:
+Moto G100, Android 12, Snapdragon 870 / Adreno 650, Turnip (exact version pending).
+No device, driver, FPS or visual-quality result is claimed.
 
 ## Builds
 
-| Candidate | NSO Build IDs | API / SDK | Shader format | Compatibility |
-| --- | --- | --- | --- | --- |
-| Base v0 / 1.0.0 | Verified below | NVN / 10.6.0 | PFX references; payload absent | Unverified |
-| Update v131072 / 1.2.0 | Verified below | NVN / 10.6.0 | PFX references; payload absent | Unverified |
+| Candidate | Recognition | Shader evidence | Device status |
+| --- | --- | --- | --- |
+| Base v0 / 1.0.0 | Disabled | Base resources present in the effective filesystem; no independent base profile | Untested |
+| Update v131072 / 1.2.0 | Exact-build profile | 204 PFX members; 1,152 unique shaders | Untested |
 
-No version is enabled. The supplied extraction manifest identifies v131072 as
-the effective base-plus-update filesystem; its NACP reports 1.2.0 and the base
-NACP reports 1.0.0. The manifest reports the expected base title and update
-`01001A0011798800`. The original CNMT containers are not in this attachment.
-
-### Evidence from the supplied metadata
-
-The supplied `WRC9_Base_e_Update_Metadados.zip` contains both ExeFS sets, NPDMs,
-control metadata, settings and RomFS inventories. All eight NSOs decompressed
-to their declared segment lengths and passed their enabled segment SHA-256
-checks. Full 32-byte NSO header Build IDs (including zero padding):
+The extraction manifest identifies the effective base-plus-update filesystem;
+its NACP reports 1.2.0 and the base NACP reports 1.0.0. All eight supplied NSOs
+passed enabled segment SHA-256 checks after decompression. Full NSO header
+Build IDs, including zero padding (the profile uses the first 16 bytes):
 
 | Module | Base v0 | Effective v131072 |
 | --- | --- | --- |
@@ -49,67 +70,48 @@ checks. Full 32-byte NSO header Build IDs (including zero padding):
 | sdk | `bbc88b74cd99a89dda01ee7be469161200bcc28b000000000000000000000000` | Same |
 | subsdk0 | `c68642470498a189e65f3f745db5b502b9269f79000000000000000000000000` | Same |
 
-The three shared modules are byte-identical, checked by file SHA-256, not just
-Build ID. SDK middleware strings identify NintendoSDK_NVN/nnSdk 10.6.0 and
-NintendoSDK_movie 10.6.0; `main` references NVN entry points and FMOD. Both
-NPDMs have the AArch64 flag set and declare 16 MiB of system resource. Process
-heap, alias requirements, NVN depth/origin conventions and exact API version
-still require investigation; no Generations memory values are justified.
+The three shared modules are byte-identical, not just Build-ID matches.
+`subsdk0` is NintendoSDK_movie 10.6.0. NPDM declares AArch64, 39-bit address
+space and 16 MiB system resource. The profile loads main, subsdk0 and sdk.
 
-The inventories contain 21,531 / 21,535 files and 40 / 58 `.PKG` archives for
-base / effective update. The update adds 18 `CHUNK_*_PATCH*.PKG` paths; all 40
-base archive paths retain their listed sizes (their content hashes are absent).
-`Switch/PKG/CHUNK_0/CHUNK_0.PKG` is 2,736,412,153 bytes. The attachment contains
-no PKG headers, indexes or PFX payloads. Therefore PPKG version, codec, stage
-layout and complete shader count remain unverified.
+## Memory and original settings
 
-Both executables reference `DATA:/ENGINE/EFFECTS/*.PFX`, including deferred
-lighting, cascaded shadows, dynamic sky and post effects. These string
-references establish candidate resource names, not extracted shaders.
-`SETTINGS.CFG` keeps Switch `VSyncInterval = 2` with its 30 FPS comment and
-1920 x 1080 initial dimensions in both builds; actual runtime/dynamic
-resolution is unmeasured. Its Switch static-shadow settings change Diameter
-8000 / Size 8192 to Diameter 2000 / Size 4096 in the update. These are original
-game changes, not host optimizations. The Generations-specific VSyncMode
-override must not be used for this different settings layout.
+In update main, `nninitStartup` queries memory information, requests
+`align_down(pool - used - 0x3000000, 2 MiB)` via SetMemoryHeapSize and allocates
+that block. The provisional virtual layout reserves 8 GiB, including a
+4.375 GiB alias and room for a 3.125 GiB heap. These are address reservations,
+not an 8 GiB physical allocation. The alias requirement is **not measured**;
+the profile retains its guess comment pending a device memory/region trace.
+
+Stock Switch settings retain 30 FPS pacing (`VSyncInterval = 2`) and initial
+1920 x 1080 dimensions; dynamic resolution and actual runtime resolution are
+unmeasured. The update itself changes Switch static-shadow Diameter/Size from
+8000/8192 to 2000/4096. The profile does not alter these settings, lower graphics
+or disable asynchronous compilation. No FPS/performance recommendation is
+shipped before a phone measurement.
+The new profile starts with runtime default-gate epoch 3; no older baseline
+has device evidence for WRC 9.
 
 ## KT Engine reference
 
 [WRC Generations](https://github.com/seedds/nxnative/tree/97ea6e6f089d9c9e216e3662a8f06bddd2818af6/dm/games/0100041018810000)
-1.2.2 uses NVN, Nintendo SDK 13.3.0 and `main`, `subsdk0`, `sdk`.
-NxNative's `dm/gfx/tools/shader_split.py` at that revision reads PPKG v2:
-variable-length member names, a bounded index starting at 0x30, `PKGB` payload
-markers, codec 0 (stored) or 2 (LZ4 frame), and only `.PFX` members. Its PFX
-reader checks `UNDEFINDENDI` and NVN stage code preceding its control section.
-The owner's fork at the inspected revision has neither reader.
-
-These are reference facts about Generations. WRC 9 has the older 10.6.0 SDK,
-and its archive version, codecs, effect layout, stage set and depth convention
-must be compared with actual payloads before adapting the reader.
-The Generations Metal cubemap/copy fixes do not establish a Vulkan defect.
-Its 8 GiB address reservation, alias layout and staged 60 FPS setting are not
-WRC 9 defaults. Its 1,218 libraries are not a WRC 9 shader count.
+uses SDK 13.3.0, whereas WRC 9 uses 10.6.0. Its archive format was a technical
+reference, checked against the supplied WRC 9 data before implementation.
+Generations' Metal lighting fixes and VSyncMode override are not applied.
+No WRC 9-specific Vulkan defect has yet been observed on a device.
 
 ## Open
 
-- Next collect bounded headers/indexes from the effective v131072 `.PKG`
-  archives and, only where a validated index names them, stored `.PFX` members.
-  The effective filesystem includes base chunks and update chunks, avoiding a
-  duplicate base pass. A format mismatch must produce an evidence report,
-  not trigger a whole-archive or whole-RomFS fallback.
-- Keep base v0 investigated but disabled; prioritize one exact update 1.2.0
-  profile. Shared modules do not establish cross-version shader compatibility.
-- If the PPKG/PFX layouts match, adapt the reader in a separate prerequisite
-  change, with stored/compressed and malformed-input tests. If they differ,
-  implement the observed format rather than forcing the Generations reader.
-- Generate shader tables from the verified candidate and compare targeted/full
-  results before enabling fast Prepare. Validate SPIR-V and stage coverage.
-- Add catalog recognition and an isolated Android 12 Experimental build only
-  once exact build gates and usable shader inputs exist. Preserve permanent
-  signing, saves, controls, other profiles and asynchronous compilation.
-- Validate startup through gameplay on the named driver, including lighting,
-  shadows, reflections, vegetation and weather; then measure CPU, GPU, replay,
-  transfers, memory and pipeline stutter before selecting optimizations.
+- Boot with base plus exact update 1.2.0; record the driver version and memory
+  layout. Correct the provisional alias/heap sizes from evidence if necessary.
+- Validate menus and first gameplay, then lighting, shadows, reflections,
+  vegetation and weather. Capture missing-shader diagnostics if any appear;
+  the archive audit is not a gameplay-completeness claim.
+- Check sustained CPU/GPU/replay/transfer timings, pipeline stutter and memory
+  before tuning for the 30 FPS target. Keep original visuals and async workers.
+- Collect an actual smoke route, pipeline prewarm keys and longer-session logs.
+  Base-only play, other updates, full stages and alternate drivers are untested.
 
-No APK build was dispatched for this documentation-only checkpoint. The single
-Experimental build remains pending implementation; no merge or monitoring.
+One Android 12 Experimental build is configured on the WRC 9 branch, with the
+existing permanent signing and separate Experimental application ID. No merge
+or build monitoring is authorized.
