@@ -64,6 +64,7 @@ SCALAR = {
     'PSO_PROTECT_OUTPUTS': ('pso_protect_outputs', 'int'),   # vka_draw.c producer_on (profile opt-in)
     'SB_UNBOUNDED_OFF': ('sb_unbounded_off', 'int'),   # vka_draw.c: sb_unbounded off selects declared buffer sizes
     'MOVIE_EOS_LAST_TIME': ('movie_eos_last_time', 'int'),   # hle_movie.c md_out_pts (Spyro opt-in)
+    'TBUF_NATIVE_ALIGN': ('tbuf_native_align', 'int'),   # vka_tbuf.c: Vulkan 1.3 format-aware alignment, opt-in
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (hle_nvn.c nvn_api)
@@ -111,6 +112,7 @@ LAYOUT = [
     ('pso_protect_outputs', 'u32'),
     ('sb_unbounded_off', 'u32'),
     ('movie_eos_last_time', 'u32'),
+    ('tbuf_native_align', 'u32'),
 ]
 
 

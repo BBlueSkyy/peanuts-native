@@ -10,6 +10,8 @@
 // Unreal Engine 5 reads its per-object data in vertex shaders this way (Orbitals: the title screen's one plane read zeros and was never drawn, the background stayed black).
 // Not done: a buffer texture bound as a storage image (its writes would have to go back to the memory); it reads and writes nothing (logged)
 #include "vka.h"
+#include "game_profile.h"
+#include "vka_tbuf_align.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -20,6 +22,21 @@ void vka_mem_describe(uint64_t addr, char *out, size_t n);   // (vka_mem.c, diag
 enum { ROW = 16384, NVIEW = 256, NIMG = 256 };
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+
+VkDeviceSize vka_tbuf_alignment(uint32_t texel) {
+    int enabled = DM_GAME_TBUF_NATIVE_ALIGN != 0;
+    VkDeviceSize legacy = V.props.limits.minTexelBufferOffsetAlignment;
+    VkDeviceSize align = vktb_alignment(enabled, legacy, V.tbuf_uniform_align, V.tbuf_uniform_single,
+                                       V.tbuf_storage_align, V.tbuf_storage_single, texel);
+    if (enabled) {
+        static _Atomic int logged;
+        if (!atomic_exchange(&logged, 1))
+            VLOG("native texel alignment: legacy %llu; uniform %llu/single %u, storage %llu/single %u; texel %u -> %llu (both buffer usages)",
+                 (unsigned long long)legacy, (unsigned long long)V.tbuf_uniform_align, V.tbuf_uniform_single,
+                 (unsigned long long)V.tbuf_storage_align, V.tbuf_storage_single, texel, (unsigned long long)align);
+    }
+    return align;
+}
 
 typedef struct { int id, format; uint64_t addr, bytes; uint32_t elems; vka_fmt f; } tb_t;
 static int tb_of(int id, tb_t *t) {
@@ -50,7 +67,7 @@ VkBufferView vka_tbuf_view(int id, int writes) {
     if (n < t.elems) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 4) VRED("buffer texture ID %d: %u elements, the device's texel buffers hold %llu: the rest reads as zero", id, t.elems, (unsigned long long)max); }
     VkDeviceSize range = (VkDeviceSize)n * t.f.bpb, off = 0; VkBuffer buf = VK_NULL_HANDLE;
     if (vka_gpu_addr_run(t.addr, range, &buf, &off) < range) { not_placed(&t, "texel buffer"); return VK_NULL_HANDLE; }   // PEANUTS: resolve virtual pool texel buffers
-    VkDeviceSize al = V.props.limits.minTexelBufferOffsetAlignment;
+    VkDeviceSize al = vka_tbuf_alignment(t.f.bpb);
     if (al > 1 && off % al) {
         static _Atomic int k; if (atomic_fetch_add(&k, 1) < 8)
             VRED("buffer texture ID %d at %#llx: offset %#llx in its segment is not a multiple of the device's texel buffer alignment %llu: not bound", id, (unsigned long long)t.addr, (unsigned long long)off, (unsigned long long)al);

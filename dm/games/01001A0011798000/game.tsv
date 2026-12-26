@@ -4,6 +4,9 @@ program_id	01001A0011798000
 name	WRC 9 FIA World Rally Championship
 # New experimental profile starts with the current runtime defaults.
 baseline	3
+# Device log: PROBELIGHTINGCULLING_PBR cannot reset two 12-byte counters under
+# the legacy 64-byte check. See README.md, Vehicle lighting investigation.
+tbuf_native_align	on
 
 # Verified from the supplied effective base+update ExeFS and control metadata.
 build	v131072	1.2.0	main=66b2dea98b5cdf656f03486cf8021c29	subsdk0=c68642470498a189e65f3f745db5b502	sdk=bbc88b74cd99a89dda01ee7be4691612

@@ -6,9 +6,10 @@ the original base and update are both required.
 
 ## Status
 
-Offline shader preparation and Vulkan translation pass. **No phone boot or
-gameplay has been validated.** Graphics, stability and frame rate remain
-unverified. The source profile is experimental, not a release-list entry.
+Offline shader preparation and Vulkan translation pass. The owner reached
+gameplay on Moto G100 with commit `2d4561f1b40c`, reporting approximately 30 FPS,
+but the vehicle renders white. The lighting correction below is not yet
+validated on the phone. The source profile remains experimental.
 
 The supplied collection contains headers/indexes for all 58 effective-update
 PKGs and all 204 PFX members named by those indexes, without extraction errors.
@@ -47,16 +48,17 @@ pipeline keys must come from device runs.
 
 ## Tested on
 
-Offline Linux preparation and synthetic reader tests only. Target device:
-Moto G100, Android 12, Snapdragon 870 / Adreno 650, Turnip (exact version pending).
-No device, driver, FPS or visual-quality result is claimed.
+Owner-supplied log `01001A0011798000-20261226-104747.zip` and screenshot:
+Moto G100, Android 12, Snapdragon 870 / Adreno 650, WN-Turnip-1.19-p_Axxx,
+Mesa 26.3.0-devel (`git-30da39187d`), Vulkan 1.3.363. Gameplay is visible;
+approximately 30 FPS is owner-reported, not a controlled timing comparison.
 
 ## Builds
 
 | Candidate | Recognition | Shader evidence | Device status |
 | --- | --- | --- | --- |
 | Base v0 / 1.0.0 | Disabled | Base resources present in the effective filesystem; no independent base profile | Untested |
-| Update v131072 / 1.2.0 | Exact-build profile | 204 PFX members; 1,152 unique shaders | Untested |
+| Update v131072 / 1.2.0 | Exact-build profile | 204 PFX members; 1,152 unique shaders | Gameplay reached; white vehicle, lighting fix pending |
 
 The extraction manifest identifies the effective base-plus-update filesystem;
 its NACP reports 1.2.0 and the base NACP reports 1.0.0. All eight supplied NSOs
@@ -98,11 +100,67 @@ has device evidence for WRC 9.
 uses SDK 13.3.0, whereas WRC 9 uses 10.6.0. Its archive format was a technical
 reference, checked against the supplied WRC 9 data before implementation.
 Generations' Metal lighting fixes and VSyncMode override are not applied.
-No WRC 9-specific Vulkan defect has yet been observed on a device.
+The first WRC 9 device log exposes the runtime issue investigated below.
+
+## Vehicle lighting investigation
+
+The tested commit has 306 graphics / 77 compute pipelines and zero creation
+failures by frame 3600. The log records live car-paint pairs with pixel shader
+`cb8a3fde1c7caac6` (`VEHICLECARPAINT.PFX`) and vertex shaders
+`a29522332bca6686` / `2322250801a80284`. Its five fragment input locations
+0, 1, 2, 3 and 5 are all written by both translated vertex shaders. The fragment
+shader samples material textures and writes three G-buffer outputs; it is not
+a constant-white replacement. No pair-table or shader translation edit is
+justified by these signatures.
+
+A concrete PBR failure is present: compute `aa4ff781cc51eb49`, from
+`PROBELIGHTINGCULLING_PBR.PFX`, binds two writable R32 three-element buffers at
+bindings 1 and 2. The original translated compute writes the initialization
+values 0, 1, 1 into each buffer. The log rejects both 12-byte buffers because
+their segment offsets `0xd195ec` and `0x923484` are not multiples of the legacy
+64-byte limit, and substitutes empty descriptors. Neither counter initialization
+therefore reaches the intended GPU memory. The dispatch remains active during
+gameplay; this is independent of a missing albedo file.
+
+[Vulkan 1.3 provides format-aware uniform/storage texel alignment](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceLimits.html).
+The replay
+already queries those properties but discarded them. `tbuf_native_align on`
+opts this profile into their effective alignment, in both the primary binding
+path and fallback cache. Both usage limits must be satisfied because placed
+buffers have both usage bits. When both single-texel properties allow R32,
+the effective alignment is 4 bytes and both recorded offsets become legal.
+The Mesa Turnip source advertises 64 bytes with single-texel alignment for
+both usages, consistent with the [same defect class in upstream PR #2062](https://github.com/igawa6/peanuts-native/pull/2062).
+This backport keeps a WRC-only profile opt-in instead of taking a new global
+default-gate epoch. The exact custom driver properties are checked at runtime.
+If the properties are absent or stricter, the code keeps their required limit;
+it never aligns the address down, shifts indices, copies writable buffers or
+binds an invalid view. The next log reports the actual driver properties and
+up to eight successful storage views previously rejected by the legacy check.
+
+This corrects the proven counter-store loss. **Whether it explains the entire
+white-car image remains a device-test question**; the log has no per-draw
+attachment readback or material texture dump to prove the final pixel cause.
+Descriptor/sampler contents, albedo/UV values, sRGB and cubemap data have not
+been observed directly and are not changed speculatively.
+
+There is also a separate confirmed issue: `OPTICSFRONT.PFX` pixel
+`47e39c73a78c91f9` and `OPTICSREAR.PFX` pixel `d070fae81219e4ed` request SRC1
+blending but have no dual-source library module. Those are vehicle-light
+shaders, not the car-paint shader; their warning does not prove the body-white
+cause. They remain open rather than force a shader-library regeneration in
+this runtime-only counter correction.
+
+The cumulative 47,901 async-skipped draws do not identify a particular material
+pass. Only one more was skipped between frames 3300 and 3600. A lost one-shot
+producer is not excluded, but there is insufficient target-level evidence to
+enable broad output waits or disable async compilation. The correction leaves
+both async paths, graphics settings and shaders unchanged; no new Prepare or
+game extraction is needed. Painting and FPS still require an A/B device run.
 
 ## Open
 
-- Boot with base plus exact update 1.2.0; record the driver version and memory
+- Retest with base plus exact update 1.2.0; record the driver version and memory
   layout. Correct the provisional alias/heap sizes from evidence if necessary.
 - Validate menus and first gameplay, then lighting, shadows, reflections,
   vegetation and weather. Capture missing-shader diagnostics if any appear;

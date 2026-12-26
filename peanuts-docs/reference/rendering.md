@@ -2071,6 +2071,23 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Found on:** [Super Mario Odyssey](../../dm/games/0100000000010000/README.md) on an AYN Thor (Adreno 740, Turnip).
 
 <!-- PEANUTS: an entry of this fork. -->
+### Format-aware texel buffer alignment
+
+`tbuf_native_align on` is a profile-only opt-in to Vulkan 1.3's reported
+uniform/storage texel-buffer alignment properties. Omitted means off and keeps
+the legacy `minTexelBufferOffsetAlignment` rule. A Vulkan 1.3 instance enables
+`texelBufferAlignment`; no extra feature structure is required. The effective
+rule takes a single texel (one component for three-component formats) where
+the matching single-texel property permits it, bounded by the reported byte
+alignment. Both usage requirements apply because placed buffers have both
+uniform and storage texel usage; the stricter power-of-two alignment wins.
+Absent properties retain the legacy limit. Neither addresses nor indices are
+rounded or rebased. The primary binding and fallback view cache share this
+rule. WRC 9 opts in; see its [device findings](../../dm/games/01001A0011798000/README.md#vehicle-lighting-investigation).
+The shader chain, scratch-copy policy, barriers and async scheduling do not
+change. The implementation logs native properties once and up to eight
+storage views formerly rejected by the legacy check.
+
 ### Conservative output protection
 
 `DM_VK_PSO_PROTECT_OUTPUTS=1` is a restart-only policy, **off by default unless a profile opts in** with `pso_protect_outputs on`. The host generates `DM_GAME_PSO_PROTECT_OUTPUTS`; an explicit environment value overrides that profile default. ARK is the first validated opt-in; other profiles keep their existing behavior. It waits for a missing, pending graphics pipeline if its draw writes multiple enabled color attachments, writes depth/stencil, or is in a subresource range's first recorded attachment frame. Existing small-target/storage-write guards retain precedence. It uses the existing queued-job takeover/wait path, without shader keys, size cutoffs, descriptor/format changes or new GPU barriers. Compute and other graphics work retain their asynchronous policies. A real failed creation is never reclassified as pending work.

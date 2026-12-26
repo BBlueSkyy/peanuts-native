@@ -414,6 +414,14 @@ static int init_once(void) {
     VkPhysicalDeviceMeshShaderPropertiesEXT pmesh = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_PROPERTIES_EXT, .pNext = &pdr};
     VkPhysicalDeviceProperties2 p2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = x_mesh ? (void *)&pmesh : (void *)&pdr};
     vk.vkGetPhysicalDeviceProperties2(V.pd, &p2);
+    // Vulkan 1.3 enables texelBufferAlignment through the instance API. Keep
+    // both usage limits: every placed buffer has uniform AND storage texel use.
+    if (V.props.apiVersion >= VK_API_VERSION_1_3) {
+        V.tbuf_uniform_align = p13.uniformTexelBufferOffsetAlignmentBytes;
+        V.tbuf_storage_align = p13.storageTexelBufferOffsetAlignmentBytes;
+        V.tbuf_uniform_single = p13.uniformTexelBufferOffsetSingleTexelAlignment;
+        V.tbuf_storage_single = p13.storageTexelBufferOffsetSingleTexelAlignment;
+    }
     VLOG("driver: %s (%s), driver ID %d, conformance %u.%u.%u.%u, driver version %#x; %s", pdr.driverName, pdr.driverInfo, pdr.driverID, pdr.conformanceVersion.major,
          pdr.conformanceVersion.minor, pdr.conformanceVersion.subminor, pdr.conformanceVersion.patch, V.props.driverVersion, vka_driver_tag() ? "custom (DM_VK_DRIVER)" : "the system's");
     V.driver_id = (int)pdr.driverID;
