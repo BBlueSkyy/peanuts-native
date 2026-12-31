@@ -80,7 +80,7 @@ public final class Toasts {
         float r = ThemeParts.radius(a, ThemeParts.Part.CARD, PUi.dp(a, 22));
         // the window's own background: its outline's corners are the blur's (DecorView reads them), so the blurred screen ends at the note's edge
         w.setBackgroundDrawable(new Glass.Frost(a, (PUi.col(a, R.color.bn_card) & 0x00FFFFFF) | (blur ? 0x99000000 : 0xF0000000), r, 0, 0, true));
-        if (blur) w.setBackgroundBlurRadius(PUi.dp(a, 24));
+        if (android.os.Build.VERSION.SDK_INT >= 31 && blur) w.setBackgroundBlurRadius(PUi.dp(a, 24));
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         w.setLayout(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT);
@@ -117,6 +117,7 @@ public final class Toasts {
 
     /** Whether the device blurs what is behind a window (off with battery saver, on some devices never) */
     private static boolean blurs(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return false;
         WindowManager wm = c.getSystemService(WindowManager.class);
         return wm != null && wm.isCrossWindowBlurEnabled();
     }

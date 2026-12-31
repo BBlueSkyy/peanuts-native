@@ -121,9 +121,10 @@ developed and tested on the AYN Thor, a dual-screen handheld.
 
 - **Your device:** Settings › Help › **Readiness check** checks whether this device can run your games: Android,
   memory, file access, the GPU and its driver, and each game's needs.
-- **Android 12:** the app installs and opens, and the library, settings, imports and saves work, but games need
-  Android 13. Starting a game shows **Not ready for this game** and says what can help on that device.
-- **Older than Android 12, or not 64-bit ARM:** the app does not install.
+- **Android 11 (experimental), Android 12/12L:** supported by the launcher. Games require a Vulkan 1.1+ loader,
+  a Vulkan 1.3 GPU driver and every mandatory feature in Readiness; the OS version alone does not establish support.
+  Android 11 gameplay on Snapdragon 855 / Adreno 640 still needs real-device validation.
+- **Older than Android 11, or not 64-bit ARM:** the app does not install.
 - **One screen:** games run. A game's companion, the page that shows its map, items or stats on a second screen, can
   share the screen beside the game while a controller is connected, or open from the in-game menu. See
   [Companions](companions.md).

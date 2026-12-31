@@ -341,8 +341,9 @@ What Peanuts Native has beyond running a game, and who made it. Everyone's work 
 - Android 13 or later, a Snapdragon GPU with Vulkan 1.3, and 12 GB of RAM recommended (less is fine
   when the game runs fine on your phone). A Turnip Vulkan driver is
   recommended; the app can download one.
-- Android 12 (experimental): the app installs and opens, and the library, settings, imports and saves work, but games
-  need Android 13. Starting a game says so. <!-- PEANUTS: Android 12 support (app only) -->
+- Android 11 is experimental (API 30, ARM64); Android 12/12L are also accepted. Gameplay still requires a Vulkan 1.1+
+  loader, a Vulkan 1.3 GPU driver and the features reported by Readiness. Snapdragon 855 / Adreno 640 device validation
+  is pending; see [Android 11 testing](peanuts-docs/development/android/ANDROID11.md).
 - Free storage for the game and its build. Plan for the size of the game plus a few GB.
 - Your own `prod.keys`, your own firmware dump (a folder or a `.zip`) and your own game dump (NSP, XCI, either compressed
   as NSZ or XCZ, or a dump folder), with its update. <!-- PEANUTS: .nsz and .xcz (issue #149) -->

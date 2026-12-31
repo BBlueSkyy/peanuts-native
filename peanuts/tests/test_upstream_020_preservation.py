@@ -36,7 +36,7 @@ class Preservation(unittest.TestCase):
 
     def test_android12_identity_and_permanent_signing(self):
         workflow = (ROOT / '.github/workflows/android-apk.yml').read_text()
-        for required in ('-PnxMinSdk=31', 'app_id=peanutsapi31', '-PnxAppId="$app_id"',
+        for required in ('min_sdk=31', '-PnxMinSdk="$min_sdk"', 'app_id=peanutsapi31', '-PnxAppId="$app_id"',
                          'PEANUTS_KEYSTORE_B64', 'PEANUTS_KEYSTORE_PASSWORD',
                          '482ff0be91435830db6b1b2fc68f8836326ddb18c01d0da0f3486bb8e4fe1bfc'):
             self.assertIn(required, workflow)

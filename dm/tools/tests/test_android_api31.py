@@ -1,5 +1,5 @@
 """The launcher runs on Android 12 (API 31/32): no Java call that exists only from API 33 without a version check (PEANUTS: Android 12 support; after
-upstream v0.3.41's test of the same name, which checks its -PnxMinSdk=31 build. Here minSdk 31 is the default build's).
+upstream v0.3.41's test of the same name. API 30 is now the experimental default; this suite keeps API 31 coverage).
 
 - A source scan that needs no SDK, for the calls that crash there (NoSuchMethodError) or need a guard. A line with a `SDK_INT` check on it or within the three
   lines before passes; Streams.java is where the stream helpers live (from API 33 they make the platform call itself).
@@ -46,6 +46,8 @@ def ndk_bin():
 
 
 class Api31(unittest.TestCase):
+    MIN_SDK = 31
+
     def test_no_unguarded_api33_calls(self):
         bad = []
         for f in sorted(SRC.glob('*/java/**/*.java')):
@@ -61,9 +63,9 @@ class Api31(unittest.TestCase):
                         bad.append(f'{f.relative_to(SRC)}:{n}: use {use}')
         self.assertEqual(bad, [], '\n'.join(bad))
 
-    def test_min_sdk_31_target_unchanged(self):
+    def test_min_sdk_30_target_unchanged(self):
         s = (APP / 'build.gradle').read_text(encoding='utf-8')
-        self.assertIn("providers.gradleProperty('nxMinSdk').getOrElse('31')", s)
+        self.assertIn("providers.gradleProperty('nxMinSdk').getOrElse('30')", s)
         self.assertIn('minSdk nxMinSdk', s)
         self.assertIn('targetSdk 35', s)
 
@@ -162,7 +164,7 @@ public final class StreamsApi31JvmTest {
         report = APP / 'build/reports/lint-results-debug.xml'
         if report.exists():
             report.unlink()
-        r = subprocess.run(['./gradlew', 'lintDebug', '-PnxApp=peanuts', '-PnxGenericHost=true', '-PnxPackEngine=fake', '--no-daemon', '-q'],
+        r = subprocess.run(['./gradlew', 'lintDebug', f'-PnxMinSdk={self.MIN_SDK}', '-PnxApp=peanuts', '-PnxGenericHost=true', '-PnxPackEngine=fake', '--no-daemon', '-q'],
                            cwd=APP, capture_output=True, text=True, timeout=1800)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
         self.assertTrue(report.exists(), 'lint wrote no report')
@@ -174,14 +176,16 @@ public final class StreamsApi31JvmTest {
         self.assertEqual(found, [], '\n'.join(found))
 
     @unittest.skipUnless(os.environ.get('PN_STAGE') and ndk_bin(), 'PN_STAGE (the on-device packer stage) or the NDK not set')
-    def test_stage_libs_api31(self):
-        """The prebuilt stage's shared libraries (android/ondevice/build.sh, built for android33) import nothing the API 31 libraries lack"""
+    def test_stage_libs_min_api(self):
+        """Prebuilt stage ELF imports resolve against the selected minimum Android API."""
         bindir = ndk_bin()
         nm = os.path.join(bindir, 'llvm-nm')
-        sysroot = glob.glob(os.path.join(bindir, '../sysroot/usr/lib/aarch64-linux-android/31'))[0]
+        sysroot = glob.glob(os.path.join(bindir, f'../sysroot/usr/lib/aarch64-linux-android/{self.MIN_SDK}'))[0]
 
         def syms(path, defined):
-            out = subprocess.run([nm, '-D', '--defined-only' if defined else '--undefined-only', path], capture_output=True, text=True).stdout
+            result = subprocess.run([nm, '-D', '--defined-only' if defined else '--undefined-only', path], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            out = result.stdout
             got = set()
             for line in out.splitlines():
                 p = line.split()
@@ -192,10 +196,13 @@ public final class StreamsApi31JvmTest {
         def elf(f):
             with open(f, 'rb') as h:
                 return h.read(4) == b'\x7fELF'
-        files = [f for f in glob.glob(os.path.join(os.environ['PN_STAGE'], '**/*'), recursive=True) if os.path.isfile(f) and elf(f)]
+        files = [f for f in glob.glob(os.path.join(os.environ['PN_STAGE'], '**/*'), recursive=True) if os.path.isfile(f) and elf(f) and not f.endswith(('.o', '.a'))]
+        self.assertTrue(files, 'PN_STAGE contains no ELF binaries')
         have = set()
-        for so in glob.glob(sysroot + '/*.so') + files:
-            have |= syms(so, True)
+        # NDK libc++.so/libstdc++.so may be linker scripts, not ELF stubs.
+        runtime = glob.glob(os.path.join(sysroot, '../libc++_shared.so'))
+        for so in glob.glob(sysroot + '/*.so') + runtime + files:
+            if elf(so): have |= syms(so, True)
         missing_libs = {'libcrypto_python.so', 'libssl_python.so', 'libsqlite3_python.so'}   # not in the stage on any Android: those modules never load
         bad = []
         for f in files:

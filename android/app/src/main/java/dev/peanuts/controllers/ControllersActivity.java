@@ -475,8 +475,10 @@ public final class ControllersActivity extends Activity implements InputManager.
     /** Its battery, and whether another connected one of the same model shares its settings */
     private String status(InputDevice d) {
         List<String> s = new ArrayList<>();
-        BatteryState b = d.getBatteryState();
-        if (b != null && b.isPresent() && !Float.isNaN(b.getCapacity())) s.add("Battery " + Math.round(b.getCapacity() * 100) + " %");
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            BatteryState b = d.getBatteryState();
+            if (b != null && b.isPresent() && !Float.isNaN(b.getCapacity())) s.add("Battery " + Math.round(b.getCapacity() * 100) + " %");
+        }
         int same = 0;
         for (int id : im.getInputDeviceIds()) { InputDevice o = InputDevice.getDevice(id); if (o != null && o.getId() != d.getId() && PadPrefs.gamepad(o) && PadPrefs.key(o).equals(PadPrefs.key(d))) same++; }
         if (same > 0) s.add(same == 1 ? "The other one connected shares these settings." : "The others connected share these settings.");
@@ -490,7 +492,7 @@ public final class ControllersActivity extends Activity implements InputManager.
     }
 
     private String motionLine(InputDevice d) {
-        boolean gyro = d.getSensorManager() != null && d.getSensorManager().getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null;
+        boolean gyro = android.os.Build.VERSION.SDK_INT >= 31 && d.getSensorManager() != null && d.getSensorManager().getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null;
         return gyro ? "From the controller" : player == 0 ? "From this device" : "Not on this controller";
     }
 
@@ -500,10 +502,8 @@ public final class ControllersActivity extends Activity implements InputManager.
 
     /** The controller's vibrator; the handheld's own controls use the device's */
     private Vibrator vibrator(InputDevice d) {
-        if (d.getVibratorManager().getVibratorIds().length > 0) return d.getVibratorManager().getDefaultVibrator();
-        if (PadPrefs.kind(d) != PadKind.HANDHELD) return null;
-        Vibrator v = getSystemService(android.os.VibratorManager.class).getDefaultVibrator();
-        return v.hasVibrator() ? v : null;
+        Vibrator v = Vibrators.controller(d);
+        return v != null ? v : PadPrefs.kind(d) == PadKind.HANDHELD ? Vibrators.phone(this) : null;
     }
 
     private void find(InputDevice d) {

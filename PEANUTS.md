@@ -531,3 +531,8 @@ check and the upstream edit list are gone with it.
   2.0.2 with one byte changed stops with its name, where upstream main wrote a `.nup` from it. Numbers: `dm/peanuts/import/HOOKS.md`.
   2026-11-28: a compressed RomFS's hash levels are sized for its decompressed data, the hashes past its stored data zeros; only a level's blocks that hold
   hashes in use are checked now (a good Echoes of Wisdom base was refused as damaged at level 5). Round 64's follow-up.
+
+- 2026-12-31 (experimental Android 11): API 30 launcher paths, unchanged Vulkan
+  loader/driver requirements, and automated/device validation boundaries are
+  recorded in `peanuts-docs/development/android/ANDROID11.md`. No Snapdragon 855
+  gameplay claim; no game profile or Vulkan backend replacement.

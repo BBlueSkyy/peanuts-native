@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="PeanutsParts.Dialog" parent="@style/Theme.Banana.Dialog">
+        <item name="android:windowBackground">@drawable/pn_parts_dialog</item>
+        <item name="android:windowBackgroundBlurRadius">28dp</item>
+        <item name="android:windowBlurBehindEnabled">true</item>
+        <item name="android:windowBlurBehindRadius">10dp</item>
+        <item name="android:backgroundDimAmount">0.35</item>
+        <item name="android:windowAnimationStyle">@style/PeanutsParts.DialogMotion</item>
+    </style>
+</resources>

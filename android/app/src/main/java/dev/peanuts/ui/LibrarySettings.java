@@ -518,7 +518,7 @@ public final class LibrarySettings {
      * Android 15+ may stop before the night (BuildService.nightAlarm)
      */
     static void askAlarms(Activity a) {
-        if (dev.peanuts.build.BuildPipeline.exactAlarms(a)) return;
+        if (android.os.Build.VERSION.SDK_INT < 31 || dev.peanuts.build.BuildPipeline.exactAlarms(a)) return;
         new Sheet(a).setTitle("Allow alarms")
                 .setMessage("Overnight sets an alarm for " + dev.peanuts.build.BuildQueue.NIGHT_FROM + ":00 so the builds start on time. Allow Alarms & reminders for the app. "
                         + "Without it the app waits in the background, and Android may stop that wait before the night.")

@@ -161,8 +161,12 @@ public final class Screens {
         return ScreenRole.UNKNOWN;
     }
 
-    private static DeviceProductInfo productInfo(Display d) {
-        try { return d.getDeviceProductInfo(); } catch (RuntimeException e) { return null; }
+    private static String productInfo(Display d) {
+        if (Build.VERSION.SDK_INT < 31) return null;
+        try {
+            DeviceProductInfo p = d.getDeviceProductInfo();
+            return p == null ? null : ", maker " + p.getManufacturerPnpId() + " \"" + p.getName() + "\"";
+        } catch (RuntimeException e) { return null; }
     }
 
     @SuppressWarnings("deprecation")
@@ -196,11 +200,11 @@ public final class Screens {
         if (d == null) return "none";
         DisplayMetrics m = new DisplayMetrics();
         d.getRealMetrics(m);
-        DeviceProductInfo p = productInfo(d);
+        String p = productInfo(d);
         Display.Mode mode = d.getMode();
         return "display " + d.getDisplayId() + " \"" + d.getName() + "\" " + ScreenRole.typeName(type(d)) + ", " + m.widthPixels + "x" + m.heightPixels
                 + " at " + Math.round(mode.getRefreshRate()) + " Hz, " + String.format(java.util.Locale.ROOT, "%.1f in", inches(d))
-                + (p != null ? ", maker " + p.getManufacturerPnpId() + " \"" + p.getName() + "\"" : ", no maker")
+                + (p != null ? p : ", no maker")
                 + ((d.getFlags() & Display.FLAG_PRESENTATION) != 0 ? ", presentation" : "") + ((d.getFlags() & Display.FLAG_PRIVATE) != 0 ? ", private" : "")
                 + ": " + ScreenRole.name(role(c, d));
     }

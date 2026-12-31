@@ -4,7 +4,7 @@ import android.content.Context;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.os.VibratorManager;
+import dev.peanuts.controllers.Vibrators;
 import android.view.InputDevice;
 
 import java.util.HashMap;
@@ -43,9 +43,7 @@ final class Rumble {
 
     Rumble(Context c) {
         context = c.getApplicationContext();
-        VibratorManager vm = c.getSystemService(VibratorManager.class);
-        Vibrator v = vm != null ? vm.getDefaultVibrator() : null;
-        phone = v != null && v.hasVibrator() ? v : null;
+        phone = Vibrators.phone(c);
     }
 
     /** Right after Native.start (the host reads DM_RUMBLE then, and its lines reach the log): installs the listener and gives player 1 the phone (until a controller takes it) */
@@ -61,12 +59,11 @@ final class Rumble {
         int p = Native.devicePlayer(device);
         InputDevice d = InputDevice.getDevice(device);
         if (p < 0 || d == null) return;
-        VibratorManager vm = d.getVibratorManager();
-        int[] ids = vm.getVibratorIds();
-        Vibrator v = ids.length > 0 ? vm.getDefaultVibrator() : (p == 0 ? phone : null);   // PEANUTS(upstream-candidate)
+        Vibrator pad = Vibrators.controller(d);
+        Vibrator v = pad != null ? pad : (p == 0 ? phone : null);   // PEANUTS(upstream-candidate)
         float g = dev.peanuts.controllers.PadSetup.RUMBLE[dev.peanuts.controllers.PadPrefs.get(context, d).rumble];
         synchronized (this) { gain.put(p, g); }
-        if (set(p, v)) Native.note("rumble: player " + (p + 1) + " (" + d.getName() + ") on " + (v == null ? "no vibrator" : ids.length > 0 ? "the controller's vibrator" : "the phone's vibrator"));
+        if (set(p, v)) Native.note("rumble: player " + (p + 1) + " (" + d.getName() + ") on " + (v == null ? "no vibrator" : pad != null ? "the controller's vibrator" : "the phone's vibrator"));
     }
 
     /** The host moved controllers to other players (GameActivity.padPlayers, Native.deviceFirst): every route is made again from the devices' players now */
