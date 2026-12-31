@@ -72,6 +72,10 @@ The full NativeAOT/SPIRV-Tools stage is validated by CI, not by that CPython che
 
 ## Experimental APK and device acceptance
 
+Download the APK from the Android consolidated APK run for `feat/android11-api30`,
+under Artifacts > `peanuts-android11-experimental-api30`. A branch update or open
+Draft PR alone does not confirm that an Actions run has started.
+
 The dedicated branch's existing APK workflow selects minSdk 30, label
 `Peanuts Android 11 Experimental`, and package
 `dev.nxnative.android.peanutsexperimental`. It keeps the permanent signing key
