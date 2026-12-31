@@ -32,7 +32,7 @@ import dev.nxnative.android.R;
  * surface a round bevel at its rim, the rim pulls the picture in from further inside, red and blue part along the bevel's slope (a coloured fringe),
  * the rim catches light more the steeper it is (Fresnel) and most along the top, and a tint keeps the words on it readable. Android 13 and newer;
  * Android 12 sees the piece blurred under the tint (frost); without a background in the window (a dialog's window, a software canvas) the slab draws
- * as Frost.</li>
+ * as Frost. Android 11 always uses Frost.</li>
  * <li>{@link Rim}: a light round a cover's picture, {@link Ring}: the controller's ring of glass.</li>
  * </ul>
  * A slab draws again only when something it shows changed: its view moved on screen (a scroll, a page coming in) or the background under it moved
@@ -393,7 +393,7 @@ public final class Glass {
             Rect b = getBounds();
             if (b.isEmpty()) return;
             View host = host(this);
-            if (host == null || !c.isHardwareAccelerated() || !through(c, host, b)) { frost.draw(c); return; }
+            if (Build.VERSION.SDK_INT < 31 || host == null || !c.isHardwareAccelerated() || !through(c, host, b)) { frost.draw(c); return; }
             if (Build.VERSION.SDK_INT < 33 || bender == null) {   // Android 12, or no shader: the piece blurred, the tint over it, the rim
                 c.drawPath(path, tintPaint);
                 drawRim(c);
@@ -401,6 +401,7 @@ public final class Glass {
         }
 
         /** The background's piece under b, bent (or blurred), clipped to the shape. False when the window has no background to read */
+        @android.annotation.TargetApi(31) // draw() uses Frost below API 31
         private boolean through(Canvas c, View host, Rect b) {
             double[] f = Backdrop.field(host);
             if (f == null) return false;
@@ -429,6 +430,7 @@ public final class Glass {
             }
         }
 
+        @android.annotation.TargetApi(31)
         private RenderEffect effect(int w, int h) {
             if (Build.VERSION.SDK_INT >= 33 && !benderFailed) {
                 try {

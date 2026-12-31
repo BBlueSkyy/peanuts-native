@@ -229,6 +229,11 @@ set(ADT ${TP}/libadrenotools)
 add_library(nx_linkernsbypass STATIC ${ADT}/lib/linkernsbypass/android_linker_ns.cpp ${ADT}/lib/linkernsbypass/elf_soname_patcher.cpp)
 target_include_directories(nx_linkernsbypass PUBLIC ${ADT}/lib/linkernsbypass)
 target_compile_options(nx_linkernsbypass PRIVATE -O2 -w -fPIC)
+# linkernsbypass uses function-pointer variables with the same names as bionic
+# functions. In the API 30 loader's global group, exporting those OBJECTs
+# redirects a function call to non-executable data (SEGV_ACCERR). Keep the
+# static archive private in both consumers; the public hooks remain exported.
+set_target_properties(nx_linkernsbypass PROPERTIES CXX_VISIBILITY_PRESET hidden)
 add_library(nxadreno SHARED ${ADT}/src/driver.cpp)
 target_include_directories(nxadreno PRIVATE ${ADT}/include ${ADT})
 target_compile_options(nxadreno PRIVATE -O2 -w)

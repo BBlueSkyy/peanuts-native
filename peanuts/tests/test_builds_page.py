@@ -156,7 +156,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('PendingIntent.getForegroundService(c, NIGHT_ALARM, run(c),', svc)
         # the night's wait parks the queue: the service ends and an exact alarm starts it again (Android 15+ counts a wait against 6 hours a day of dataSync)
         self.assertIn('&& nightAlarm(this, true)) { parked = true; return false; }', svc)
-        self.assertIn('else if (am.canScheduleExactAlarms()) { am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); return true; }', svc)
+        self.assertIn('else if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) { am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); return true; }', svc)
         self.assertIn('else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);', svc, 'no exact alarms: the service waits, an inexact alarm wakes it')
         self.assertIn('boolean park = parked && !cancelAll && !timedOut && !q.held() && q.next() != null && PeanutsPrefs.buildOvernight(this);', svc)
         self.assertIn('if (!park) {\n            waitReason = null;\n            nightAlarm(this, false);\n            BuildPipeline.waiting(null, 0);', svc, 'the worker ends: no alarm left')

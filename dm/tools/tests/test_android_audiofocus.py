@@ -30,11 +30,11 @@ class Wiring(unittest.TestCase):
         i = t.index('if (dev.peanuts.PeanutsPrefs.mixAudio(this)) {')
         on, off = t[i:t.index('// PEANUTS end', i)].split('} else {')
         self.assertIn('Native.audioInterrupt(AudioFocus.interrupts(m))', on)              # the mode listener goes through AudioFocus
-        self.assertIn('addOnModeChangedListener(', on)
+        self.assertIn('new AudioModeWatch(audio, ui,', on)
         self.assertNotIn('requestFocus()', on)                                              # on: no focus asked for
         self.assertIn('new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)', off)   # off: the request as before
         self.assertIn('if (requestFocus()) Native.audioInterrupt(false);', off)
-        self.assertIn('removeOnModeChangedListener(audioMode)', t)                          # the listener goes with the screen
+        self.assertIn('audioMode.close()', t)                          # the listener goes with the screen
         start = t[t.index('protected void onStart()'):t.index('protected void onResume()')]
         self.assertIn('if (audio != null && audioMode != null) Native.audioInterrupt(AudioFocus.interrupts(audio.getMode()));', start)
         self.assertLess(start.index('AudioFocus.interrupts(audio.getMode())'), start.index('Native.lifecycle(2)'))   # the return follows the mode as it is now

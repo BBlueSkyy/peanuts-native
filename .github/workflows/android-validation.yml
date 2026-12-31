@@ -44,12 +44,14 @@ jobs:
           bash .github/scripts/install-android-build-dependencies.sh
           python3 -m pip install fonttools lz4 capstone pycryptodome pillow
           sdkmanager --version
-          sdkmanager "platforms;android-36"
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Test readiness
         run: |
           mkdir -p "$RUNNER_TEMP/readiness"
           javac -Xlint:all -Werror -d "$RUNNER_TEMP/readiness" android/app/src/main/java/dev/nxnative/android/Readiness.java android/app/src/main/java/dev/peanuts/online/OnlineEnv.java android/app/src/jvmtest/java/dev/nxnative/android/ReadinessJvmTest.java
           java -cp "$RUNNER_TEMP/readiness" dev.nxnative.android.ReadinessJvmTest
+      - name: Validate Android API compatibility
+        run: python3 -m unittest dm.tools.tests.test_android_api30
       - name: Test program launch HLE
         run: python3 peanuts/tests/test_program_launch.py
       - name: Validate consolidated runtime regressions

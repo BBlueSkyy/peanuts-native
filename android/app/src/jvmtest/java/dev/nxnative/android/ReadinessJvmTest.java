@@ -59,11 +59,24 @@ public final class ReadinessJvmTest {
         check(f.get("driver.info").equals("v1 = one") && f.get("ram_gib").equals("14.7") && f.get("android.sdk").equals("36"), "facts: the first '=' splits; the launcher's own");
         List<Readiness.Check> l = Readiness.evaluate(f, rows);
         check(!Readiness.any(l, Readiness.Status.FAIL) && !Readiness.any(l, Readiness.Status.WARNING), "all present: " + l);
-        // Android 12 can use a Vulkan 1.3 device with a 1.1 loader; neither a 1.0 loader nor a 1.2 device qualifies.
+        // Each supported OS needs the same real GPU capabilities. These are synthetic facts, not a device run.
         String legacy = all.replace("vk.instance=1.4.0", "vk.instance=1.1.0").replace("vk.api=1.4.295", "vk.api=1.3.335");
-        check(!Readiness.any(Readiness.evaluate(Readiness.merge(legacy, 14.66, 31), rows), Readiness.Status.FAIL), "API 31 with 1.1 loader and 1.3 device");
-        check(find(Readiness.evaluate(Readiness.merge(legacy.replace("vk.instance=1.1.0", "vk.instance=1.0.0"), 14.66, 31), rows), "Vulkan 1.1 loader").status == Readiness.Status.FAIL, "1.0 loader rejected");
-        check(find(Readiness.evaluate(Readiness.merge(legacy.replace("vk.api=1.3.335", "vk.api=1.2.0"), 14.66, 31), rows), "Vulkan 1.3 GPU driver").status == Readiness.Status.FAIL, "1.2 GPU rejected");
+        for (int sdk : new int[] {30, 31, 32, 33, 36}) {
+            check(!Readiness.any(Readiness.evaluate(Readiness.merge(legacy, 14.66, sdk), rows), Readiness.Status.FAIL), "API " + sdk + " with 1.1 loader and 1.3 device");
+            check(find(Readiness.evaluate(Readiness.merge(legacy.replace("vk.instance=1.1.0", "vk.instance=1.0.0"), 14.66, sdk), rows), "Vulkan 1.1 loader").status == Readiness.Status.FAIL, "1.0 loader rejected");
+            check(find(Readiness.evaluate(Readiness.merge(legacy.replace("vk.api=1.3.335", "vk.api=1.2.0"), 14.66, sdk), rows), "Vulkan 1.3 GPU driver").status == Readiness.Status.FAIL, "1.2 GPU rejected");
+            for (Readiness.Req req : Readiness.HOST) {
+                if (req.fact.startsWith("android.") || req.fact.startsWith("vk.")) continue;
+                Map<String, String> missing = Readiness.merge(legacy, 14.66, sdk);
+                missing.remove(req.fact);
+                check(Readiness.any(Readiness.evaluate(missing, List.of()), Readiness.Status.FAIL), "missing " + req.fact + " on API " + sdk);
+            }
+            Map<String, String> adreno640 = Readiness.merge(legacy + "gpu.vendor=0x5143\ngpu.device=0x06040000\n", 8, sdk);
+            check(Readiness.customDriversFit(adreno640), "Adreno 640 permits a custom driver, without inventing its capabilities");
+            adreno640.put("feature.dynamicRendering", "0");
+            check(Readiness.any(Readiness.evaluate(adreno640, List.of()), Readiness.Status.FAIL), "Adreno 640 still needs dynamic rendering");
+        }
+        check(find(Readiness.evaluate(Readiness.merge(legacy, 15, 29), List.of()), "Android 11 or newer").status == Readiness.Status.FAIL, "API 29 rejected");
         // PEANUTS begin: #47 advertised placed maps fail their guest-buffer remap; a tested alias still works.
         List<Readiness.Check> brokenMaps = Readiness.evaluate(Readiness.merge(all + "memory.placedUsable=0\nmemory.placedProbe=failed placed remap (-5)\n", 14.66, 36), rows);
         check(Readiness.any(brokenMaps, Readiness.Status.FAIL) && brokenMaps.stream().anyMatch(c -> c.status == Readiness.Status.FAIL && c.message.contains("remap test failed")), "advertised but unusable maps fail");
@@ -92,10 +105,10 @@ public final class ReadinessJvmTest {
         check(find(l, "Memory").status == Readiness.Status.FAIL && Readiness.of(l, Readiness.Status.WARNING).isEmpty(), "the degraded row of a failed fact is left out");
 
         // No Vulkan facts (no answer, or a host that cannot report): one warning, nothing called missing; the launcher's own facts still checked
+        l = Readiness.evaluate(Readiness.merge(null, 15, 29), game);
+        check(Readiness.of(l, Readiness.Status.FAIL).size() == 1 && find(l, "Android 11 or newer").status == Readiness.Status.FAIL && find(l, "GPU features").status == Readiness.Status.WARNING, "no facts: " + l);
         l = Readiness.evaluate(Readiness.merge(null, 15, 30), game);
-        check(Readiness.of(l, Readiness.Status.FAIL).size() == 1 && find(l, "Android 12 or newer").status == Readiness.Status.FAIL && find(l, "GPU features").status == Readiness.Status.WARNING, "no facts: " + l);
-        l = Readiness.evaluate(Readiness.merge(null, 15, 32), game);
-        check(!Readiness.any(l, Readiness.Status.FAIL) && find(l, "GPU features").status == Readiness.Status.WARNING, "API 32 without GPU facts");
+        check(!Readiness.any(l, Readiness.Status.FAIL) && find(l, "GPU features").status == Readiness.Status.WARNING, "API 30 without GPU facts");
         l = Readiness.evaluate(Readiness.merge("unchecked=the GPU check did not answer in 8 s\n", 15, 36), game);
         check(!Readiness.any(l, Readiness.Status.FAIL) && find(l, "GPU features").message.contains("did not answer"), "a timeout is no failure: " + l);
         // The driver answered and failed: one failure
