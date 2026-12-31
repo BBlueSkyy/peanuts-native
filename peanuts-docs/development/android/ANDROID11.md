@@ -51,6 +51,44 @@ are read from the selected driver. No extensions, texture formats, memory budget
 or pipeline features are assumed from the Adreno 640 name. Preparation, pipeline
 creation, drawing and presentation still need a real device test.
 
+## Android 11 custom-driver startup crash (fd5a0b8d0f55)
+
+A Redmi K20 Pro (Android 11 / API 30, Snapdragon 855 / Adreno 640) completed
+Super Mario Bros. Wonder's Prepare (12,817 shaders, 16m54s). Both subsequent
+launches stopped in nxreadiness with SIGSEGV/SEGV_ACCERR and PC equal to the
+fault address, before guest execution. The tested APK was recovered from
+Actions run 52994512186, artifact 18341064949, and libnxhost.so's Build ID
+d9ff2b59ed25de742bd2655c37ea3593fcf1d906 matches the log. Its
+nxhost_vk_readiness+556 (0x4fab20) is the indirect vkCreateInstance call
+(`blr x19`), not the guest executable or texture/shader code.
+
+The faulting loader PLT used x17 as its target. Frame #00 (APK mapping
+offset 0xd16000, PC +0x170) resolves to APK offset 0xd16170. The APK's
+libhook_impl.so starts at 0xcd4000; the offset within that ELF is 0x42170.
+Its last writable PT_LOAD maps file offset 0x420d8 at virtual 0x4e0d8:
+the target is virtual 0x4e170, exactly the exported eight-byte OBJECT
+`android_get_exported_namespace` in .bss (not a FUNC or executable mapping).
+This accounts for the instruction-fetch permission fault and independently
+matches [the Android 11 loader symbol collision reported in BOTWRecompAndroid #790](https://github.com/mamcjr/BOTWRecompAndroid/issues/790).
+
+The hook was global to supply Qualcomm's Binder annotation symbol, but the
+static namespace helper library had default C++ visibility. It exported
+function-pointer data with the same names as platform functions. The
+correction hides that static archive's symbols in both libhook_impl.so and
+libnxadreno.so. It preserves DF_1_GLOBAL and the public Binder annotation,
+init and hook functions, with no new mmap/mprotect behavior, no driver
+replacement, no version requirement relaxation and no change to libvulkan's
+memfd transport. The existing PR #2263 equivalent loader/device version
+gates are already present and address a different failure mode.
+
+The signed API 30 APK workflow now audits the actual dynamic symbols in the
+three packaged libraries with android/host/check_driver_exports.py. The
+original tested APK fails this audit; rebuilt ARM64 hooks for API 30, 31 and
+35 pass it. The output symbol audit and host compatibility tests are not a
+new Android device run. Retest by updating the Experimental package over the
+existing install using the same driver and game: the Prepare chain, pack
+format, game profile and saved files have not been changed.
+
 ## Automated validation
 
 Run `python3 -m unittest dm.tools.tests.test_android_api30
@@ -88,5 +126,5 @@ then test cold launch, driver import/selection, readiness report, base/update
 import, Prepare, Vulkan graphics self-test, gameplay, touch/gamepad input,
 rumble, audio, pause/resume and save/reload after process restart. Collect the
 run and preparation logs. Repeat a known working game on Android 12+ before
-calling the platform change validated. Neither gameplay nor this acceptance
-checklist has been performed on a real phone for this PR.
+calling the platform change validated. Gameplay and the full acceptance checklist remain unvalidated after the
+Vulkan hook correction; the original API 30 candidate did complete Prepare.
